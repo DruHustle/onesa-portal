@@ -64,11 +64,11 @@ function configuration(env) {
   return {key, client: {client_id: INFRASTRUCTURE_CLIENT_ID, id_token_signed_response_alg: 'RS256'},
     clientAuth: oauth.ClientSecretPost(env.INFRASTRUCTURE_AUTH0_CLIENT_SECRET)};
 }
-async function seal(payload, key, type, seconds) {
+async function seal(payload, key, type, seconds, now = Math.floor(Date.now() / 1000)) {
   return new EncryptJWT({...payload, kind: type})
     .setProtectedHeader({alg: 'dir', enc: 'A256GCM', typ: 'JWT'})
     .setIssuer(INFRASTRUCTURE_ORIGIN).setAudience(COOKIE_AUDIENCE)
-    .setIssuedAt().setExpirationTime(`${seconds}s`).encrypt(key);
+    .setIssuedAt(now).setExpirationTime(now + seconds).encrypt(key);
 }
 async function unseal(value, key, type, lifetime) {
   if (!value) return null;
@@ -138,10 +138,11 @@ async function finishLogin(request, config) {
       if (!claims || claims.email_verified !== true || typeof claims.email !== 'string' ||
           typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 255 ||
           !['administrator', 'owner'].includes(role)) throw new Error('not_authorized');
-      const seconds = Math.min(SESSION_SECONDS, claims.exp - Math.floor(Date.now() / 1000));
+      const now = Math.floor(Date.now() / 1000);
+      const seconds = Math.min(SESSION_SECONDS, claims.exp - now);
       if (!Number.isInteger(seconds) || seconds <= 0) throw new Error('expired_identity');
       const session = await seal({sub: claims.sub, email_verified: true, role, csrf: oauth.generateRandomState()},
-        config.key, 'session', seconds);
+        config.key, 'session', seconds, now);
       result = redirect(`${INFRASTRUCTURE_ORIGIN}/`, [cookie(SESSION_COOKIE, session, seconds)]);
     } catch {
       // No provider body, credentials, authorization code, profile or callback query in logs/HTML.

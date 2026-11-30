@@ -23,7 +23,20 @@ async function begin() {
   const location = new URL(response.headers.get('location'));
   return {response, location, transaction: namedCookie(response, TRANSACTION_COOKIE)};
 }
-async function finish({claims = {}, tokenResponse, badSignature = false, stateOverride, noTransaction = false} = {}) {
+async function withSecondBoundaryClock(work) {
+  const RealDate = globalThis.Date;
+  let milliseconds = RealDate.now();
+  const next = () => { const value = milliseconds; milliseconds += 1000; return value; };
+  // Both clock APIs cross a second boundary on every read, including inside the bundled libraries.
+  globalThis.Date = class extends RealDate {
+    constructor(...args) { super(...(args.length ? args : [next()])); }
+    static now() { return next(); }
+  };
+  try { return await work(); }
+  finally { globalThis.Date = RealDate; }
+}
+async function finish({claims = {}, tokenResponse, badSignature = false, stateOverride, noTransaction = false,
+  crossSecondBoundaries = false} = {}) {
   const login = await begin();
   const now = Math.floor(Date.now() / 1000);
   const key = badSignature ? (await generateKeyPair('RS256')).privateKey : signingKey;
@@ -47,8 +60,9 @@ async function finish({claims = {}, tokenResponse, badSignature = false, stateOv
   try {
     const params = new URLSearchParams({code: 'synthetic-one-use-code',
       state: stateOverride ?? login.location.searchParams.get('state')});
-    response = await worker.fetch(new Request(`${origin}/auth/callback?${params}`, {
+    const callback = () => worker.fetch(new Request(`${origin}/auth/callback?${params}`, {
       headers: noTransaction ? {} : {cookie: login.transaction}}), testEnv);
+    response = await (crossSecondBoundaries ? withSecondBoundaryClock(callback) : callback());
   } finally { globalThis.fetch = previous; }
   return {...login, response, calls, idToken};
 }
@@ -135,6 +149,24 @@ test('owner is allowed and session never outlives its ID token', async () => {
   const value = setCookies(result.response).find(x => x.startsWith(SESSION_COOKIE + '='));
   const maxAge = Number(value.match(/Max-Age=(\d+)/)[1]);
   assert.ok(maxAge > 0 && maxAge <= 120);
+});
+test('second-boundary clock changes cannot lengthen transaction or session expiry', async t => {
+  const key = base64url.decode(testEnv.INFRASTRUCTURE_SESSION_KEY);
+  await t.test('login transaction remains within ten minutes', async () => {
+    const login = await withSecondBoundaryClock(begin);
+    const {payload} = await jwtDecrypt(login.transaction.slice(TRANSACTION_COOKIE.length + 1), key);
+    assert.equal(payload.exp - payload.iat, 600);
+  });
+  for (const lifetime of [36000, 120]) {
+    await t.test(`session is capped by four hours and the ${lifetime}-second identity`, async () => {
+      const exp = Math.floor(Date.now() / 1000) + lifetime;
+      const result = await finish({claims: {exp}, crossSecondBoundaries: true});
+      assert.equal(result.response.status, 303);
+      const session = namedCookie(result.response, SESSION_COOKIE);
+      const {payload} = await jwtDecrypt(session.slice(SESSION_COOKIE.length + 1), key);
+      assert.equal(payload.exp, Math.min(payload.iat + 14400, exp));
+    });
+  }
 });
 test('missing transaction or mismatched state fails before token exchange', async () => {
   for (const options of [{noTransaction: true}, {stateOverride: 'wrong-state'}]) {
