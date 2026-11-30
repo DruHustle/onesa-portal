@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import worker from './it-infrastructure-worker.mjs';
+import deployment from './it-infrastructure-worker.mjs';
+import { authenticatedRequest, testEnv } from './test-fixtures.mjs';
+const worker = {async fetch(request) { return deployment.fetch(await authenticatedRequest(request), testEnv); }};
 
 const base = 'https://it-infrastructure.onesa.eu';
 

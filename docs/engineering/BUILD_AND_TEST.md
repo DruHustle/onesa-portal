@@ -1,5 +1,59 @@
 # Separate application builds and tests
 
+## IT Infrastructure application sign-in
+
+The infrastructure Worker has its own confidential Auth0 authorization-code flow.
+It sends the browser directly to `auth.onesa.eu` with state, nonce and S256 PKCE.
+The callback accepts a verified email and an exact `administrator` or `owner`
+infrastructure role from the callback-scoped Identity policy. This destination's
+owner-authorized email/password flow does not request MFA or depend on Cloudflare
+Access. Other Portal and product authentication policies remain separate.
+
+The canonical `it-infrastructure.onesa.eu` origin is enforced before routing.
+Dashboard HTML, JavaScript and status responses require the encrypted, Secure,
+HttpOnly, host-only application cookie. Login transactions expire in ten minutes;
+sessions expire within four hours and never later than the issuing ID token.
+Access and ID tokens stay inside the callback handler. Logout requires a
+same-origin POST and the session's CSRF token, clears application cookies and
+ends the Auth0 session with a fixed return to `/signed-out`.
+
+Runtime configuration requires `INFRASTRUCTURE_AUTH0_CLIENT_ID`, the confidential
+`INFRASTRUCTURE_AUTH0_CLIENT_SECRET`, and `INFRASTRUCTURE_SESSION_KEY` (32 random
+bytes encoded as canonical base64url). Missing or invalid configuration fails
+closed. Values belong in runtime bindings, never Git, frontend code or logs.
+The session contains the approved role at issuance: an urgent access removal
+requires application-session revocation as well as stopping new issuance. Rotating
+the application session key invalidates all of this Worker's existing sessions.
+Changing a user grant alone does not revoke an already issued four-hour cookie.
+
+From the repository root, using Node 24:
+
+```sh
+npm --prefix infra/monitoring ci --ignore-scripts --no-fund
+npm --prefix infra/monitoring test
+npm --prefix infra/monitoring run build
+```
+
+The isolated fixtures use generated RSA signatures and synthetic credentials.
+They validate state, nonce, PKCE exchange, issuer, audience, signature, role,
+verified email, expired/tampered cookies and logout CSRF, plus existing bounded
+health classification and the served dashboard script. They contact no live
+identity or monitoring service. The emitted ESM bundle is
+`infra/monitoring/dist/worker.js`; source files with package imports are not a
+standalone Worker upload. The build retains upstream MIT notices alongside it.
+
+Dependencies are exact-version locked: `oauth4webapi` 3.8.9 and `jose` 6.2.18
+from their maintained `panva` repositories implement OIDC and encrypted cookies;
+`esbuild` 0.28.2 from `evanw/esbuild` supplies the build only. These packages use
+MIT licenses. Package integrity is recorded in the lockfile; the application
+does not acquire a new software license from its dependencies.
+
+These checks qualify source behavior, not a live identity-provider registration
+or edge cutover. Production acceptance must verify the exact callback and logout
+registrations, the approved account, denial of an unapproved account, absence of
+Cloudflare Access redirects, and denial of alternate Worker hostnames. Preserve
+the prior gate until the replacement application authentication is deployed.
+
 ## ARM64 runtime candidate build
 
 `infra/oracle/runtime_builds/build.py` rebuilds a pinned, containerd-only K3s
