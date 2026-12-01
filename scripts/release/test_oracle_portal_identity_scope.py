@@ -34,11 +34,23 @@ class FrontendIdentityScopeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "IDENTITY_FRONTEND_REVIEWED_SOURCE_CHANGED"):
             identity.reviewed_delta(old, current)
 
-    def test_current_catalog_and_shared_account_entry_do_not_qualify_as_legacy_identity(self):
+    def test_current_catalog_runtime_and_shared_account_entry_do_not_qualify_as_legacy_identity(self):
         old, reviewed = self.inventories()
-        for path in ["src/features/account/api.ts", "scripts/test-onesa-account.mjs",
+        for path in ["Dockerfile", "src/features/account/api.ts", "scripts/test-onesa-account.mjs",
                      "src/app/account/page.tsx", "src/app/access/register/page.tsx",
                      "src/lib/account-return.ts", "scripts/test-engineering-sign-in.mjs"]:
+            name = identity.PREFIX + path
+            current = dict(reviewed)
+            current[name] = hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
+            self.assertNotEqual(current[name], reviewed[name])
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "IDENTITY_FRONTEND_REVIEWED_SOURCE_CHANGED"):
+                identity.reviewed_delta(old, current)
+
+    def test_current_minimatch_source_cannot_enter_the_legacy_identity_closure(self):
+        old, reviewed = self.inventories()
+        for path in ["security/minimatch-callable/README.md", "security/minimatch-callable/UPSTREAM.json",
+                     "security/minimatch-callable/package.json", "unit/dependency-security.test.mjs",
+                     "vendor/onesa-portal-minimatch-callable-1.0.0.tgz"]:
             name = identity.PREFIX + path
             current = dict(reviewed)
             current[name] = hashlib.sha256((ROOT / name).read_bytes()).hexdigest()

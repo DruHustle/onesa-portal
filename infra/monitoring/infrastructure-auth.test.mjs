@@ -3,7 +3,7 @@ import { test, before } from 'node:test';
 import { generateKeyPair, exportJWK, SignJWT, jwtDecrypt, base64url } from 'jose';
 const worker = (await import(process.env.INFRASTRUCTURE_TEST_WORKER || './it-infrastructure-worker.mjs')).default;
 import { INFRASTRUCTURE_ORIGIN as origin, AUTH0_ISSUER as issuer, INFRASTRUCTURE_CLIENT_ID as client,
-  SESSION_COOKIE, TRANSACTION_COOKIE, ROLE_CLAIM, GRANT_CLAIM } from './infrastructure-auth.mjs';
+  SESSION_COOKIE, TRANSACTION_COOKIE, LOGOUT_COOKIE, ROLE_CLAIM, GRANT_CLAIM } from './infrastructure-auth.mjs';
 import { testEnv, testCsrf, sessionToken, authenticatedRequest } from './test-fixtures.mjs';
 
 let signingKey, publicJwk;
@@ -88,7 +88,7 @@ test('favicon and crawler exclusion are public; auth methods and unknown auth ro
   assert.equal((await call('/favicon.svg', {})).status, 200);
   assert.equal((await call('/robots.txt', {})).status, 200);
   assert.equal((await call('/signed-out')).status, 200);
-  assert.equal((await call('/auth/logout')).status, 405);
+  assert.equal((await call('/auth/logout')).status, 200);
   assert.equal((await call('/auth/not-real')).status, 404);
   assert.equal((await worker.fetch(new Request(origin + '/auth/login', {method: 'POST'}), testEnv)).status, 404);
 });
@@ -282,7 +282,9 @@ test('expired privileges and unrelated SSO cookies protect both entry points bef
 test('logout requires same-origin POST, an authentic session and its CSRF token', async () => {
   const cookie = `${SESSION_COOKIE}=${await sessionToken()}`;
   for (const options of [
-    {method: 'GET'},
+    {method: 'PUT'},
+    {method: 'POST', headers: {cookie, 'content-type': 'application/x-www-form-urlencoded'}, body: `csrf=${testCsrf}`},
+    {method: 'POST', headers: {origin: 'null', cookie, 'content-type': 'application/x-www-form-urlencoded'}, body: `csrf=${testCsrf}`},
     {method: 'POST', headers: {origin: 'https://other.onesa.eu', cookie, 'content-type': 'application/x-www-form-urlencoded'}, body: `csrf=${testCsrf}`},
     {method: 'POST', headers: {origin, cookie, 'content-type': 'application/x-www-form-urlencoded'}, body: 'csrf=wrong'},
     {method: 'POST', headers: {origin, cookie, 'content-type': 'application/x-www-form-urlencoded'}, body: `csrf=${testCsrf}&csrf=${testCsrf}`},
@@ -298,6 +300,116 @@ test('logout requires same-origin POST, an authentic session and its CSRF token'
   assert.equal(response.status, 303);
   const logout = new URL(response.headers.get('location'));
   assert.equal(logout.href, `${issuer}v2/logout?client_id=${client}&returnTo=${encodeURIComponent(origin + '/signed-out')}`);
-  assert.equal(setCookies(response).length, 2);
+  assert.equal(setCookies(response).length, 3);
   assert.ok(setCookies(response).every(cookie => /Max-Age=0$/.test(cookie)));
+});
+
+test('opening logout confirms the action without ending a valid session or calling the provider', async () => {
+  const cookie = `${SESSION_COOKIE}=${await sessionToken()}`;
+  const response = await worker.fetch(new Request(origin + '/auth/logout?returnTo=https://other.invalid', {headers: {cookie}}), testEnv);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('location'), null);
+  assert.equal(response.headers.get('referrer-policy'), 'same-origin');
+  assert.equal(setCookies(response).length, 0);
+  const html = await response.text();
+  assert.match(html, /<form method="post" action="\/auth\/logout">/);
+  assert.match(html, new RegExp(`name="csrf" value="${testCsrf}"`));
+  assert.doesNotMatch(html, /other\.invalid|v2\/logout|http-equiv="refresh"|<script/);
+  assert.equal((await worker.fetch(new Request(origin, {headers: {cookie}}), testEnv)).status, 200);
+});
+
+test('expired or missing dashboard sessions recover through confirmation without reauthentication', async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const expired = `${SESSION_COOKIE}=${await sessionToken({iat: now - 301, exp: now - 1})}`;
+  for (const cookie of ['', expired, `${SESSION_COOKIE}=tampered`]) {
+    const response = await worker.fetch(new Request(origin + '/auth/logout', {method: 'POST',
+      headers: {origin, cookie, 'content-type': 'application/x-www-form-urlencoded'}, body: `csrf=${testCsrf}`}), testEnv);
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get('location'), '/auth/logout');
+    assert.equal(setCookies(response).length, 0, 'a stale form cannot perform logout');
+    assert.equal((await worker.fetch(new Request(origin + '/api/status', {headers: {cookie}}), testEnv)).status, 401);
+  }
+});
+
+test('a bounded logout-only confirmation can clear SSO but cannot grant dashboard access', async () => {
+  const confirmation = await call('/auth/logout');
+  assert.equal(confirmation.status, 200);
+  assert.equal(confirmation.headers.get('location'), null);
+  const proof = namedCookie(confirmation, LOGOUT_COOKIE);
+  assert.ok(proof);
+  assert.equal(setCookies(confirmation).length, 1);
+  assert.match(setCookies(confirmation)[0], /; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=600$/);
+  const {payload} = await jwtDecrypt(proof.slice(LOGOUT_COOKIE.length + 1), base64url.decode(testEnv.INFRASTRUCTURE_SESSION_KEY));
+  assert.equal(payload.kind, 'logout');
+  assert.equal(payload.exp - payload.iat, 600);
+  assert.equal(payload.sub, undefined);
+  assert.equal(payload.role, undefined);
+  assert.match(payload.csrf, /^[A-Za-z0-9_-]{43}$/);
+  assert.match(await confirmation.text(), new RegExp(`name="csrf" value="${payload.csrf}"`));
+  for (const cookie of [proof, proof.replace(LOGOUT_COOKIE + '=', SESSION_COOKIE + '=')]) {
+    for (const path of ['/', '/dashboard.js', '/api/status']) {
+      const response = await worker.fetch(new Request(origin + path, {headers: {cookie}}), testEnv);
+      assert.equal(response.status, path.startsWith('/api/') ? 401 : 303);
+    }
+  }
+  const response = await worker.fetch(new Request(origin + '/auth/logout?returnTo=https://other.invalid', {method: 'POST',
+    headers: {origin, cookie: proof, 'content-type': 'application/x-www-form-urlencoded'}, body: `csrf=${payload.csrf}`}), testEnv);
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get('location'), `${issuer}v2/logout?client_id=${client}&returnTo=${encodeURIComponent(origin + '/signed-out')}`);
+  assert.equal(setCookies(response).length, 3);
+  assert.ok(setCookies(response).every(cookie => /Max-Age=0$/.test(cookie)));
+});
+
+test('logout confirmation keeps origin, CSRF, cookie-type and expiry boundaries', async () => {
+  const confirmation = await call('/auth/logout');
+  const proof = namedCookie(confirmation, LOGOUT_COOKIE);
+  const {payload} = await jwtDecrypt(proof.slice(LOGOUT_COOKIE.length + 1), base64url.decode(testEnv.INFRASTRUCTURE_SESSION_KEY));
+  for (const suppliedOrigin of [null, 'null', 'https://other.onesa.eu']) {
+    const headers = {cookie: proof, 'content-type': 'application/x-www-form-urlencoded'};
+    if (suppliedOrigin !== null) headers.origin = suppliedOrigin;
+    const response = await worker.fetch(new Request(origin + '/auth/logout', {method: 'POST', headers, body: `csrf=${payload.csrf}`}), testEnv);
+    assert.equal(response.status, 403);
+    assert.equal(response.headers.get('location'), null);
+    assert.equal(setCookies(response).length, 0);
+  }
+  const wrong = await worker.fetch(new Request(origin + '/auth/logout', {method: 'POST',
+    headers: {origin, cookie: proof, 'content-type': 'application/x-www-form-urlencoded'}, body: `csrf=${testCsrf}`}), testEnv);
+  assert.equal(wrong.status, 403);
+  assert.equal(wrong.headers.get('location'), null);
+  const now = Math.floor(Date.now() / 1000);
+  for (const value of ['tampered', await sessionToken(), await sessionToken({kind: 'logout', iat: now - 601, exp: now - 1})]) {
+    const response = await worker.fetch(new Request(origin + '/auth/logout', {method: 'POST',
+      headers: {origin, cookie: `${LOGOUT_COOKIE}=${value}`, 'content-type': 'application/x-www-form-urlencoded'}, body: `csrf=${testCsrf}`}), testEnv);
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get('location'), '/auth/logout');
+    assert.equal(setCookies(response).length, 0);
+  }
+});
+
+test('a current dashboard session takes precedence over a leftover logout-only proof', async () => {
+  const confirmation = await call('/auth/logout');
+  const proof = namedCookie(confirmation, LOGOUT_COOKIE);
+  const {payload} = await jwtDecrypt(proof.slice(LOGOUT_COOKIE.length + 1), base64url.decode(testEnv.INFRASTRUCTURE_SESSION_KEY));
+  const cookie = `${SESSION_COOKIE}=${await sessionToken()}; ${proof}`;
+  for (const [csrf, status] of [[payload.csrf, 403], [testCsrf, 303]]) {
+    const response = await worker.fetch(new Request(origin + '/auth/logout', {method: 'POST',
+      headers: {origin, cookie, 'content-type': 'application/x-www-form-urlencoded'}, body: `csrf=${csrf}`}), testEnv);
+    assert.equal(response.status, status);
+    if (status === 403) {
+      assert.equal(response.headers.get('location'), null);
+      assert.equal(setCookies(response).length, 0);
+    } else assert.match(response.headers.get('location'), /^https:\/\/auth\.onesa\.eu\/v2\/logout\?/);
+  }
+});
+
+test('only same-origin form pages relax referrer suppression; authorization redirects keep it', async () => {
+  for (const path of ['/', '/index.html']) {
+    const response = await worker.fetch(await authenticatedRequest(get(path)), testEnv);
+    assert.equal(response.headers.get('referrer-policy'), 'same-origin');
+  }
+  assert.equal((await call('/auth/logout')).headers.get('referrer-policy'), 'same-origin');
+  for (const path of ['/auth/login', '/auth/switch-account', '/signed-out'])
+    assert.equal((await call(path)).headers.get('referrer-policy'), 'no-referrer');
+  const response = await worker.fetch(await authenticatedRequest(get('/dashboard.js')), testEnv);
+  assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
 });
