@@ -29,7 +29,15 @@ PREFIX = "onesa-company-portal-frontend/"
 # The standalone Admin entry and original routing proxy come from Portal 9e8c939a.
 # Portal 550e007e retains the original domain routing helper.
 # Gallery sources precede the deferred canvas change, at Portal 2096ad1e42.
+# The minimatch wrapper, provenance and regression inputs are preserved verbatim
+# from Portal a3bc02951d59e923237dc280ce8b4e92665530be, before the 11.0.8 update.
+# They support historical profile tests only; no dependency install uses them.
 REVIEWED_FILES = {
+    PREFIX + "security/minimatch-callable/README.md": (1932, "017d22b9e2057a92eaea7fe84a7d683789b75aa00f3159d8dcb6f688fc5c0ab0"),
+    PREFIX + "security/minimatch-callable/UPSTREAM.json": (898, "a905c16f12dd5291d69aa55053dbe1a18e8fd736a41907d51056a911cdf261d4"),
+    PREFIX + "security/minimatch-callable/package.json": (422, "b8d5cc65cd6227f7ef09701208427899bab96a01da0d86251c2fd71e815e045a"),
+    PREFIX + "unit/dependency-security.test.mjs": (8585, "6385e1186038f6f7eb64f40d42793012d6590bf6785011a79f55798e9f356e4b"),
+    PREFIX + "vendor/onesa-portal-minimatch-callable-1.0.0.tgz": (2498, "c532a6f7105c1934d4b0852881a59b981dd68217663debdee1a919a9a9de493c"),
     PREFIX + "src/components/nvidia-reference-viewer.ts": (6365, "affbb2eddbc6fca2e280aa0ad541a8e5958b692c8a7634d89c92954fa02d9d98"),
     PREFIX + "src/components/nvidia-reference-library.tsx": (6444, "92c4eb64c6ff97542ebf5fe618d2b50a7f4e96f2dff04910698f16e379d9691c"),
     PREFIX + "src/lib/domains.ts": (2553, "9cc261a9580b01ffa7215c4db10b6b8ece118e913e06fa4f3f815f0c77916447"),
@@ -64,6 +72,11 @@ REVIEWED_FILES = {
     PREFIX + "src/lib/api/generated/schema.d.ts": (787032, "e84ad11bf072ba1c2aee94b70af9ea73e98d8dea426979d55e09479d23cf37f8"),
 }
 REVIEWED_BLOBS = {
+    PREFIX + "security/minimatch-callable/README.md": "3b2a81d413afc7566cac16bc8351ed0a0f946406",
+    PREFIX + "security/minimatch-callable/UPSTREAM.json": "4751e20641ca7a8d1e589dc5e16f75e613f5c13f",
+    PREFIX + "security/minimatch-callable/package.json": "12eb75f7f83e2fabd25dcddf7e6e2899a73ede3f",
+    PREFIX + "unit/dependency-security.test.mjs": "6bfdfc92ce55a610732b452b418ea0b13c72628a",
+    PREFIX + "vendor/onesa-portal-minimatch-callable-1.0.0.tgz": "a167244352c73bba6a3d5ec09411d924c7d7daab",
     PREFIX + "src/components/nvidia-reference-viewer.ts": "b164621a5783bedbcc40296bf563b7451abc45d2",
     PREFIX + "src/components/nvidia-reference-library.tsx": "730a158ea6ee9c78baa7a14963cc32a400ab0bba",
     PREFIX + "src/lib/domains.ts": "1f8a8db0addb2f3cb52a3cf6735a1cb501cc77f4",

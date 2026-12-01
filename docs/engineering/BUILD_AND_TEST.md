@@ -369,9 +369,10 @@ uses minimatch's native named exports. The already locked ESLint version is pinn
 in `package.json` so its exact-parent override remains reproducible. This is a
 consumer-specific change and does not replace every minimatch dependency globally.
 Run `npm --prefix onesa-company-portal-frontend run test:dependency-security` after
-a clean locked install. Its six cases check installed identities and upstream
+a clean locked install. Its eight matcher cases check installed identities and upstream
 integrity, legacy pattern behavior, actual ESLint enumeration and error detection,
-Redocly header matching, estree's native exports and bounded adverse preprocessing.
+Redocly header matching, estree's native exports, escaped literal boundaries and
+bounded adverse preprocessing, including long wildcard paths.
 The command is a mandatory named `Release requirement:` step before the asset tests;
 dependency audits and generated-contract checks remain separate requirements.
 Both the application and Oracle probe dependency stages copy `vendor/` before
@@ -382,16 +383,26 @@ cache, checks its installed consumers and verifies both commissioned source
 closures. It runs in the existing Oracle preparation suite after frontend install.
 
 The backend now carries its own independently packaged callable adapter for the
-same patched minimatch 11.0.1 implementation. Its exact ESLint consumers use the
+same patched minimatch 11.0.8 implementation. Its exact ESLint consumers use the
 callable interface, while TypeScript's parser retains the upstream named exports.
 Run `npm --prefix onesa-company-portal-backend run test:dependency-security` after
-a clean locked install. Five tests check the actual installed consumers, upstream
-integrity/license, ESLint file enumeration and errors, pattern behavior and bounded
-adverse preprocessing. Verification runs both frontend and backend suites. The
+a clean locked install. Seven tests check the actual installed consumers, upstream
+integrity/license, ESLint file enumeration and errors, pattern behavior, escaped
+literal boundaries and bounded adverse preprocessing. Verification runs both
+frontend and backend suites. The
 backend Docker stages copy the reviewed archive before `npm ci`; the final stage
 still omits development dependencies and removes the archive. Production package
 versions and integrity values remain unchanged. A fresh backend audit reports no
 findings; this does not replace image scanning or hosted acceptance.
+
+Both adapters and the separate native-export scopes pin minimatch 11.0.8 to cover
+[GHSA-cf2h-pxjq-68xw](https://github.com/isaacs/minimatch/security/advisories/GHSA-cf2h-pxjq-68xw)
+and [GHSA-c859-jr93-m5j4](https://github.com/isaacs/minimatch/security/advisories/GHSA-c859-jr93-m5j4).
+The upstream registry integrity and source commit are recorded in each adapter's
+`UPSTREAM.json`; the existing upstream license and adapter code remain unchanged.
+The historical Oracle source profiles keep their reviewed dependency pins. Their
+positive tests use immutable original wrapper fixtures, and negative tests reject
+the current upgraded dependency closure until a separate source review qualifies it.
 
 The explicit Oracle `frontend-nvidia-v1` profile adds anonymous public-renderer
 qualification while retaining the original presentation-only source gate.
