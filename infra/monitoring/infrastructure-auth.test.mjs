@@ -3,7 +3,7 @@ import { test, before } from 'node:test';
 import { generateKeyPair, exportJWK, SignJWT, jwtDecrypt, base64url } from 'jose';
 const worker = (await import(process.env.INFRASTRUCTURE_TEST_WORKER || './it-infrastructure-worker.mjs')).default;
 import { INFRASTRUCTURE_ORIGIN as origin, AUTH0_ISSUER as issuer, INFRASTRUCTURE_CLIENT_ID as client,
-  SESSION_COOKIE, TRANSACTION_COOKIE, ROLE_CLAIM } from './infrastructure-auth.mjs';
+  SESSION_COOKIE, TRANSACTION_COOKIE, ROLE_CLAIM, GRANT_CLAIM } from './infrastructure-auth.mjs';
 import { testEnv, testCsrf, sessionToken, authenticatedRequest } from './test-fixtures.mjs';
 
 let signingKey, publicJwk;
@@ -18,8 +18,8 @@ const setCookies = response => response.headers.getSetCookie();
 function namedCookie(response, name) {
   return setCookies(response).find(value => value.startsWith(`${name}=`))?.split(';')[0];
 }
-async function begin() {
-  const response = await call('/auth/login');
+async function begin(path = '/auth/login') {
+  const response = await call(path);
   const location = new URL(response.headers.get('location'));
   return {response, location, transaction: namedCookie(response, TRANSACTION_COOKIE)};
 }
@@ -42,7 +42,7 @@ async function finish({claims = {}, tokenResponse, badSignature = false, stateOv
   const key = badSignature ? (await generateKeyPair('RS256')).privateKey : signingKey;
   const idToken = await new SignJWT({iss: issuer, aud: client, sub: 'auth0|synthetic-admin',
     iat: now, exp: now + 36000, nonce: login.location.searchParams.get('nonce'),
-    email: 'synthetic-admin@example.invalid', email_verified: true, [ROLE_CLAIM]: 'administrator', ...claims})
+    email: 'synthetic-admin@example.invalid', email_verified: true, [GRANT_CLAIM]: 'assigned', [ROLE_CLAIM]: 'administrator', ...claims})
     .setProtectedHeader({alg: 'RS256', kid: publicJwk.kid}).sign(key);
   const calls = [];
   const previous = globalThis.fetch;
@@ -64,7 +64,7 @@ async function finish({claims = {}, tokenResponse, badSignature = false, stateOv
       headers: noTransaction ? {} : {cookie: login.transaction}}), testEnv);
     response = await (crossSecondBoundaries ? withSecondBoundaryClock(callback) : callback());
   } finally { globalThis.fetch = previous; }
-  return {...login, response, calls, idToken};
+  return {...login, response, calls, idToken, tokenIssuedAt: now};
 }
 
 test('all protected content requires a configured authenticated session', async () => {
@@ -112,6 +112,32 @@ test('login uses direct Auth0 with fresh state, nonce, S256 PKCE, no API audienc
   assert.match(setCookies(first.response)[0], /; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=600$/);
   assert.ok(!first.transaction.includes(params.get('state')));
 });
+test('a denied SSO session can switch accounts without broadening the Auth0 transaction', async () => {
+  const denied = await finish({claims: {[ROLE_CLAIM]: 'viewer', [GRANT_CLAIM]: undefined}});
+  assert.equal(denied.response.status, 403);
+  const html = await denied.response.text();
+  assert.match(html, /href="\/auth\/switch-account">Use another Onesa account<\/a>/);
+  const ordinary = await begin();
+  assert.equal(ordinary.location.searchParams.has('prompt'), false);
+  const first = await begin('/auth/switch-account?connection=other&redirect_uri=https://example.invalid');
+  const second = await begin('/auth/switch-account');
+  for (const transaction of [first, second]) {
+    const params = transaction.location.searchParams;
+    assert.equal(transaction.location.origin, issuer.slice(0, -1));
+    assert.equal(params.get('client_id'), client);
+    assert.equal(params.get('connection'), 'Username-Password-Authentication');
+    assert.equal(params.get('redirect_uri'), origin + '/auth/callback');
+    assert.equal(params.get('prompt'), 'login');
+    assert.equal(params.get('code_challenge_method'), 'S256');
+    assert.ok(transaction.transaction);
+    for (const key of ['state','nonce','code_challenge']) assert.match(params.get(key), /^[A-Za-z0-9_-]{43}$/);
+  }
+  for (const key of ['state','nonce','code_challenge'])
+    assert.notEqual(first.location.searchParams.get(key), second.location.searchParams.get(key));
+  const otherHost = await worker.fetch(new Request('https://other.onesa.eu/auth/switch-account'), testEnv);
+  assert.equal(otherHost.status, 404);
+  assert.equal((await worker.fetch(new Request(origin + '/auth/switch-account',{method:'POST'}),testEnv)).status,404);
+});
 test('real RSA-signed approved identity completes PKCE exchange and receives only an encrypted bounded session', async () => {
   const result = await finish();
   assert.equal(result.response.status, 303);
@@ -127,12 +153,13 @@ test('real RSA-signed approved identity completes PKCE exchange and receives onl
   assert.equal(tokenCall.options.redirect, 'manual');
   const session = namedCookie(result.response, SESSION_COOKIE);
   assert.ok(session && !session.includes(result.idToken));
-  assert.match(setCookies(result.response).find(x => x.startsWith(SESSION_COOKIE + '=')), /Max-Age=14400$/);
+  const seconds = Number(setCookies(result.response).find(x => x.startsWith(SESSION_COOKIE + '=')).match(/Max-Age=(\d+)$/)[1]);
+  assert.ok(seconds > 0 && seconds <= 300);
   assert.match(setCookies(result.response).find(x => x.startsWith(TRANSACTION_COOKIE + '=')), /Max-Age=0$/);
   const {payload} = await jwtDecrypt(session.slice(SESSION_COOKIE.length + 1), base64url.decode(testEnv.INFRASTRUCTURE_SESSION_KEY));
   assert.equal(payload.role, 'administrator');
   assert.equal(payload.email_verified, true);
-  assert.equal(payload.exp - payload.iat, 14400);
+  assert.equal(payload.exp, result.tokenIssuedAt + 300);
   assert.equal(payload.id_token, undefined);
   assert.equal(payload.access_token, undefined);
   assert.equal(payload.email, undefined);
@@ -143,6 +170,17 @@ test('real RSA-signed approved identity completes PKCE exchange and receives onl
   assert.match(html, /name="csrf"/);
   assert.doesNotMatch(html, /synthetic-admin@example|synthetic-opaque-access-token|cloudflareaccess/);
   assert.match(home.headers.get('content-security-policy'), /form-action 'self'/);
+});
+test('an approved external-email account is admitted and verified customers on either domain are denied', async () => {
+  const approved = await finish({claims: {email: 'synthetic-approved@yahoo.com'}});
+  assert.equal(approved.response.status, 303);
+  const cookie = namedCookie(approved.response, SESSION_COOKIE);
+  assert.equal((await worker.fetch(new Request(origin, {headers: {cookie}}), testEnv)).status, 200);
+  for (const email of ['synthetic-customer@yahoo.com', 'synthetic-customer@onesa.eu']) {
+    const denied = await finish({claims: {email, [ROLE_CLAIM]: 'viewer', [GRANT_CLAIM]: undefined}});
+    assert.equal(denied.response.status, 403);
+    assert.ok(setCookies(denied.response).every(value => value.endsWith('Max-Age=0')));
+  }
 });
 test('owner is allowed and session never outlives its ID token', async () => {
   const result = await finish({claims: {[ROLE_CLAIM]: 'owner', exp: Math.floor(Date.now() / 1000) + 120}});
@@ -159,13 +197,13 @@ test('second-boundary clock changes cannot lengthen transaction or session expir
     assert.equal(payload.exp - payload.iat, 600);
   });
   for (const lifetime of [36000, 120]) {
-    await t.test(`session is capped by four hours and the ${lifetime}-second identity`, async () => {
+    await t.test(`session is capped by the five-minute grant check and the ${lifetime}-second identity`, async () => {
       const exp = Math.floor(Date.now() / 1000) + lifetime;
       const result = await finish({claims: {exp}, crossSecondBoundaries: true});
       assert.equal(result.response.status, 303);
       const session = namedCookie(result.response, SESSION_COOKIE);
       const {payload} = await jwtDecrypt(session.slice(SESSION_COOKIE.length + 1), key);
-      assert.equal(payload.exp, Math.min(payload.iat + 14400, exp));
+      assert.equal(payload.exp, Math.min(result.tokenIssuedAt + 300, exp));
     });
   }
 });
@@ -184,6 +222,12 @@ test('identity signature, issuer, audience, nonce, expiry, email and exact role 
     {claims: {nonce: 'wrong-nonce'}},
     {claims: {exp: 1}},
     {claims: {email_verified: false}},
+    {claims: {email: null}},
+    {claims: {email: 'admin'}},
+    {claims: {sub: 'google-oauth2|synthetic'}},
+    {claims: {[GRANT_CLAIM]: null}},
+    {claims: {iat: Math.floor(Date.now()/1000) - 301}},
+    {claims: {iat: Math.floor(Date.now()/1000) + 60}},
     {claims: {[ROLE_CLAIM]: 'viewer'}},
     {claims: {[ROLE_CLAIM]: ['administrator']}},
     {claims: {[ROLE_CLAIM]: null}},
@@ -213,13 +257,26 @@ test('tampered, duplicate, expired, future and wrong-type sessions cannot open t
   const variants = [
     `${SESSION_COOKIE}=tampered`,
     `${SESSION_COOKIE}=${await sessionToken()}; ${SESSION_COOKIE}=${await sessionToken()}`,
-    ...await Promise.all([{iat: now - 10, exp: now - 1}, {iat: now + 60}, {exp: now + 14401},
+    ...await Promise.all([{iat: now - 10, exp: now - 1}, {iat: now + 60}, {exp: now + 301}, {exp: now + 14400}, {grant: null}, {sub: 'google-oauth2|synthetic'},
       {kind: 'login'}, {role: 'viewer'}, {email_verified: false}, {aud: 'other-app'}]
       .map(async claims => `${SESSION_COOKIE}=${await sessionToken(claims)}`)),
   ];
   for (const cookie of variants) {
     const response = await worker.fetch(new Request(origin + '/api/status', {headers: {cookie}}), testEnv);
     assert.equal(response.status, 401);
+  }
+});
+test('expired privileges and unrelated SSO cookies protect both entry points before any service check', async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const old = await sessionToken({iat: now - 301, exp: now - 1});
+  for (const cookie of [`${SESSION_COOKIE}=${old}`, 'CF_Authorization=synthetic; auth0=synthetic']) {
+    for (const [path, status] of [['/', 303], ['/api/status', 401]]) {
+      const result = await worker.fetch(new Request(origin + path, {headers: {
+        cookie, 'cf-access-authenticated-user-email': 'admin@onesa.eu', 'x-forwarded-user': 'administrator',
+      }}), testEnv);
+      assert.equal(result.status, status);
+      assert.doesNotMatch(await result.text(), /Runtime &amp; network|services|checksPerformed/);
+    }
   }
 });
 test('logout requires same-origin POST, an authentic session and its CSRF token', async () => {

@@ -11,8 +11,8 @@ export const testCsrf = base64url.encode(new Uint8Array(32).fill(14));
 
 export async function sessionToken(overrides = {}, env = testEnv) {
   const now = Math.floor(Date.now() / 1000);
-  return new EncryptJWT({sub: 'auth0|synthetic-admin', role: 'administrator', email_verified: true,
-    csrf: testCsrf, kind: 'session', iat: now, exp: now + 14400, iss: INFRASTRUCTURE_ORIGIN,
+  return new EncryptJWT({sub: 'auth0|synthetic-admin', role: 'administrator', email_verified: true, grant: 'assigned',
+    csrf: testCsrf, kind: 'session', iat: now, exp: now + 300, iss: INFRASTRUCTURE_ORIGIN,
     aud: 'onesa-infrastructure-session', ...overrides})
     .setProtectedHeader({alg: 'dir', enc: 'A256GCM', typ: 'JWT'})
     .encrypt(base64url.decode(env.INFRASTRUCTURE_SESSION_KEY));
