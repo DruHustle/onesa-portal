@@ -1424,6 +1424,13 @@ or worker. Private `records/` owner inputs are excluded from the Docker build co
 
 The current source candidate pins official Node 24.22.1 runtime images (21 October security patch), plus explicit musl and scanner Brotli package minima so cached older layers cannot satisfy the new runtime requirement. The scanner engine remains the reviewed ClamAV 1.4.6. Qualify the API, mail worker and scanner independently; a source lock patch does not update their serving containers. [Node maintainer advisory](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases) and [Brotli release](https://github.com/google/brotli/releases/tag/v1.2.1) provide provenance.
 
+The frontend and backend runtime stages also upgrade Alpine `libcrypto3` and
+`libssl3`, requiring at least `3.5.9-r2` for CVE-2026-124709, as recorded in the
+[Alpine 3.24 security database](https://secdb.alpinelinux.org/v3.24/main.json).
+This package correction retains the pinned Node base. Rebuild and scan each
+resulting runtime image before release; source constraints do not update a
+serving image or establish a clean scan.
+
 ## Owner-run frontend boundary regressions
 
 `python3 -m unittest discover -s scripts/release -p 'test_*.py'` includes disposable

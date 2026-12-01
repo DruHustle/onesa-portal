@@ -34,9 +34,9 @@ class FrontendIdentityScopeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "IDENTITY_FRONTEND_REVIEWED_SOURCE_CHANGED"):
             identity.reviewed_delta(old, current)
 
-    def test_current_catalog_and_shared_account_entry_do_not_qualify_as_legacy_identity(self):
+    def test_current_catalog_runtime_and_shared_account_entry_do_not_qualify_as_legacy_identity(self):
         old, reviewed = self.inventories()
-        for path in ["src/features/account/api.ts", "scripts/test-onesa-account.mjs",
+        for path in ["Dockerfile", "src/features/account/api.ts", "scripts/test-onesa-account.mjs",
                      "src/app/account/page.tsx", "src/app/access/register/page.tsx",
                      "src/lib/account-return.ts", "scripts/test-engineering-sign-in.mjs"]:
             name = identity.PREFIX + path
