@@ -22,6 +22,17 @@ status API returns 401. Access and ID tokens stay inside the callback handler.
 Logout checks the request origin and CSRF token, clears the application cookies
 and ends the Auth0 session with a fixed return to `/signed-out`.
 
+Dashboard HTML and the logout confirmation use `Referrer-Policy: same-origin`.
+This preserves the browser's exact Origin on a native form POST while suppressing
+referrers to other origins. The callback and authorization redirects retain
+`no-referrer`; the server still rejects missing, opaque and foreign logout Origins.
+Opening `/auth/logout` only displays confirmation. With an expired application
+session, a short-lived encrypted logout-only cookie and explicit confirmation let
+the user end provider SSO without signing in again. This proof lasts at most ten
+minutes, does not authorize any application content, and is cleared by logout.
+A current application session takes precedence and requires its own CSRF value.
+The proof is a bounded bearer value, not a server-tracked one-use token.
+
 Runtime configuration requires `INFRASTRUCTURE_AUTH0_CLIENT_ID`, the confidential
 `INFRASTRUCTURE_AUTH0_CLIENT_SECRET`, and `INFRASTRUCTURE_SESSION_KEY` (32 random
 bytes encoded as canonical base64url). Values belong in runtime secret bindings.
@@ -40,6 +51,20 @@ npm --prefix infra/monitoring ci --ignore-scripts --no-fund
 npm --prefix infra/monitoring test
 npm --prefix infra/monitoring run build
 ```
+
+The real-browser regression uses an installed Chromium executable and synthetic
+loopback application/provider servers. It requires no additional npm dependency:
+
+```sh
+INFRASTRUCTURE_CHROMIUM_EXECUTABLE=/usr/bin/chromium node --test infra/monitoring/infrastructure-auth.browser.test.mjs
+```
+
+It reproduces the old `no-referrer` form rejection, then checks the normal button,
+cookie removal, provider redirect, protected API denial, direct-URL confirmation
+and expired-session recovery. Chromium supplies the form's Origin and cookies;
+the test does not inject those headers. Use `INFRASTRUCTURE_TEST_WORKER` to repeat
+the same fixture against the exact built ESM bundle. Provider behavior is synthetic
+in this test; live login, logout and return registration still require acceptance.
 
 The isolated fixtures use generated RSA signatures and synthetic credentials.
 They validate state, nonce, PKCE exchange, issuer, audience, signature, role,
