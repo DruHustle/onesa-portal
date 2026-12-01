@@ -128,7 +128,7 @@ export default {async fetch(request,env){
  const method=request.method,path=new URL(request.url).pathname,h=new Headers(headers);
  if(method!=="GET"&&method!=="HEAD"){h.set("Allow","GET, HEAD");return new Response(null,{status:405,headers:h})}
  let body="",status=200;
- if(path==="/"||path==="/index.html"){h.set("Content-Type","text/html; charset=utf-8");body=addSignOutForm(PAGE,authorization.session)}
+ if(path==="/"||path==="/index.html"){h.set("Content-Type","text/html; charset=utf-8");h.set("Referrer-Policy","same-origin");body=addSignOutForm(PAGE,authorization.session)}
  else if(path==="/dashboard.js"){h.set("Content-Type","text/javascript; charset=utf-8");body=DASHBOARD_JS}
  else if(path==="/favicon.svg"){h.set("Content-Type","image/svg+xml; charset=utf-8");body=ICON}
  else if(path==="/robots.txt"){h.set("Content-Type","text/plain; charset=utf-8");body="User-agent: *\\nDisallow: /\\n"}
