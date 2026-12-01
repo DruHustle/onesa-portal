@@ -1,5 +1,91 @@
 # Separate application builds and tests
 
+## IT Infrastructure application sign-in
+
+The infrastructure Worker has its own confidential Auth0 authorization-code flow.
+It sends the browser directly to `auth.onesa.eu` with state, nonce and S256 PKCE.
+The callback requires a verified email on the Onesa database connection, an Auth0
+database subject, and signed assertions for both the assigned grant and the
+administrator or owner role. The Identity service checks the subject's active
+account and assigned Portal or applicable platform administration grant. The
+verified email may use any domain, including external providers. A user who is
+denied can choose **Use another Onesa account** to enter a different account on
+the same Onesa database login screen.
+
+The Worker enforces the canonical `it-infrastructure.onesa.eu` origin before
+routing. Dashboard HTML, JavaScript and status responses require the encrypted,
+Secure, HttpOnly, host-only session cookie. Login transactions expire in ten
+minutes. The session expires five minutes after the ID token was issued or at
+the ID token's expiry, whichever comes first. The next sign-in can reuse the
+Onesa database session while Identity rechecks the grant. After expiry the
+status API returns 401. Access and ID tokens stay inside the callback handler.
+Logout checks the request origin and CSRF token, clears the application cookies
+and ends the Auth0 session with a fixed return to `/signed-out`.
+
+Dashboard HTML and the logout confirmation use `Referrer-Policy: same-origin`.
+This preserves the browser's exact Origin on a native form POST while suppressing
+referrers to other origins. The callback and authorization redirects retain
+`no-referrer`; the server still rejects missing, opaque and foreign logout Origins.
+Opening `/auth/logout` only displays confirmation. With an expired application
+session, a short-lived encrypted logout-only cookie and explicit confirmation let
+the user end provider SSO without signing in again. This proof lasts at most ten
+minutes, does not authorize any application content, and is cleared by logout.
+A current application session takes precedence and requires its own CSRF value.
+The proof is a bounded bearer value, not a server-tracked one-use token.
+
+Runtime configuration requires `INFRASTRUCTURE_AUTH0_CLIENT_ID`, the confidential
+`INFRASTRUCTURE_AUTH0_CLIENT_SECRET`, and `INFRASTRUCTURE_SESSION_KEY` (32 random
+bytes encoded as canonical base64url). Values belong in runtime secret bindings.
+A revoked grant or a copied signed-out cookie can retain access until the
+five-minute window expires. Rotating the application session key invalidates
+all existing infrastructure sessions immediately.
+
+Release the Identity decision change first, then qualify the direct Auth0 Action
+and its assigned-grant claim before deploying this Worker. Verify the dashboard
+and status API with an authorized admin and a non-admin after release.
+
+From the repository root, using Node 24:
+
+```sh
+npm --prefix infra/monitoring ci --ignore-scripts --no-fund
+npm --prefix infra/monitoring test
+npm --prefix infra/monitoring run build
+```
+
+The real-browser regression uses an installed Chromium executable and synthetic
+loopback application/provider servers. It requires no additional npm dependency:
+
+```sh
+INFRASTRUCTURE_CHROMIUM_EXECUTABLE=/usr/bin/chromium node --test infra/monitoring/infrastructure-auth.browser.test.mjs
+```
+
+It reproduces the old `no-referrer` form rejection, then checks the normal button,
+cookie removal, provider redirect, protected API denial, direct-URL confirmation
+and expired-session recovery. Chromium supplies the form's Origin and cookies;
+the test does not inject those headers. Use `INFRASTRUCTURE_TEST_WORKER` to repeat
+the same fixture against the exact built ESM bundle. Provider behavior is synthetic
+in this test; live login, logout and return registration still require acceptance.
+
+The isolated fixtures use generated RSA signatures and synthetic credentials.
+They validate state, nonce, PKCE exchange, issuer, audience, signature, role,
+verified email, expired/tampered cookies and logout CSRF, plus existing bounded
+health classification and the served dashboard script. They contact no live
+identity or monitoring service. The emitted ESM bundle is
+`infra/monitoring/dist/worker.js`; source files with package imports are not a
+standalone Worker upload. The build retains upstream MIT notices alongside it.
+
+Dependencies are exact-version locked: `oauth4webapi` 3.8.9 and `jose` 6.2.18
+from their maintained `panva` repositories implement OIDC and encrypted cookies;
+`esbuild` 0.28.2 from `evanw/esbuild` supplies the build only. These packages use
+MIT licenses. Package integrity is recorded in the lockfile; the application
+does not acquire a new software license from its dependencies.
+
+These checks qualify source behavior, not a live identity-provider registration
+or edge cutover. Production acceptance must verify the exact callback and logout
+registrations, the approved account, denial of an unapproved account, absence of
+Cloudflare Access redirects, and denial of alternate Worker hostnames. Preserve
+the prior gate until the replacement application authentication is deployed.
+
 ## ARM64 runtime candidate build
 
 `infra/oracle/runtime_builds/build.py` rebuilds a pinned, containerd-only K3s
