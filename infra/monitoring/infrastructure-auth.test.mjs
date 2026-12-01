@@ -102,6 +102,7 @@ test('login uses direct Auth0 with fresh state, nonce, S256 PKCE, no API audienc
   assert.equal(params.get('redirect_uri'), `${origin}/auth/callback`);
   assert.equal(params.get('response_type'), 'code');
   assert.equal(params.get('scope'), 'openid email profile');
+  assert.equal(params.get('connection'), 'Username-Password-Authentication');
   assert.equal(params.get('code_challenge_method'), 'S256');
   for (const parameter of ['audience', 'prompt', 'acr_values', 'max_age', 'offline_access']) assert.equal(params.has(parameter), false);
   for (const parameter of ['state', 'nonce', 'code_challenge']) {

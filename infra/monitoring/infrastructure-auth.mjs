@@ -113,6 +113,8 @@ async function startLogin(config) {
   const verifier = oauth.generateRandomCodeVerifier();
   const authorization = new URL(AS.authorization_endpoint);
   authorization.search = new URLSearchParams({client_id: config.client.client_id,
+    // The callback-scoped Identity Action accepts database logins only.
+    connection: 'Username-Password-Authentication',
     redirect_uri: CALLBACK, response_type: 'code', scope: 'openid email profile',
     state, nonce, code_challenge: await oauth.calculatePKCECodeChallenge(verifier), code_challenge_method: 'S256'}).toString();
   const transaction = await seal({state, nonce, verifier}, config.key, 'login', TRANSACTION_SECONDS);
