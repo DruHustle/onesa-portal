@@ -4,27 +4,34 @@
 
 The infrastructure Worker has its own confidential Auth0 authorization-code flow.
 It sends the browser directly to `auth.onesa.eu` with state, nonce and S256 PKCE.
-The callback accepts a verified email and an exact `administrator` or `owner`
-infrastructure role from the callback-scoped Identity policy. This destination's
-owner-authorized email/password flow does not request MFA or depend on Cloudflare
-Access. Other Portal and product authentication policies remain separate.
+The callback requires a verified email on the Onesa database connection, an Auth0
+database subject, and signed assertions for both the assigned grant and the
+administrator or owner role. The Identity service checks the subject's active
+account and assigned Portal or applicable platform administration grant. The
+verified email may use any domain, including external providers. A user who is
+denied can choose **Use another Onesa account** to enter a different account on
+the same Onesa database login screen.
 
-The canonical `it-infrastructure.onesa.eu` origin is enforced before routing.
-Dashboard HTML, JavaScript and status responses require the encrypted, Secure,
-HttpOnly, host-only application cookie. Login transactions expire in ten minutes;
-sessions expire within four hours and never later than the issuing ID token.
-Access and ID tokens stay inside the callback handler. Logout requires a
-same-origin POST and the session's CSRF token, clears application cookies and
-ends the Auth0 session with a fixed return to `/signed-out`.
+The Worker enforces the canonical `it-infrastructure.onesa.eu` origin before
+routing. Dashboard HTML, JavaScript and status responses require the encrypted,
+Secure, HttpOnly, host-only session cookie. Login transactions expire in ten
+minutes. The session expires five minutes after the ID token was issued or at
+the ID token's expiry, whichever comes first. The next sign-in can reuse the
+Onesa database session while Identity rechecks the grant. After expiry the
+status API returns 401. Access and ID tokens stay inside the callback handler.
+Logout checks the request origin and CSRF token, clears the application cookies
+and ends the Auth0 session with a fixed return to `/signed-out`.
 
 Runtime configuration requires `INFRASTRUCTURE_AUTH0_CLIENT_ID`, the confidential
 `INFRASTRUCTURE_AUTH0_CLIENT_SECRET`, and `INFRASTRUCTURE_SESSION_KEY` (32 random
-bytes encoded as canonical base64url). Missing or invalid configuration fails
-closed. Values belong in runtime bindings, never Git, frontend code or logs.
-The session contains the approved role at issuance: an urgent access removal
-requires application-session revocation as well as stopping new issuance. Rotating
-the application session key invalidates all of this Worker's existing sessions.
-Changing a user grant alone does not revoke an already issued four-hour cookie.
+bytes encoded as canonical base64url). Values belong in runtime secret bindings.
+A revoked grant or a copied signed-out cookie can retain access until the
+five-minute window expires. Rotating the application session key invalidates
+all existing infrastructure sessions immediately.
+
+Release the Identity decision change first, then qualify the direct Auth0 Action
+and its assigned-grant claim before deploying this Worker. Verify the dashboard
+and status API with an authorized admin and a non-admin after release.
 
 From the repository root, using Node 24:
 
