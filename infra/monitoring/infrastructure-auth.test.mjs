@@ -145,6 +145,17 @@ test('real RSA-signed approved identity completes PKCE exchange and receives onl
   assert.doesNotMatch(html, /synthetic-admin@example|synthetic-opaque-access-token|cloudflareaccess/);
   assert.match(home.headers.get('content-security-policy'), /form-action 'self'/);
 });
+test('an approved external-email account is admitted and verified customers on either domain are denied', async () => {
+  const approved = await finish({claims: {email: 'synthetic-approved@yahoo.com'}});
+  assert.equal(approved.response.status, 303);
+  const cookie = namedCookie(approved.response, SESSION_COOKIE);
+  assert.equal((await worker.fetch(new Request(origin, {headers: {cookie}}), testEnv)).status, 200);
+  for (const email of ['synthetic-customer@yahoo.com', 'synthetic-customer@onesa.eu']) {
+    const denied = await finish({claims: {email, [ROLE_CLAIM]: 'viewer', [GRANT_CLAIM]: undefined}});
+    assert.equal(denied.response.status, 403);
+    assert.ok(setCookies(denied.response).every(value => value.endsWith('Max-Age=0')));
+  }
+});
 test('owner is allowed and session never outlives its ID token', async () => {
   const result = await finish({claims: {[ROLE_CLAIM]: 'owner', exp: Math.floor(Date.now() / 1000) + 120}});
   assert.equal(result.response.status, 303);

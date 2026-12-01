@@ -7,7 +7,8 @@ It sends the browser directly to `auth.onesa.eu` with state, nonce and S256 PKCE
 The callback requires a verified email on the Onesa database connection, an Auth0
 database subject, and signed assertions for both the assigned grant and the
 administrator or owner role. The Identity service checks the subject's active
-account and assigned Portal or applicable platform administration grant.
+account and assigned Portal or applicable platform administration grant. The
+verified email may use any domain, including external providers.
 
 The Worker enforces the canonical `it-infrastructure.onesa.eu` origin before
 routing. Dashboard HTML, JavaScript and status responses require the encrypted,
