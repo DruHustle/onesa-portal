@@ -18,8 +18,8 @@ const setCookies = response => response.headers.getSetCookie();
 function namedCookie(response, name) {
   return setCookies(response).find(value => value.startsWith(`${name}=`))?.split(';')[0];
 }
-async function begin() {
-  const response = await call('/auth/login');
+async function begin(path = '/auth/login') {
+  const response = await call(path);
   const location = new URL(response.headers.get('location'));
   return {response, location, transaction: namedCookie(response, TRANSACTION_COOKIE)};
 }
@@ -111,6 +111,32 @@ test('login uses direct Auth0 with fresh state, nonce, S256 PKCE, no API audienc
   }
   assert.match(setCookies(first.response)[0], /; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=600$/);
   assert.ok(!first.transaction.includes(params.get('state')));
+});
+test('a denied SSO session can switch accounts without broadening the Auth0 transaction', async () => {
+  const denied = await finish({claims: {[ROLE_CLAIM]: 'viewer', [GRANT_CLAIM]: undefined}});
+  assert.equal(denied.response.status, 403);
+  const html = await denied.response.text();
+  assert.match(html, /href="\/auth\/switch-account">Use another Onesa account<\/a>/);
+  const ordinary = await begin();
+  assert.equal(ordinary.location.searchParams.has('prompt'), false);
+  const first = await begin('/auth/switch-account?connection=other&redirect_uri=https://example.invalid');
+  const second = await begin('/auth/switch-account');
+  for (const transaction of [first, second]) {
+    const params = transaction.location.searchParams;
+    assert.equal(transaction.location.origin, issuer.slice(0, -1));
+    assert.equal(params.get('client_id'), client);
+    assert.equal(params.get('connection'), 'Username-Password-Authentication');
+    assert.equal(params.get('redirect_uri'), origin + '/auth/callback');
+    assert.equal(params.get('prompt'), 'login');
+    assert.equal(params.get('code_challenge_method'), 'S256');
+    assert.ok(transaction.transaction);
+    for (const key of ['state','nonce','code_challenge']) assert.match(params.get(key), /^[A-Za-z0-9_-]{43}$/);
+  }
+  for (const key of ['state','nonce','code_challenge'])
+    assert.notEqual(first.location.searchParams.get(key), second.location.searchParams.get(key));
+  const otherHost = await worker.fetch(new Request('https://other.onesa.eu/auth/switch-account'), testEnv);
+  assert.equal(otherHost.status, 404);
+  assert.equal((await worker.fetch(new Request(origin + '/auth/switch-account',{method:'POST'}),testEnv)).status,404);
 });
 test('real RSA-signed approved identity completes PKCE exchange and receives only an encrypted bounded session', async () => {
   const result = await finish();

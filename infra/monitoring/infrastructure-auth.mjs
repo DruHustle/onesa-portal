@@ -47,9 +47,10 @@ function response(body, status, additional = {}) {
   for (const [name, value] of Object.entries(additional)) headers.set(name, value);
   return new Response(body, { status, headers });
 }
-function page(title, detail, status) {
+function page(title, detail, status, switchAccount = false) {
+  const alternate = switchAccount ? '<p><a href="/auth/switch-account">Use another Onesa account</a></p>' : '';
   // Only fixed application strings reach this page, never provider errors or query values.
-  return response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · Onesa</title><style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:12vh auto;padding:1.5rem;color:#16312b;background:#f5faf8}h1{font-size:1.8rem}p{line-height:1.6}a{display:inline-block;color:#075d48;font-weight:700;padding:.8rem 0}@media(prefers-color-scheme:dark){body{color:#e8f6f2;background:#081417}a{color:#7decc1}}</style></head><body><main><h1>${title}</h1><p>${detail}</p><a href="/auth/login">Sign in</a></main></body></html>`, status, {'Content-Type': 'text/html; charset=utf-8'});
+  return response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · Onesa</title><style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:12vh auto;padding:1.5rem;color:#16312b;background:#f5faf8}h1{font-size:1.8rem}p{line-height:1.6}a{display:inline-block;color:#075d48;font-weight:700;padding:.8rem 0}@media(prefers-color-scheme:dark){body{color:#e8f6f2;background:#081417}a{color:#7decc1}}</style></head><body><main><h1>${title}</h1><p>${detail}</p><a href="/auth/login">Sign in</a>${alternate}</main></body></html>`, status, {'Content-Type': 'text/html; charset=utf-8'});
 }
 function redirect(location, cookies = []) {
   const result = response(null, 303, {Location: location});
@@ -111,7 +112,7 @@ async function boundedFetch(url, options) {
   for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.length; }
   return new Response(body, {status: result.status, statusText: result.statusText, headers: result.headers});
 }
-async function startLogin(config) {
+async function startLogin(config, switchAccount = false) {
   const state = oauth.generateRandomState(), nonce = oauth.generateRandomNonce();
   const verifier = oauth.generateRandomCodeVerifier();
   const authorization = new URL(AS.authorization_endpoint);
@@ -120,6 +121,7 @@ async function startLogin(config) {
     connection: 'Username-Password-Authentication',
     redirect_uri: CALLBACK, response_type: 'code', scope: 'openid email profile',
     state, nonce, code_challenge: await oauth.calculatePKCECodeChallenge(verifier), code_challenge_method: 'S256'}).toString();
+  if (switchAccount) authorization.searchParams.set('prompt', 'login');
   const transaction = await seal({state, nonce, verifier}, config.key, 'login', TRANSACTION_SECONDS);
   return redirect(authorization.href, [cookie(TRANSACTION_COOKIE, transaction, TRANSACTION_SECONDS)]);
 }
@@ -154,7 +156,7 @@ async function finishLogin(request, config) {
       result = redirect(`${INFRASTRUCTURE_ORIGIN}/`, [cookie(SESSION_COOKIE, session, seconds)]);
     } catch {
       // No provider body, credentials, authorization code, profile or callback query in logs/HTML.
-      result = page('Unable to sign in', 'Your account could not be authorized for IT Infrastructure. Start a new sign-in or contact your Onesa administrator.', 403);
+      result = page('Unable to sign in', 'Your account could not be authorized for IT Infrastructure. Start a new sign-in or contact your Onesa administrator.', 403, true);
       result.headers.append('Set-Cookie', clearCookie(SESSION_COOKIE));
     }
   }
@@ -205,6 +207,7 @@ export async function authorizeInfrastructureRequest(request, env) {
   if (url.pathname === '/signed-out' && request.method === 'GET')
     return {response: page('Signed out', 'You have signed out of IT Infrastructure.', 200)};
   if (url.pathname === '/auth/login' && request.method === 'GET') return {response: await startLogin(config)};
+  if (url.pathname === '/auth/switch-account' && request.method === 'GET') return {response: await startLogin(config, true)};
   if (url.pathname === '/auth/callback' && request.method === 'GET') return {response: await finishLogin(request, config)};
   const session = await unseal(readCookie(request, SESSION_COOKIE), config.key, 'session', SESSION_SECONDS);
   if (url.pathname === '/auth/logout') {

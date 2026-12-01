@@ -8,7 +8,9 @@ The callback requires a verified email on the Onesa database connection, an Auth
 database subject, and signed assertions for both the assigned grant and the
 administrator or owner role. The Identity service checks the subject's active
 account and assigned Portal or applicable platform administration grant. The
-verified email may use any domain, including external providers.
+verified email may use any domain, including external providers. A user who is
+denied can choose **Use another Onesa account** to enter a different account on
+the same Onesa database login screen.
 
 The Worker enforces the canonical `it-infrastructure.onesa.eu` origin before
 routing. Dashboard HTML, JavaScript and status responses require the encrypted,
