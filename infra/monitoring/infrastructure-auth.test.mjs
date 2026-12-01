@@ -3,7 +3,7 @@ import { test, before } from 'node:test';
 import { generateKeyPair, exportJWK, SignJWT, jwtDecrypt, base64url } from 'jose';
 const worker = (await import(process.env.INFRASTRUCTURE_TEST_WORKER || './it-infrastructure-worker.mjs')).default;
 import { INFRASTRUCTURE_ORIGIN as origin, AUTH0_ISSUER as issuer, INFRASTRUCTURE_CLIENT_ID as client,
-  SESSION_COOKIE, TRANSACTION_COOKIE, ROLE_CLAIM } from './infrastructure-auth.mjs';
+  SESSION_COOKIE, TRANSACTION_COOKIE, ROLE_CLAIM, GRANT_CLAIM } from './infrastructure-auth.mjs';
 import { testEnv, testCsrf, sessionToken, authenticatedRequest } from './test-fixtures.mjs';
 
 let signingKey, publicJwk;
@@ -42,7 +42,7 @@ async function finish({claims = {}, tokenResponse, badSignature = false, stateOv
   const key = badSignature ? (await generateKeyPair('RS256')).privateKey : signingKey;
   const idToken = await new SignJWT({iss: issuer, aud: client, sub: 'auth0|synthetic-admin',
     iat: now, exp: now + 36000, nonce: login.location.searchParams.get('nonce'),
-    email: 'synthetic-admin@example.invalid', email_verified: true, [ROLE_CLAIM]: 'administrator', ...claims})
+    email: 'synthetic-admin@example.invalid', email_verified: true, [GRANT_CLAIM]: 'assigned', [ROLE_CLAIM]: 'administrator', ...claims})
     .setProtectedHeader({alg: 'RS256', kid: publicJwk.kid}).sign(key);
   const calls = [];
   const previous = globalThis.fetch;
@@ -64,7 +64,7 @@ async function finish({claims = {}, tokenResponse, badSignature = false, stateOv
       headers: noTransaction ? {} : {cookie: login.transaction}}), testEnv);
     response = await (crossSecondBoundaries ? withSecondBoundaryClock(callback) : callback());
   } finally { globalThis.fetch = previous; }
-  return {...login, response, calls, idToken};
+  return {...login, response, calls, idToken, tokenIssuedAt: now};
 }
 
 test('all protected content requires a configured authenticated session', async () => {
@@ -127,12 +127,13 @@ test('real RSA-signed approved identity completes PKCE exchange and receives onl
   assert.equal(tokenCall.options.redirect, 'manual');
   const session = namedCookie(result.response, SESSION_COOKIE);
   assert.ok(session && !session.includes(result.idToken));
-  assert.match(setCookies(result.response).find(x => x.startsWith(SESSION_COOKIE + '=')), /Max-Age=14400$/);
+  const seconds = Number(setCookies(result.response).find(x => x.startsWith(SESSION_COOKIE + '=')).match(/Max-Age=(\d+)$/)[1]);
+  assert.ok(seconds > 0 && seconds <= 300);
   assert.match(setCookies(result.response).find(x => x.startsWith(TRANSACTION_COOKIE + '=')), /Max-Age=0$/);
   const {payload} = await jwtDecrypt(session.slice(SESSION_COOKIE.length + 1), base64url.decode(testEnv.INFRASTRUCTURE_SESSION_KEY));
   assert.equal(payload.role, 'administrator');
   assert.equal(payload.email_verified, true);
-  assert.equal(payload.exp - payload.iat, 14400);
+  assert.equal(payload.exp, result.tokenIssuedAt + 300);
   assert.equal(payload.id_token, undefined);
   assert.equal(payload.access_token, undefined);
   assert.equal(payload.email, undefined);
@@ -159,13 +160,13 @@ test('second-boundary clock changes cannot lengthen transaction or session expir
     assert.equal(payload.exp - payload.iat, 600);
   });
   for (const lifetime of [36000, 120]) {
-    await t.test(`session is capped by four hours and the ${lifetime}-second identity`, async () => {
+    await t.test(`session is capped by the five-minute grant check and the ${lifetime}-second identity`, async () => {
       const exp = Math.floor(Date.now() / 1000) + lifetime;
       const result = await finish({claims: {exp}, crossSecondBoundaries: true});
       assert.equal(result.response.status, 303);
       const session = namedCookie(result.response, SESSION_COOKIE);
       const {payload} = await jwtDecrypt(session.slice(SESSION_COOKIE.length + 1), key);
-      assert.equal(payload.exp, Math.min(payload.iat + 14400, exp));
+      assert.equal(payload.exp, Math.min(result.tokenIssuedAt + 300, exp));
     });
   }
 });
@@ -184,6 +185,12 @@ test('identity signature, issuer, audience, nonce, expiry, email and exact role 
     {claims: {nonce: 'wrong-nonce'}},
     {claims: {exp: 1}},
     {claims: {email_verified: false}},
+    {claims: {email: null}},
+    {claims: {email: 'admin'}},
+    {claims: {sub: 'google-oauth2|synthetic'}},
+    {claims: {[GRANT_CLAIM]: null}},
+    {claims: {iat: Math.floor(Date.now()/1000) - 301}},
+    {claims: {iat: Math.floor(Date.now()/1000) + 60}},
     {claims: {[ROLE_CLAIM]: 'viewer'}},
     {claims: {[ROLE_CLAIM]: ['administrator']}},
     {claims: {[ROLE_CLAIM]: null}},
@@ -213,13 +220,26 @@ test('tampered, duplicate, expired, future and wrong-type sessions cannot open t
   const variants = [
     `${SESSION_COOKIE}=tampered`,
     `${SESSION_COOKIE}=${await sessionToken()}; ${SESSION_COOKIE}=${await sessionToken()}`,
-    ...await Promise.all([{iat: now - 10, exp: now - 1}, {iat: now + 60}, {exp: now + 14401},
+    ...await Promise.all([{iat: now - 10, exp: now - 1}, {iat: now + 60}, {exp: now + 301}, {exp: now + 14400}, {grant: null}, {sub: 'google-oauth2|synthetic'},
       {kind: 'login'}, {role: 'viewer'}, {email_verified: false}, {aud: 'other-app'}]
       .map(async claims => `${SESSION_COOKIE}=${await sessionToken(claims)}`)),
   ];
   for (const cookie of variants) {
     const response = await worker.fetch(new Request(origin + '/api/status', {headers: {cookie}}), testEnv);
     assert.equal(response.status, 401);
+  }
+});
+test('expired privileges and unrelated SSO cookies protect both entry points before any service check', async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const old = await sessionToken({iat: now - 301, exp: now - 1});
+  for (const cookie of [`${SESSION_COOKIE}=${old}`, 'CF_Authorization=synthetic; auth0=synthetic']) {
+    for (const [path, status] of [['/', 303], ['/api/status', 401]]) {
+      const result = await worker.fetch(new Request(origin + path, {headers: {
+        cookie, 'cf-access-authenticated-user-email': 'admin@onesa.eu', 'x-forwarded-user': 'administrator',
+      }}), testEnv);
+      assert.equal(result.status, status);
+      assert.doesNotMatch(await result.text(), /Runtime &amp; network|services|checksPerformed/);
+    }
   }
 });
 test('logout requires same-origin POST, an authentic session and its CSRF token', async () => {

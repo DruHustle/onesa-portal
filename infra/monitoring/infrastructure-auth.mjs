@@ -5,10 +5,12 @@ export const INFRASTRUCTURE_ORIGIN = 'https://it-infrastructure.onesa.eu';
 export const AUTH0_ISSUER = 'https://auth.onesa.eu/';
 export const INFRASTRUCTURE_CLIENT_ID = 'TD2esCUCjqrcbphJs7Lyo8VWyDuJiiS0';
 export const ROLE_CLAIM = 'https://onesa.eu/claims/infrastructure_role';
+export const GRANT_CLAIM = 'https://onesa.eu/claims/infrastructure_grant';
 export const SESSION_COOKIE = '__Host-onesa_infrastructure';
 export const TRANSACTION_COOKIE = '__Host-onesa_infrastructure_login';
 const CALLBACK = `${INFRASTRUCTURE_ORIGIN}/auth/callback`;
-const SESSION_SECONDS = 4 * 60 * 60;
+// A new code exchange rechecks Onesa's live assignment without forcing another password prompt.
+const SESSION_SECONDS = 5 * 60;
 const TRANSACTION_SECONDS = 10 * 60;
 const COOKIE_AUDIENCE = 'onesa-infrastructure-session';
 const AS = Object.freeze({
@@ -82,7 +84,8 @@ async function unseal(value, key, type, lifetime) {
   } catch { return null; }
 }
 function validSession(session) {
-  return session && typeof session.sub === 'string' && session.sub.length > 0 && session.sub.length <= 255 &&
+  return session && typeof session.sub === 'string' && /^auth0\|[A-Za-z0-9_-]{1,128}$/.test(session.sub) &&
+    session.grant === 'assigned' &&
     session.email_verified === true && ['administrator', 'owner'].includes(session.role) &&
     typeof session.csrf === 'string' && /^[A-Za-z0-9_-]{43}$/.test(session.csrf);
 }
@@ -137,13 +140,16 @@ async function finishLogin(request, config) {
       await oauth.validateApplicationLevelSignature(AS, tokenResponse, {[oauth.customFetch]: boundedFetch});
       const claims = oauth.getValidatedIdTokenClaims(tokens);
       const role = claims?.[ROLE_CLAIM];
-      if (!claims || claims.email_verified !== true || typeof claims.email !== 'string' ||
-          typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 255 ||
+      if (!claims || claims.email_verified !== true || typeof claims.email !== 'string' || claims.email.length > 254 ||
+          !/^[^\s@\x00-\x1f\x7f]+@[^\s@\x00-\x1f\x7f]+\.[^\s@\x00-\x1f\x7f]+$/.test(claims.email) ||
+          typeof claims.sub !== 'string' || !/^auth0\|[A-Za-z0-9_-]{1,128}$/.test(claims.sub) ||
+          claims[GRANT_CLAIM] !== 'assigned' ||
           !['administrator', 'owner'].includes(role)) throw new Error('not_authorized');
       const now = Math.floor(Date.now() / 1000);
-      const seconds = Math.min(SESSION_SECONDS, claims.exp - now);
+      if (!Number.isSafeInteger(claims.iat) || claims.iat > now) throw new Error('invalid_token_age');
+      const seconds = Math.min(claims.iat + SESSION_SECONDS, claims.exp) - now;
       if (!Number.isInteger(seconds) || seconds <= 0) throw new Error('expired_identity');
-      const session = await seal({sub: claims.sub, email_verified: true, role, csrf: oauth.generateRandomState()},
+      const session = await seal({sub: claims.sub, email_verified: true, role, grant: 'assigned', csrf: oauth.generateRandomState()},
         config.key, 'session', seconds, now);
       result = redirect(`${INFRASTRUCTURE_ORIGIN}/`, [cookie(SESSION_COOKIE, session, seconds)]);
     } catch {
