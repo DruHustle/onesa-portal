@@ -250,7 +250,7 @@ test('invalid, oversized, redirected and unknown PasoFi capacity responses fail 
 // Regression: the served browser script once contained `…length,const unknown=…`,
 // a SyntaxError that left the live status panel on "Loading service checks…"
 // forever. Node tests of the Worker module alone never parsed that string.
-async function runDashboardScript(statusPayload, {fail = false} = {}) {
+async function runDashboardScript(statusPayload, {status = 200} = {}) {
   const {Script, createContext} = await import('node:vm');
   const response = await worker.fetch(new Request(base + '/dashboard.js'));
   assert.equal(response.status, 200);
@@ -263,9 +263,9 @@ async function runDashboardScript(statusPayload, {fail = false} = {}) {
   const timers = [];
   const context = createContext({
     document: {querySelector: selector => nodes[selector] ?? null},
-    fetch: async () => fail
-      ? new Response('nope', {status: 502})
-      : Response.json(statusPayload),
+    fetch: async () => status === 200
+      ? Response.json(statusPayload)
+      : new Response(null, {status}),
     setInterval: (fn, ms) => { timers.push(ms); return timers.length; },
     Date, String, Error, JSON, Promise,
   });
@@ -290,7 +290,13 @@ test('served dashboard script parses and renders the status summary', async () =
 });
 
 test('served dashboard script reports an unavailable status endpoint instead of loading forever', async () => {
-  const {nodes} = await runDashboardScript(null, {fail: true});
+  const {nodes} = await runDashboardScript(null, {status: 502});
   assert.equal(nodes['#status-summary'].textContent, 'Status check unavailable');
   assert.doesNotMatch(nodes['#status-grid'].innerHTML, /Loading service checks/);
+});
+
+test('an expired dashboard session offers direct Onesa sign-in', async () => {
+  const {nodes} = await runDashboardScript(null, {status: 401});
+  assert.equal(nodes['#status-summary'].textContent, 'Session expired');
+  assert.match(nodes['#status-grid'].innerHTML, /href="\/auth\/login"/);
 });
