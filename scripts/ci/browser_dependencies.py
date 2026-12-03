@@ -165,6 +165,7 @@ def rewrite_mirror_list(text, *, archive_dns_unavailable=False):
                 "azure.archive.ubuntu.com",
                 "archive.ubuntu.com",
                 "security.ubuntu.com",
+                "us-east-1.ec2.archive.ubuntu.com",
                 "us-east-2.ec2.archive.ubuntu.com",
             }
         ):

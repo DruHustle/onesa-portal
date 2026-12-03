@@ -184,7 +184,11 @@ class BrowserDependenciesTests(unittest.TestCase):
             text = "URIs: mirror+file:/etc/apt/apt-mirrors.txt\nSuites: noble noble-security\nSigned-By: /keys/ubuntu.gpg\n"
             source.write_text(text)
             mirrors = apt / "apt-mirrors.txt"
-            original = "https://archive.ubuntu.com/ubuntu/ priority:2\nhttps://security.ubuntu.com/ubuntu/ priority:3\n"
+            original = (
+                "http://us-east-1.ec2.archive.ubuntu.com/ubuntu/ priority:1\n"
+                "https://archive.ubuntu.com/ubuntu/ priority:2\n"
+                "https://security.ubuntu.com/ubuntu/ priority:3\n"
+            )
             mirrors.write_text(original)
             self.assertEqual(browser.prepare(root)["mirror_URIs_updated"], 0)
             self.assertEqual(browser.prepare(root, archive_dns_unavailable=True)["mirror_URIs_updated"], 1)
@@ -214,6 +218,7 @@ class BrowserDependenciesTests(unittest.TestCase):
             "http://azure.archive.ubuntu.com/ubuntu/ priority:1\n",
             "https://user:secret@archive.ubuntu.com/ubuntu/ priority:2\n",
             "https://unrelated.example/ubuntu/ priority:2\n",
+            "https://us-east-1.ec2.archive.ubuntu.com.example/ubuntu/ priority:2\n",
             "https://archive.ubuntu.com/ubuntu/ shell-option\n",
         ]:
             with self.subTest(text=text), self.assertRaises(ValueError):
@@ -262,7 +267,7 @@ class BrowserDependenciesTests(unittest.TestCase):
         for uri in [
             "https://" + host + ".example/ubuntu/",
             "https://subdomain." + host + "/ubuntu/",
-            "https://us-east-1.ec2.archive.ubuntu.com/ubuntu/",
+            "https://us-west-2.ec2.archive.ubuntu.com/ubuntu/",
             "https://private-user:private-password@" + host + "/ubuntu/",
             "https://" + host + ":80/ubuntu/",
             "https://" + host + ":private-port/ubuntu/",
