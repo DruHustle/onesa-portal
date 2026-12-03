@@ -7,8 +7,9 @@ FROM dependencies AS build
 COPY . .
 RUN npm run build
 FROM node:24.22.1-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53 AS runtime
-RUN apk upgrade --no-cache zlib musl musl-utils libcrypto3 libssl3
-RUN apk add --no-cache 'musl>=1.2.6-r3' 'musl-utils>=1.2.6-r3' 'libcrypto3>=3.5.9-r2' 'libssl3>=3.5.9-r2'
+RUN apk upgrade --no-cache zlib musl musl-utils libcrypto3 libssl3 busybox busybox-binsh ssl_client
+RUN apk add --no-cache 'musl>=1.2.6-r3' 'musl-utils>=1.2.6-r3' 'libcrypto3>=3.5.9-r2' 'libssl3>=3.5.9-r2' \
+    'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32'
 ENV NODE_ENV=production PORT=8300 STORAGE_DIR=/app/storage
 WORKDIR /app
 COPY package*.json ./
