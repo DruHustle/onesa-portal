@@ -65,7 +65,7 @@
       "minimatch": "$minimatch"
     },
     "@typescript-eslint/typescript-estree@8.71.1": {
-      "minimatch": "11.0.1"
+      "minimatch": "11.0.8"
     }
   }
 }
