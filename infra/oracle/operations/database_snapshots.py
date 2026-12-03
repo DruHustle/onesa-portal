@@ -32,6 +32,10 @@ TARGETS = {
 }
 MAX = 64 * 1024 * 1024
 TABLES = ("robot_simulation_tasks_v1", "robot_simulation_lease_v1")
+ROBOT_CONTAINER = "onesa-robot-oracle-api-production-1"
+ROBOT_VOLUME = "onesa-robot-oracle-api_production_storage"
+ROBOT_STORAGE = "/app/storage"
+ROBOT_SQLITE = ROBOT_STORAGE + "/robot.sqlite3"
 ROBOT_SQL = """SELECT
  (SELECT count(*) FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%') AS schema_count,
  (SELECT sql FROM sqlite_schema WHERE type='table' AND name='robot_simulation_tasks_v1') AS tasks_schema,
@@ -76,6 +80,18 @@ def settings_for(product, config):
     )
     if values.get(environment_key) != "production":
         raise ValueError("Production binding mismatch")
+    if product == "robot" and values.get("ROBOT_STORAGE_MODE") == "persistent":
+        if (
+            values.get("ROBOT_DATABASE_PATH") != ROBOT_SQLITE
+            or values.get("ROBOT_ACTUATION_ENABLED") != "false"
+            or values.get("ROBOT_TURSO_DATABASE_URL")
+            or values.get("ROBOT_TURSO_AUTH_TOKEN")
+        ):
+            raise ValueError("Invalid local Robot runtime configuration")
+        container_id, target_sha256 = robot_sqlite_binding()
+        if target_sha256 != profile["target_sha256"]:
+            raise ValueError("Database target mismatch")
+        return values, container_id
     uri = urllib.parse.urlsplit(
         values["ONESA_DATABASE_URL" if product == "ai" else "ROBOT_TURSO_DATABASE_URL"]
     )
@@ -83,6 +99,65 @@ def settings_for(product, config):
     if hashlib.sha256(identity.encode()).hexdigest() != profile["target_sha256"]:
         raise ValueError("Database target mismatch")
     return values, uri
+
+
+def robot_sqlite_binding():
+    container = database_target.inspect("container", ROBOT_CONTAINER)
+    volume = database_target.inspect("volume", ROBOT_VOLUME)
+    labels = container["Config"].get("Labels") or {}
+    mounts = [m for m in container["Mounts"] if m["Destination"] == ROBOT_STORAGE]
+    if (
+        not database_target.pin(container["Id"])
+        or container["Name"] != "/" + ROBOT_CONTAINER
+        or container["Config"]["User"] != "onesa"
+        or labels.get("com.docker.compose.project") != "onesa-robot-oracle-api"
+        or labels.get("com.docker.compose.service") != "production"
+        or not container["State"]["Running"]
+        or len(mounts) != 1
+    ):
+        raise ValueError("Robot production container binding changed")
+    mount = mounts[0]
+    if (
+        mount["Type"] != "volume"
+        or mount["Name"] != ROBOT_VOLUME
+        or mount["Source"] != volume["Mountpoint"]
+        or not mount["RW"]
+        or volume["Name"] != ROBOT_VOLUME
+        or volume["Driver"] != "local"
+        or volume["Scope"] != "local"
+        or volume.get("Options")
+        or not Path(volume["Mountpoint"]).is_absolute()
+    ):
+        raise ValueError("Robot production volume binding changed")
+    target = {
+        "type": "robot-local-sqlite-v1",
+        "volume": database_target.volume_identity(volume),
+        "path": ROBOT_SQLITE,
+    }
+    return container["Id"], database_target.digest(target)
+
+
+def robot_local_snapshot(container_id):
+    reader = Path(__file__).with_name("robot_sqlite_snapshot.py")
+    result = subprocess.run(
+        [*database_target.DOCKER, "exec", "-i", container_id, "python", "-", ROBOT_SQLITE],
+        input=reader.read_bytes(), capture_output=True, timeout=30, check=False,
+        env=database_target.PROCESS_ENV,
+    )
+    if result.returncode or not 0 < len(result.stdout) <= MAX:
+        raise ValueError("Local Robot snapshot failed")
+    data = json.loads(result.stdout)
+    if data.get("format") != "onesa-robot-local-snapshot-v1" or len(data.get("tables", [])) != 1:
+        raise ValueError("Invalid local Robot snapshot")
+    table = data["tables"][0]
+    rows = json.loads(table["rows_json"])
+    if table["name"] != "tasks" or not isinstance(rows, list) or len(rows) > 10000:
+        raise ValueError("Invalid local Robot task snapshot")
+    return result.stdout, [{
+        "table": table["name"],
+        "count": len(rows),
+        "sha256": hashlib.sha256(table["rows_json"].encode()).hexdigest(),
+    }]
 
 
 def private_postgres_binding(profile):
@@ -376,9 +451,10 @@ def main(product):
         raise ValueError("Root-only backup")
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
     config = private_json(CONFIG)
-    values, uri = settings_for(product, config)
+    values, target = settings_for(product, config)
     profile = config["products"][product]
     private_postgres = "private_postgres" in profile
+    local_robot = product == "robot" and values.get("ROBOT_STORAGE_MODE") == "persistent"
     if private_postgres and product != "ai":
         raise ValueError("Private PostgreSQL binding only applies to AI")
     with (STATE / ("database-backup-" + product + ".lock")).open("w") as lock:
@@ -389,16 +465,19 @@ def main(product):
         )
 
         def verify_current_binding():
-            if binding is None:
-                return
-            if private_json(CONFIG) != config or settings_for(product, config)[1] != uri:
-                raise ValueError("Private PostgreSQL snapshot profile changed")
-            if private_postgres_binding(profile["private_postgres"]) != binding:
+            if binding is not None or local_robot:
+                if private_json(CONFIG) != config or settings_for(product, config)[1] != target:
+                    resource = "Local Robot" if local_robot else "Private PostgreSQL"
+                    raise ValueError(resource + " snapshot profile changed")
+            if binding is not None and private_postgres_binding(profile["private_postgres"]) != binding:
                 raise ValueError("Private PostgreSQL snapshot resources changed")
 
-        dump, manifest = (
-            pg_snapshot(uri, binding=binding) if product == "ai" else robot_snapshot(values, uri)
-        )
+        if local_robot:
+            dump, manifest = robot_local_snapshot(target)
+        elif product == "ai":
+            dump, manifest = pg_snapshot(target, binding=binding)
+        else:
+            dump, manifest = robot_snapshot(values, target)
         verify_current_binding()
         backup.checked_env()
         transport = private_json(Path("/etc/onesa/operations.json"))["image"]
