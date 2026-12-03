@@ -10,6 +10,15 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
+# Discard these observed runner mirrors from mirror lists, or replace a direct
+# source with the canonical HTTPS Ubuntu archive before running apt.
+RUNNER_MIRRORS = frozenset({
+    "azure.archive.ubuntu.com",
+    "us-east-1.ec2.archive.ubuntu.com",
+    "us-east-2.ec2.archive.ubuntu.com",
+    "us-west-2.ec2.archive.ubuntu.com",
+})
+
 NETWORK = (
     'Acquire::http::Timeout "20";\n'
     'Acquire::https::Timeout "20";\n'
@@ -19,7 +28,7 @@ NETWORK = (
 
 
 def rewrite_sources(text, deb822=False, mirror_files=None):
-    """Change only the observed Azure mirror URI; retain trust and suite fields."""
+    """Rewrite only known throttled runner Ubuntu mirrors; preserve signed sources."""
     changes = 0
 
     def replace(match):
@@ -36,7 +45,7 @@ def rewrite_sources(text, deb822=False, mirror_files=None):
             uri = urlsplit(value)
         except ValueError:
             raise ValueError("Invalid Ubuntu mirror URI structure; no rewrite performed") from None
-        if uri.hostname != "azure.archive.ubuntu.com":
+        if uri.hostname not in RUNNER_MIRRORS:
             return value
         try:
             port = uri.port
@@ -160,20 +169,14 @@ def rewrite_mirror_list(text, *, archive_dns_unavailable=False):
             or uri.query
             or uri.fragment
             or uri.path not in {"/ubuntu", "/ubuntu/"}
-            or uri.hostname
-            not in {
-                "azure.archive.ubuntu.com",
-                "archive.ubuntu.com",
-                "security.ubuntu.com",
-                "us-east-1.ec2.archive.ubuntu.com",
-                "us-east-2.ec2.archive.ubuntu.com",
-            }
+            or (uri.hostname not in RUNNER_MIRRORS
+                and uri.hostname not in {"archive.ubuntu.com", "security.ubuntu.com"})
         ):
             raise ValueError(
                 "Unexpected runner mirror-list URI: "
                 + json.dumps(mirror_uri_diagnostic(uri, line_number), sort_keys=True)
             )
-        if uri.hostname == "azure.archive.ubuntu.com":
+        if uri.hostname in RUNNER_MIRRORS:
             removed += 1
             continue
         if uri.hostname == "archive.ubuntu.com" and uri.scheme == "https":
