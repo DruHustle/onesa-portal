@@ -3,6 +3,7 @@
 import datetime
 import hashlib
 import json
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -15,9 +16,67 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "infra/oracle/operations"))
 import database_snapshots as snapshots
 import monitor
+import robot_sqlite_snapshot
 
 
 class SnapshotSafety(unittest.TestCase):
+    def test_local_robot_snapshot_preserves_wal_history_without_sessions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "robot.sqlite3"
+            with sqlite3.connect(path) as writer:
+                writer.execute("PRAGMA journal_mode=WAL")
+                writer.executescript("""
+                    CREATE TABLE tasks (id TEXT PRIMARY KEY, owner TEXT, proposal TEXT,
+                        state TEXT, reason TEXT, created REAL, position REAL DEFAULT 0);
+                    CREATE TABLE sessions (token TEXT PRIMARY KEY);
+                    CREATE TABLE safety (id INTEGER PRIMARY KEY);
+                    INSERT INTO sessions VALUES ('synthetic-private-session');
+                """)
+                writer.execute("INSERT INTO tasks VALUES (?, ?, ?, ?, ?, ?, ?)",
+                               ("id", "fixture", "{}", "completed", "", 1.23456789012345, 0.125))
+                writer.commit()
+                snapshot = robot_sqlite_snapshot.snapshot(path)
+                self.assertNotIn("synthetic-private-session", snapshot)
+                payload = json.loads(snapshot)
+                self.assertEqual(payload["format"], "onesa-robot-local-snapshot-v1")
+                table, = payload["tables"]
+                self.assertEqual(table["name"], "tasks")
+                task, = json.loads(table["rows_json"])
+                self.assertEqual((task["created"], task["position"]), (1.23456789012345, 0.125))
+                writer.execute("CREATE TABLE additional_data (id TEXT PRIMARY KEY)")
+                writer.commit()
+                with self.assertRaisesRegex(ValueError, "schema changed"):
+                    robot_sqlite_snapshot.snapshot(path)
+
+    def test_local_robot_binding_rejects_replaced_mount_and_nonproduction_service(self):
+        mountpoint = "/var/lib/docker/volumes/robot/_data"
+        container = {
+            "Id": "a" * 64,
+            "Name": "/" + snapshots.ROBOT_CONTAINER,
+            "Config": {"User": "onesa", "Labels": {
+                "com.docker.compose.project": "onesa-robot-oracle-api",
+                "com.docker.compose.service": "production",
+            }},
+            "State": {"Running": True},
+            "Mounts": [{"Destination": "/app/storage", "Type": "volume", "RW": True,
+                        "Name": snapshots.ROBOT_VOLUME, "Source": mountpoint}],
+        }
+        volume = {"Name": snapshots.ROBOT_VOLUME, "Driver": "local", "Scope": "local",
+                  "Mountpoint": mountpoint, "CreatedAt": "2026-01-01T00:00:00Z"}
+        with patch.object(snapshots.database_target, "inspect", side_effect=lambda kind, _: (
+            container if kind == "container" else volume
+        )):
+            actual, pin = snapshots.robot_sqlite_binding()
+            self.assertEqual(actual, container["Id"])
+            volume["CreatedAt"] = "2026-01-02T00:00:00Z"
+            self.assertNotEqual(snapshots.robot_sqlite_binding()[1], pin)
+            volume["Mountpoint"] = "/var/lib/docker/volumes/another/_data"
+            with self.assertRaisesRegex(ValueError, "volume binding changed"):
+                snapshots.robot_sqlite_binding()
+            container["Config"]["Labels"]["com.docker.compose.service"] = "staging"
+            with self.assertRaisesRegex(ValueError, "container binding changed"):
+                snapshots.robot_sqlite_binding()
+
     def test_private_postgres_declines_hosted_defaults_and_weak_tls(self):
         uri = urlsplit("postgresql://reader:fixture@private.invalid/production")
         with patch.object(snapshots.subprocess, "run") as run:
