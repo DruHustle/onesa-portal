@@ -11,7 +11,10 @@ export function sealDatabaseSnapshot(input,publicKey,now=new Date()){
  if(new Set(input.manifest.map(r=>r.table)).size!==input.manifest.length)throw Error('Duplicate manifest table');
  if(input.product==='robot'){
   const data=JSON.parse(plain.toString());
-  if(data.format!=='onesa-robot-snapshot-v1'||!Array.isArray(data.tables)||data.tables.length!==input.manifest.length||new Set(data.tables.map(t=>t.name)).size!==data.tables.length)throw Error('Invalid Robot snapshot');
+  if(!Array.isArray(data.tables)||data.tables.length!==input.manifest.length||new Set(data.tables.map(t=>t.name)).size!==data.tables.length)throw Error('Invalid Robot snapshot');
+  if(data.format==='onesa-robot-local-snapshot-v1'){
+   if(data.tables.length!==1||data.tables[0].name!=='tasks')throw Error('Invalid local Robot snapshot');
+  }else if(data.format!=='onesa-robot-snapshot-v1')throw Error('Invalid Robot snapshot');
   for(const table of data.tables){const row=input.manifest.find(r=>r.table===table.name);if(!row||typeof table.rows_json!=='string'||!Array.isArray(JSON.parse(table.rows_json))||JSON.parse(table.rows_json).length!==row.count||crypto.createHash('sha256').update(table.rows_json).digest('hex')!==row.sha256||typeof table.schema!=='string'||!table.schema.startsWith('CREATE TABLE '))throw Error('Robot manifest mismatch');}
  }
  const publicObject=crypto.createPublicKey(publicKey);if(publicObject.asymmetricKeyType!=='rsa'||publicObject.asymmetricKeyDetails.modulusLength<2048)throw Error('RSA recovery key required');
