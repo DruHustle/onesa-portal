@@ -974,6 +974,12 @@ python3 -m unittest discover -s scripts -p 'test_oracle_database_snapshots.py'
 node --test scripts/test_oracle_backup_payload.mjs
 ```
 
+The Robot backup checks cover the remote journal and an enrolled Docker-local
+SQLite journal. The local reader opens the database read-only and archives task
+history, including committed WAL records. Sessions and execution authority are
+excluded. The checks verify that a replaced volume or an unexpected table fails
+the backup and that the encrypted archive can be decrypted with the recovery key.
+
 The target tests use synthetic environment files, resource observations and a public
 certificate fixture. They reject changed source/role/database/TLS settings, unequal
 API/worker credentials, unreviewed runtime hashes, duplicate keys, unsafe file custody,

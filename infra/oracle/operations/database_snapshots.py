@@ -13,6 +13,7 @@ import os
 import re
 import select
 import signal
+import ssl
 import subprocess
 import time
 import urllib.parse
@@ -21,6 +22,7 @@ import uuid
 from pathlib import Path
 
 import backup
+import database_target
 
 STATE = Path("/var/lib/onesa/operations")
 CONFIG = Path("/etc/onesa/database-backups.json")
@@ -30,6 +32,10 @@ TARGETS = {
 }
 MAX = 64 * 1024 * 1024
 TABLES = ("robot_simulation_tasks_v1", "robot_simulation_lease_v1")
+ROBOT_CONTAINER = "onesa-robot-oracle-api-production-1"
+ROBOT_VOLUME = "onesa-robot-oracle-api_production_storage"
+ROBOT_STORAGE = "/app/storage"
+ROBOT_SQLITE = ROBOT_STORAGE + "/robot.sqlite3"
 ROBOT_SQL = """SELECT
  (SELECT count(*) FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%') AS schema_count,
  (SELECT sql FROM sqlite_schema WHERE type='table' AND name='robot_simulation_tasks_v1') AS tasks_schema,
@@ -74,6 +80,18 @@ def settings_for(product, config):
     )
     if values.get(environment_key) != "production":
         raise ValueError("Production binding mismatch")
+    if product == "robot" and values.get("ROBOT_STORAGE_MODE") == "persistent":
+        if (
+            values.get("ROBOT_DATABASE_PATH") != ROBOT_SQLITE
+            or values.get("ROBOT_ACTUATION_ENABLED") != "false"
+            or values.get("ROBOT_TURSO_DATABASE_URL")
+            or values.get("ROBOT_TURSO_AUTH_TOKEN")
+        ):
+            raise ValueError("Invalid local Robot runtime configuration")
+        container_id, target_sha256 = robot_sqlite_binding()
+        if target_sha256 != profile["target_sha256"]:
+            raise ValueError("Database target mismatch")
+        return values, container_id
     uri = urllib.parse.urlsplit(
         values["ONESA_DATABASE_URL" if product == "ai" else "ROBOT_TURSO_DATABASE_URL"]
     )
@@ -83,19 +101,119 @@ def settings_for(product, config):
     return values, uri
 
 
-def pg_snapshot(uri):
-    if uri.scheme not in ("postgresql", "postgresql+psycopg") or uri.path != "/neondb":
+def robot_sqlite_binding():
+    container = database_target.inspect("container", ROBOT_CONTAINER)
+    volume = database_target.inspect("volume", ROBOT_VOLUME)
+    labels = container["Config"].get("Labels") or {}
+    mounts = [m for m in container["Mounts"] if m["Destination"] == ROBOT_STORAGE]
+    if (
+        not database_target.pin(container["Id"])
+        or container["Name"] != "/" + ROBOT_CONTAINER
+        or container["Config"]["User"] != "onesa"
+        or labels.get("com.docker.compose.project") != "onesa-robot-oracle-api"
+        or labels.get("com.docker.compose.service") != "production"
+        or not container["State"]["Running"]
+        or len(mounts) != 1
+    ):
+        raise ValueError("Robot production container binding changed")
+    mount = mounts[0]
+    if (
+        mount["Type"] != "volume"
+        or mount["Name"] != ROBOT_VOLUME
+        or mount["Source"] != volume["Mountpoint"]
+        or not mount["RW"]
+        or volume["Name"] != ROBOT_VOLUME
+        or volume["Driver"] != "local"
+        or volume["Scope"] != "local"
+        or volume.get("Options")
+        or not Path(volume["Mountpoint"]).is_absolute()
+    ):
+        raise ValueError("Robot production volume binding changed")
+    target = {
+        "type": "robot-local-sqlite-v1",
+        "volume": database_target.volume_identity(volume),
+        "path": ROBOT_SQLITE,
+    }
+    return container["Id"], database_target.digest(target)
+
+
+def robot_local_snapshot(container_id):
+    reader = Path(__file__).with_name("robot_sqlite_snapshot.py")
+    result = subprocess.run(
+        [*database_target.DOCKER, "exec", "-i", container_id, "python", "-", ROBOT_SQLITE],
+        input=reader.read_bytes(), capture_output=True, timeout=30, check=False,
+        env=database_target.PROCESS_ENV,
+    )
+    if result.returncode or not 0 < len(result.stdout) <= MAX:
+        raise ValueError("Local Robot snapshot failed")
+    data = json.loads(result.stdout)
+    if data.get("format") != "onesa-robot-local-snapshot-v1" or len(data.get("tables", [])) != 1:
+        raise ValueError("Invalid local Robot snapshot")
+    table = data["tables"][0]
+    rows = json.loads(table["rows_json"])
+    if table["name"] != "tasks" or not isinstance(rows, list) or len(rows) > 10000:
+        raise ValueError("Invalid local Robot task snapshot")
+    return result.stdout, [{
+        "table": table["name"],
+        "count": len(rows),
+        "sha256": hashlib.sha256(table["rows_json"].encode()).hexdigest(),
+    }]
+
+
+def private_postgres_binding(profile):
+    if not isinstance(profile, dict) or set(profile) != {"network_id", "ca_path", "ca_sha256"}:
+        raise ValueError("Invalid private PostgreSQL binding")
+    network_id = profile["network_id"]
+    if not database_target.pin(network_id) or not database_target.pin(profile["ca_sha256"]):
+        raise ValueError("Invalid private PostgreSQL identity")
+    ca_path = profile["ca_path"]
+    if (
+        not isinstance(ca_path, str)
+        or not Path(ca_path).is_relative_to("/etc/onesa")
+        or any(character in ca_path for character in "\r\n\x00,:")
+    ):
+        raise ValueError("Invalid private PostgreSQL CA path")
+    ca = database_target.private_bytes(ca_path, limit=16384)
+    if hashlib.sha256(ca).hexdigest() != profile["ca_sha256"]:
+        raise ValueError("Private PostgreSQL CA changed")
+    try:
+        ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).load_verify_locations(cadata=ca.decode("ascii"))
+    except (ValueError, ssl.SSLError):
+        raise ValueError("Invalid private PostgreSQL CA") from None
+    network = database_target.inspect("network", network_id)
+    if network.get("Id") != network_id or network.get("Driver") != "bridge" or network.get("Scope") != "local":
+        raise ValueError("Private PostgreSQL network changed")
+    return {"network_id": network_id, "ca": ca}
+
+
+def pg_snapshot(uri, *, binding=None):
+    database = uri.path.removeprefix("/")
+    if binding is None and uri.path != "/neondb":
         raise ValueError("Unsupported PostgreSQL target")
+    if (
+        uri.scheme not in ("postgresql", "postgresql+psycopg")
+        or not uri.hostname
+        or not uri.username
+        or uri.password is None
+        or not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]{0,62}", database)
+        or uri.fragment
+    ):
+        raise ValueError("Invalid PostgreSQL target")
+    if binding and urllib.parse.parse_qs(uri.query).get("sslmode") != ["verify-full"]:
+        raise ValueError("Private PostgreSQL requires verify-full TLS")
     uid = uuid.uuid4().hex
     service = STATE / ("snapshot-pg-" + uid + ".conf")
+    certificate = service.with_suffix(".crt") if binding else None
+    docker = database_target.DOCKER if binding else ["docker"]
+    process_env = database_target.PROCESS_ENV if binding else None
     fields = {
         "host": uri.hostname,
         "port": str(uri.port or 5432),
         "user": urllib.parse.unquote(uri.username),
         "password": urllib.parse.unquote(uri.password),
-        "dbname": "neondb",
+        "dbname": database,
         "sslmode": "verify-full",
-        "sslrootcert": "/etc/ssl/certs/ca-certificates.crt",
+        "sslrootcert": "/secrets/database-ca.crt" if binding else "/etc/ssl/certs/ca-certificates.crt",
         "channel_binding": "require",
         "options": "-c default_transaction_read_only=on",
     }
@@ -120,16 +238,27 @@ def pg_snapshot(uri):
 
     def checked(command, maximum):
         result = subprocess.run(
-            command, capture_output=True, timeout=remaining(maximum), check=False
+            command, capture_output=True, timeout=remaining(maximum), check=False, env=process_env,
         )
         if result.returncode:
             raise ValueError("Snapshot command failed")
         return result.stdout
 
     try:
+        network_arguments = []
+        if binding:
+            with os.fdopen(
+                os.open(certificate, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600),
+                "wb",
+            ) as stream:
+                stream.write(binding["ca"])
+            network_arguments = [
+                "--network", binding["network_id"],
+                "-v", str(certificate) + ":/secrets/database-ca.crt:ro",
+            ]
         checked(
             [
-                "docker",
+                *docker,
                 "run",
                 "-d",
                 "--rm",
@@ -144,6 +273,7 @@ def pg_snapshot(uri):
                 "ALL",
                 "--security-opt",
                 "no-new-privileges",
+                *network_arguments,
                 "-v",
                 str(service) + ":/secrets/pg.conf:ro",
                 "-e",
@@ -158,11 +288,12 @@ def pg_snapshot(uri):
             15,
         )
         pipe = subprocess.Popen(
-            ["docker", "exec", "-i", client, "psql", "-XqAt", "-v", "ON_ERROR_STOP=1"],
+            [*docker, "exec", "-i", client, "psql", "-XqAt", "-v", "ON_ERROR_STOP=1"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             bufsize=0,
+            env=process_env,
         )
         buffered = bytearray()
 
@@ -201,7 +332,7 @@ def pg_snapshot(uri):
                 raise ValueError("Table bound exceeded")
         dump = checked(
             [
-                "docker",
+                *docker,
                 "exec",
                 client,
                 "pg_dump",
@@ -228,13 +359,16 @@ def pg_snapshot(uri):
         finally:
             try:
                 subprocess.run(
-                    ["docker", "rm", "-f", "--volumes", client],
+                    [*docker, "rm", "-f", "--volumes", client],
                     capture_output=True,
                     timeout=20,
                     check=False,
+                    env=process_env,
                 )
             finally:
                 service.unlink(missing_ok=True)
+                if certificate is not None:
+                    certificate.unlink(missing_ok=True)
 
 
 def robot_snapshot(values, uri):
@@ -317,13 +451,34 @@ def main(product):
         raise ValueError("Root-only backup")
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
     config = private_json(CONFIG)
-    values, uri = settings_for(product, config)
+    values, target = settings_for(product, config)
+    profile = config["products"][product]
+    private_postgres = "private_postgres" in profile
+    local_robot = product == "robot" and values.get("ROBOT_STORAGE_MODE") == "persistent"
+    if private_postgres and product != "ai":
+        raise ValueError("Private PostgreSQL binding only applies to AI")
     with (STATE / ("database-backup-" + product + ".lock")).open("w") as lock:
         os.chmod(lock.name, 0o600)
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        dump, manifest = (
-            pg_snapshot(uri) if product == "ai" else robot_snapshot(values, uri)
+        binding = (
+            private_postgres_binding(profile["private_postgres"]) if private_postgres else None
         )
+
+        def verify_current_binding():
+            if binding is not None or local_robot:
+                if private_json(CONFIG) != config or settings_for(product, config)[1] != target:
+                    resource = "Local Robot" if local_robot else "Private PostgreSQL"
+                    raise ValueError(resource + " snapshot profile changed")
+            if binding is not None and private_postgres_binding(profile["private_postgres"]) != binding:
+                raise ValueError("Private PostgreSQL snapshot resources changed")
+
+        if local_robot:
+            dump, manifest = robot_local_snapshot(target)
+        elif product == "ai":
+            dump, manifest = pg_snapshot(target, binding=binding)
+        else:
+            dump, manifest = robot_snapshot(values, target)
+        verify_current_binding()
         backup.checked_env()
         transport = private_json(Path("/etc/onesa/operations.json"))["image"]
         if not re.fullmatch(r"onesa-portal-worker:[a-f0-9]{40}", transport):
@@ -382,6 +537,8 @@ def main(product):
             or receipt["id"] != payload["id"]
         ):
             raise ValueError("Backup verification failed")
+        # A cutover can occur during upload and readback. Retain the prior receipt.
+        verify_current_binding()
         receipt.update(
             verified_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
             consistent_snapshot=True,

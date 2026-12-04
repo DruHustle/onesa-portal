@@ -1,7 +1,7 @@
 # Backend minimatch compatibility entry point
 
 This independent development-only adapter exports the unchanged `minimatch`
-function from pinned upstream minimatch 11.0.1. Its attached `Minimatch`
+function from pinned upstream minimatch 11.0.8. Its attached `Minimatch`
 constructor preserves the callable CommonJS interface required by the three
 reviewed ESLint consumers in `UPSTREAM.json`. TypeScript ESTree receives the
 upstream named exports directly through a separate scoped override.
@@ -10,6 +10,12 @@ The upstream implementation is an ordinary registry dependency with lockfile
 integrity, not a vendored fork. `UPSTREAM_LICENSE.md` preserves its Blue Oak
 license. The adapter does not modify patterns, results or upstream matching
 logic, and it adds no application runtime dependency.
+
+The upstream update retains the GHSA-g3hv-75wg-m249 fix and addresses quadratic
+wildcard compilation in [GHSA-cf2h-pxjq-68xw](https://github.com/isaacs/minimatch/security/advisories/GHSA-cf2h-pxjq-68xw)
+and escaped-literal matching in [GHSA-c859-jr93-m5j4](https://github.com/isaacs/minimatch/security/advisories/GHSA-c859-jr93-m5j4).
+The dependency-security suite checks both installed export shapes against these
+regressions; advisory checks and exact consumer scopes remain unchanged.
 
 Rebuild the package from this directory with `npm pack --ignore-scripts
 --pack-destination ../../vendor`, then run the backend dependency-security

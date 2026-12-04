@@ -33,7 +33,7 @@
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.1.17",
-    "next": "16.4.2",
+    "next": "16.4.6",
     "openapi-fetch": "^0.17.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
@@ -54,6 +54,7 @@
     "minimatch": "file:vendor/onesa-portal-minimatch-callable-1.0.0.tgz"
   },
   "overrides": {
+    "cross-spawn": "7.1.0",
     "eslint@9.39.5": {
       "minimatch": "$minimatch"
     },
@@ -67,7 +68,7 @@
       "minimatch": "$minimatch"
     },
     "@typescript-eslint/typescript-estree@8.71.1": {
-      "minimatch": "11.0.1"
+      "minimatch": "11.0.8"
     }
   }
 }
