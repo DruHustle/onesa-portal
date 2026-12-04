@@ -10,11 +10,14 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
-RUNNER_MIRRORS = {
+# Discard these observed runner mirrors from mirror lists, or replace a direct
+# source with the canonical HTTPS Ubuntu archive before running apt.
+RUNNER_MIRRORS = frozenset({
     "azure.archive.ubuntu.com",
+    "us-east-1.ec2.archive.ubuntu.com",
     "us-east-2.ec2.archive.ubuntu.com",
     "us-west-2.ec2.archive.ubuntu.com",
-}
+})
 
 NETWORK = (
     'Acquire::http::Timeout "20";\n'
@@ -166,10 +169,8 @@ def rewrite_mirror_list(text, *, archive_dns_unavailable=False):
             or uri.query
             or uri.fragment
             or uri.path not in {"/ubuntu", "/ubuntu/"}
-            or uri.hostname not in RUNNER_MIRRORS | {
-                "archive.ubuntu.com",
-                "security.ubuntu.com",
-            }
+            or (uri.hostname not in RUNNER_MIRRORS
+                and uri.hostname not in {"archive.ubuntu.com", "security.ubuntu.com"})
         ):
             raise ValueError(
                 "Unexpected runner mirror-list URI: "
