@@ -52,6 +52,7 @@ MAIL_PRODUCTS = frozenset({"portal", "ai", "robot"})
 # legacy profiles retain their NOTIFY_EMAIL fallback until explicitly migrated.
 MAIL_RECIPIENTS = frozenset({
     "info@onesa.eu", "andrew@onesa.eu", "it-infrastructure@onesa.eu",
+    "it.infrastructure@onesa.eu",
 })
 API_ALERT_RULES = frozenset({"backend-api-unavailable", "backend-api-restarted"})
 NOTIFICATION_KINDS = frozenset({"alert", "update", "reminder", "recovery", "simulation"})
