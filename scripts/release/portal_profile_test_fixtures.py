@@ -35,7 +35,6 @@ PREFIX = "onesa-company-portal-frontend/"
 # The historical runtime Dockerfile is preserved from Portal
 # 4919b0c77c13796a0ab76ed972653ba1cf4d2bad, before the Alpine OpenSSL correction.
 REVIEWED_FILES = {
-    PREFIX + "package-lock.json": (125183, "a14df9606964f633c89d4237cb99b182767f6dbd47adfde92835f2b0d96bd4f1"),
     PREFIX + "Dockerfile": (1209, "e13d6a1e450723a6d8d6aa64c81504f7aebb4983d3fec01016e88ec6257c7f29"),
     PREFIX + "security/minimatch-callable/README.md": (1932, "017d22b9e2057a92eaea7fe84a7d683789b75aa00f3159d8dcb6f688fc5c0ab0"),
     PREFIX + "security/minimatch-callable/UPSTREAM.json": (898, "a905c16f12dd5291d69aa55053dbe1a18e8fd736a41907d51056a911cdf261d4"),
@@ -76,7 +75,6 @@ REVIEWED_FILES = {
     PREFIX + "src/lib/api/generated/schema.d.ts": (787032, "e84ad11bf072ba1c2aee94b70af9ea73e98d8dea426979d55e09479d23cf37f8"),
 }
 REVIEWED_BLOBS = {
-    PREFIX + "package-lock.json": "53c4a13de1964c5083f01f14e7b8657a68af7cb8",
     PREFIX + "Dockerfile": "05ab6e96dbc18ec0f249344b8ee0008785de6776",
     PREFIX + "security/minimatch-callable/README.md": "3b2a81d413afc7566cac16bc8351ed0a0f946406",
     PREFIX + "security/minimatch-callable/UPSTREAM.json": "4751e20641ca7a8d1e589dc5e16f75e613f5c13f",
@@ -116,6 +114,23 @@ REVIEWED_BLOBS = {
     PREFIX + "src/features/account/api.ts": "7268598ce90253c1b4c350f2e9ac4c947e16edcf",  # gitleaks:allow -- Git blob ID of immutable public source fixture.
     PREFIX + "src/lib/api/generated/schema.d.ts": "1492ca47347c04ccb2d6b3fc439d2f09f3e40c75",
 }
+
+
+def reviewed_nvidia_lock():
+    """Return the exact pre-upgrade NVIDIA release dependency closure.
+
+    The current lockfile may change for an unrelated security update; historic
+    qualification fixtures must retain their reviewed original dependencies
+    without borrowing new production files or reading Git history.
+    """
+    path = FIXTURE_ROOT / "nvidia-reviewed-package-lock.fixture"
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        raise ValueError("LEGACY_TEST_FIXTURE_UNAVAILABLE") from exc
+    if hashlib.sha256(data).hexdigest() != "a14df9606964f633c89d4237cb99b182767f6dbd47adfde92835f2b0d96bd4f1":
+        raise ValueError("LEGACY_TEST_FIXTURE_BYTES_CHANGED")
+    return data
 
 
 def reviewed_frontend_bytes(name):
