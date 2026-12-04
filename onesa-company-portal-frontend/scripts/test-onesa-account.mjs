@@ -163,7 +163,7 @@ const stateErrors = [];
 await new Promise((resolve, reject) => { api.once("error", reject); api.listen(apiPort, "127.0.0.1", resolve); });
 
 const text = {
-  en: { register: "Create your Onesa account", name: "Your name", email: "Email address", choose: "Choose at least one product.", submit: "Email my verification link", sent: "Check your email", title: "Your applications", pending: "Awaiting approval", denied: "Request not approved", open: "Open product", request: "Request access", logout: "Sign out of Onesa", login: "Sign in to Onesa", admin: "Accounts and product access", search: "Find an account", product: "Product", role: "Maximum product role", access: "Access", workspace: "Add workspace", workspaceName: "Workspace name", workspaceId: "Workspace identifier", workspaceRole: "Workspace role", ownPassword: "Your password", ownCode: "Your authenticator code", save: "Save product access", saved: "Access saved.", administrator: "Make Onesa Administrator" },
+  en: { register: "Create your account", name: "Your name", email: "Email address", choose: "Choose at least one product.", submit: "Email my verification link", sent: "Check your email", title: "Your applications", pending: "Awaiting approval", denied: "Request not approved", open: "Open product", request: "Request access", logout: "Sign out of Onesa", login: "Sign in to Onesa", admin: "Accounts and product access", search: "Find an account", product: "Product", role: "Maximum product role", access: "Access", workspace: "Add workspace", workspaceName: "Workspace name", workspaceId: "Workspace identifier", workspaceRole: "Workspace role", ownPassword: "Your password", ownCode: "Your authenticator code", save: "Save product access", saved: "Access saved.", administrator: "Make Onesa Administrator" },
   de: { register: "Ihr Onesa-Konto erstellen", name: "Ihr Name", email: "E-Mail-Adresse", choose: "Wählen Sie mindestens ein Produkt.", submit: "Bestätigungslink senden", sent: "Prüfen Sie Ihre E-Mails", title: "Ihre Anwendungen", pending: "Freigabe ausstehend", denied: "Anfrage nicht freigegeben", open: "Produkt öffnen", request: "Zugang anfordern", logout: "Bei Onesa abmelden", login: "Bei Onesa anmelden", admin: "Konten und Produktzugänge", search: "Konto suchen", product: "Produkt", role: "Maximale Produktrolle", access: "Zugang", workspace: "Arbeitsbereich hinzufügen", workspaceName: "Name des Arbeitsbereichs", workspaceId: "Arbeitsbereich-Kennung", workspaceRole: "Rolle im Arbeitsbereich", ownPassword: "Ihr Passwort", ownCode: "Ihr Authenticator-Code", save: "Produktzugang speichern", saved: "Zugang gespeichert.", administrator: "Als Onesa-Administrator ernennen" },
 };
 
@@ -636,10 +636,10 @@ try {
       await page.getByLabel("Six-digit authenticator code", {exact: true}).fill("123456");
       await page.getByRole("button", {name: "Verify authenticator", exact: true}).click();
       await expect(page.getByRole("heading", {name: "Save your recovery codes", exact: true})).toBeVisible();
-      await expect(page.getByRole("button", {name: "Continue to Onesa sign-in", exact: true})).toBeDisabled();
+      await expect(page.getByRole("button", {name: "Continue to sign-in", exact: true})).toBeDisabled();
       assert.equal(Boolean(state.session), false, "Enrollment must not create an authenticated session");
       await page.getByLabel("I have saved my recovery codes securely.", {exact: true}).check();
-      await page.getByRole("button", {name: "Continue to Onesa sign-in", exact: true}).click();
+      await page.getByRole("button", {name: "Continue to sign-in", exact: true}).click();
       await expect(page).toHaveURL(origin + canonicalDocs + "&reauthenticate=1");
       await signInFields(page);
       await page.getByRole("button", {name: "Continue", exact: true}).click();
@@ -714,7 +714,7 @@ try {
     });
     for (const language of ["en", "de"]) {
       const security = language === "en" ? {
-        email: "Email address", send: "Email password reset link", sent: "If this address has an active Onesa account", current: "Current password", password: "New password (at least 14 characters)", confirmation: "Confirm new password", code: "Fresh authenticator or recovery code", change: "Change Onesa password", changed: "Your Onesa password has changed.", ended: "Your existing sessions have ended.",
+        email: "Email address", send: "Email password reset link", sent: "If this address has an active account", current: "Current password", password: "New password (at least 14 characters)", confirmation: "Confirm new password", code: "Fresh authenticator or recovery code", change: "Change Onesa password", changed: "Your Onesa password has changed.", ended: "Your existing sessions have ended.",
       } : {
         email: "E-Mail-Adresse", send: "Link zur Passwortwiederherstellung senden", sent: "Wenn diese Adresse zu einem aktiven Onesa-Konto gehört", current: "Aktuelles Passwort", password: "Neues Passwort (mindestens 14 Zeichen)", confirmation: "Neues Passwort bestätigen", code: "Aktueller Authenticator- oder Wiederherstellungscode", change: "Onesa-Passwort ändern", changed: "Ihr Onesa-Passwort wurde geändert.", ended: "Ihre bisherigen Sitzungen wurden beendet.",
       };
@@ -770,7 +770,7 @@ try {
     for (const [entry, failure] of [["/account", { enabled: false }], ["/account/register", { configMissing: true }], ["/account/confirm#access-link=" + proof, { configMissing: true }]]) {
       await isolated(failure, async (page, state) => {
         await page.goto(origin + entry);
-        await expect(page.getByRole("heading", { name: "Onesa Account is temporarily unavailable" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Account is temporarily unavailable" })).toBeVisible();
         await expect(page.getByText(/do not create another account/i)).toBeVisible();
         await expect(page.locator("form")).toHaveCount(0);
         assert.equal(state.writes.length, 0);

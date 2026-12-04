@@ -17,7 +17,7 @@ for (const path of ['/account', '/account/register', '/account/register?next=%2F
   const portal = await request('portal.onesa.eu', path);
   assert.equal(portal.status, 200, path);
   assert.equal(portal.headers.location, undefined, path);
-  assert.match(portal.body.toString(), /<title>Onesa Account(?: \| [^<]+)?<\/title>/, path);
+  assert.match(portal.body.toString(), /<title>Account(?: \| [^<]+)?<\/title>/, path);
   if (path.startsWith("/account/register")) {
     assert.match(portal.body.toString(), /Registration is temporarily unavailable/);
     assert.doesNotMatch(portal.body.toString(), /<input[^>]+type="password"/);

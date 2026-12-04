@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import worker from './it-infrastructure-worker.mjs';
+import deployment from './it-infrastructure-worker.mjs';
+import { authenticatedRequest, testEnv } from './test-fixtures.mjs';
+const worker = {async fetch(request) { return deployment.fetch(await authenticatedRequest(request), testEnv); }};
 
 const base = 'https://it-infrastructure.onesa.eu';
 
@@ -111,6 +113,14 @@ test('static directory is restricted and excludes inactive Render production hos
   assert.match(html, /HTTP reachability only/);
   assert.doesNotMatch(html, /dashboard\.render\.com/);
   assert.doesNotMatch(html, /Render<\/h3>/);
+});
+
+test('the signed-in dashboard opens the PasoFi project replay view in Sentry', async () => {
+  const response = await worker.fetch(new Request(base + '/'));
+  const html = await response.text();
+  assert.match(html, /<h3>PasoFi session replays<\/h3>/);
+  assert.ok(html.includes('href="https://onesa-ao.sentry.io/explore/replays/?project=4512541030482000"' +
+    ' target="_blank" rel="noopener noreferrer" aria-label="Open PasoFi session replays in a new tab"'));
 });
 
 test('control methods cannot mutate the directory', async () => {
@@ -248,7 +258,7 @@ test('invalid, oversized, redirected and unknown PasoFi capacity responses fail 
 // Regression: the served browser script once contained `…length,const unknown=…`,
 // a SyntaxError that left the live status panel on "Loading service checks…"
 // forever. Node tests of the Worker module alone never parsed that string.
-async function runDashboardScript(statusPayload, {fail = false} = {}) {
+async function runDashboardScript(statusPayload, {status = 200} = {}) {
   const {Script, createContext} = await import('node:vm');
   const response = await worker.fetch(new Request(base + '/dashboard.js'));
   assert.equal(response.status, 200);
@@ -261,9 +271,9 @@ async function runDashboardScript(statusPayload, {fail = false} = {}) {
   const timers = [];
   const context = createContext({
     document: {querySelector: selector => nodes[selector] ?? null},
-    fetch: async () => fail
-      ? new Response('nope', {status: 502})
-      : Response.json(statusPayload),
+    fetch: async () => status === 200
+      ? Response.json(statusPayload)
+      : new Response(null, {status}),
     setInterval: (fn, ms) => { timers.push(ms); return timers.length; },
     Date, String, Error, JSON, Promise,
   });
@@ -288,7 +298,13 @@ test('served dashboard script parses and renders the status summary', async () =
 });
 
 test('served dashboard script reports an unavailable status endpoint instead of loading forever', async () => {
-  const {nodes} = await runDashboardScript(null, {fail: true});
+  const {nodes} = await runDashboardScript(null, {status: 502});
   assert.equal(nodes['#status-summary'].textContent, 'Status check unavailable');
   assert.doesNotMatch(nodes['#status-grid'].innerHTML, /Loading service checks/);
+});
+
+test('an expired dashboard session offers direct Onesa sign-in', async () => {
+  const {nodes} = await runDashboardScript(null, {status: 401});
+  assert.equal(nodes['#status-summary'].textContent, 'Session expired');
+  assert.match(nodes['#status-grid'].innerHTML, /href="\/auth\/login"/);
 });
