@@ -17,7 +17,7 @@ import oracle_portal as r
 import oracle_portal_frontend as frontend
 import test_oracle_install as install_tests
 import test_oracle_portal_product as product_tests
-from portal_profile_test_fixtures import REVIEWED_FILES, reviewed_frontend_bytes
+from portal_profile_test_fixtures import REVIEWED_FILES, reviewed_frontend_bytes, reviewed_nvidia_lock
 
 ROOT = Path(__file__).resolve().parents[2]
 PREFIX = r.NVIDIA_PREFIX
@@ -92,6 +92,7 @@ class NvidiaScopeTests(unittest.TestCase):
             PREFIX + "vendor/onesa-portal-minimatch-callable-1.0.0.tgz",
         }:
             self.files[name] = (reviewed_frontend_bytes(name) if name in REVIEWED_FILES
+                                else reviewed_nvidia_lock() if name == PREFIX + "package-lock.json"
                                 else (ROOT / name).read_bytes())
         self.refresh()
 
@@ -504,8 +505,6 @@ class NvidiaInstallTests(unittest.TestCase):
         fixture = self.fixture
         files = fixture.github.files
         files.update(public_files())
-        for dependency in r.NVIDIA_DEPENDENCY_PINS:
-            files[dependency] = reviewed_frontend_bytes(dependency)
         tree = snapshot(fixture.root / "synthetic-source", fixture.root / "tool-source.tar", files)
         fixture.manifest["source_tree"] = tree
         fixture.manifest["tool_source_sha256"] = r.sha(fixture.root / "tool-source.tar")
