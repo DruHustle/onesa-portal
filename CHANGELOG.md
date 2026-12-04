@@ -72,6 +72,12 @@
   Mobile/dark rendering and delivery-version regressions are covered locally;
   deployment and mailbox-client acceptance remain separate release requirements.
 
+## Unreleased — Infrastructure mailbox rename
+
+- Send infrastructure notifications to `it.infrastructure@onesa.eu`. The former
+  `it-infrastructure@onesa.eu` stays approved so retained attempts can still be
+  reconciled.
+
 ## Unreleased — Shared sending domain
 
 - Prepare immutable encrypted Portal mail custody before the first external send.

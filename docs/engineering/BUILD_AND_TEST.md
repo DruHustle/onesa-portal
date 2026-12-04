@@ -1312,7 +1312,8 @@ It also checks file-sync/rename/directory-sync ordering before the fake provider
 and refuses delivery when durable persistence fails. All recipients and credentials
 are existing approved names or synthetic fixtures; no test message is sent.
 
-The approved infrastructure destination is `it-infrastructure@onesa.eu`, selected
+The approved infrastructure destination is `it.infrastructure@onesa.eu` (formerly
+`it-infrastructure@onesa.eu`, still accepted for retained attempts), selected
 with `OPERATIONS_NOTIFY_EMAIL` independently of application `NOTIFY_EMAIL`. An
 unset operations setting preserves the legacy fallback; an invalid or empty
 explicit value fails closed. The
