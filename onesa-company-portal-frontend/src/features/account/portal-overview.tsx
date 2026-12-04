@@ -46,35 +46,30 @@ const features = [
 } & ({publicPath: string; publicAction: string} | {publicPath?: never; publicAction?: never})>;
 
 export function PortalOverview({managed}: {managed: boolean}) {
-  return <html data-onesa-product="company" lang="en">
-    <head><meta name="color-scheme" content="light dark"/></head>
-    <body>
-      <main className={styles.shell}>
-        <div className={styles.workspace}>
-          <div className={styles.intro}>
-            <h1>Onesa Company Portal</h1>
-            <p>Find out what Onesa does, contact the company, or apply for an open role. Staff can sign in to the workspaces they are authorized to use.</p>
-            <div className={styles.accountLinks}>
-              <a className="button" href="/account">Sign in</a>
-              <a className={styles.action} href="/account/register">Create an account</a>
-            </div>
-          </div>
-          <div className={`${styles.grid} ${styles.overviewGrid}`}>
-            {features.map(({title, description, example, publicPath, publicAction, section, staffAction}) => {
-              const destination = new URL('/admin', process.env.PORTAL_URL);
-              destination.searchParams.set('section', section);
-              const staffEntry = managed ? managedAdminEntry(destination) : adminAccountEntry(destination);
-              return <article className={styles.product} key={title}>
-                <h2>{title}</h2>
-                <p>{description}</p>
-                <dl className={styles.example}><dt>Example</dt><dd>{example}</dd></dl>
-                {publicPath && <a className={styles.action} href={publicPath}>{publicAction}</a>}
-                <a className={styles.action} href={staffEntry}>{staffAction}</a>
-              </article>;
-            })}
-          </div>
+  return <main className={styles.shell}>
+    <div className={styles.workspace}>
+      <div className={styles.intro}>
+        <h1>Onesa Company Portal</h1>
+        <p>Find out what Onesa does, contact the company, or apply for an open role. Staff can sign in to the workspaces they are authorized to use.</p>
+        <div className={styles.accountLinks}>
+          <a className="button" href="/account">Sign in</a>
+          <a className={styles.action} href="/account/register">Create an account</a>
         </div>
-      </main>
-    </body>
-  </html>;
+      </div>
+      <div className={`${styles.grid} ${styles.overviewGrid}`}>
+        {features.map(({title, description, example, publicPath, publicAction, section, staffAction}) => {
+          const destination = new URL('/admin', process.env.PORTAL_URL || 'https://portal.onesa.eu');
+          destination.searchParams.set('section', section);
+          const staffEntry = managed ? managedAdminEntry(destination) : adminAccountEntry(destination);
+          return <article className={styles.product} key={title}>
+            <h2>{title}</h2>
+            <p>{description}</p>
+            <dl className={styles.example}><dt>Example</dt><dd>{example}</dd></dl>
+            {publicPath && <a className={styles.action} href={publicPath}>{publicAction}</a>}
+            <a className={styles.action} href={staffEntry}>{staffAction}</a>
+          </article>;
+        })}
+      </div>
+    </div>
+  </main>;
 }
