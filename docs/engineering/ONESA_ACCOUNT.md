@@ -93,17 +93,18 @@ lifetime. It cannot establish ongoing access to a farm, shipment or machine.
 Report the separately measured lifetime or invalidation of every external
 session, especially Cloudflare Access and native offline access.
 
-IT Infrastructure can end both its Cloudflare Access session and the branded
-Auth0 SSO session. Configure `INFRASTRUCTURE_AUTH0_LOGOUT_CLIENT_ID` with the
-dashboard's configured Auth0 client and register the exact dashboard origin
-with its trailing `/` as an application logout return. For staging, also set
-`INFRASTRUCTURE_AUTH0_LOGOUT_ISSUER` to the separate HTTPS issuer used by its
-Access provider. The approved dashboard
-submits a same-origin form, ends Access, and resumes at the public landing
-through a short-lived browser cookie before continuing to Auth0. Keep the
-landing reachable after Access logout and verify that signing in again prompts
-for credentials. A removed administrator grant also requires revoking the
-previously issued Access session. These are separate acceptance checks.
+IT Infrastructure uses direct Onesa sign-in at the canonical
+`https://it-infrastructure.onesa.eu` origin and its own encrypted application
+session. Identity rechecks the assigned administrator grant at sign-in; the
+application session lasts at most five minutes from the ID token's issue time.
+Sign out requires the exact same-origin POST and CSRF value, clears application
+cookies, and ends Auth0 SSO with the fixed return to `/signed-out`. Opening the
+logout URL only displays confirmation. After the application session expires,
+explicit confirmation uses a bounded logout-only proof; it grants no dashboard
+access. A removed grant can retain access until the current session expires.
+Register the exact canonical `/signed-out` logout return and verify login,
+logout and denied access on that origin. Alternate staging hosts and the old
+Access logout configuration are not supported by this Worker.
 
 A PasoFi Wi-Fi voucher, router credential, payment webhook, factory agent or
 hardware interlock has its own scope and lifecycle. Human sign-in identifies

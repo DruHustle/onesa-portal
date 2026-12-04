@@ -2,14 +2,12 @@ name: IT infrastructure Worker checks
 on:
   pull_request:
     paths:
-      - 'infra/monitoring/it-infrastructure-worker.mjs'
-      - 'infra/monitoring/it-infrastructure-worker.test.mjs'
+      - 'infra/monitoring/**'
       - '.github/workflows/it-infrastructure-worker.yml'
   push:
     branches: [dev, staging, main]
     paths:
-      - 'infra/monitoring/it-infrastructure-worker.mjs'
-      - 'infra/monitoring/it-infrastructure-worker.test.mjs'
+      - 'infra/monitoring/**'
       - '.github/workflows/it-infrastructure-worker.yml'
 permissions:
   contents: read
@@ -33,5 +31,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
-      - name: Test Cloudflare Worker fail-closed health classification
-        run: node --test infra/monitoring/it-infrastructure-worker.test.mjs
+      - name: Install locked infrastructure Worker dependencies
+        run: npm --prefix infra/monitoring ci --ignore-scripts --no-fund
+      - name: Test application authentication and health classification
+        run: npm --prefix infra/monitoring test
+      - name: Bundle the infrastructure Worker
+        run: npm --prefix infra/monitoring run build
