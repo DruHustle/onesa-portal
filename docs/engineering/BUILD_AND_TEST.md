@@ -22,6 +22,20 @@ status API returns 401. Access and ID tokens stay inside the callback handler.
 Logout checks the request origin and CSRF token, clears the application cookies
 and ends the Auth0 session with a fixed return to `/signed-out`.
 
+Under **Delivery & observability**, **PasoFi session replays** opens PasoFi’s
+replay view in Sentry. Viewing recordings requires Sentry project access.
+
+Dashboard HTML and the logout confirmation use `Referrer-Policy: same-origin`.
+This preserves the browser's exact Origin on a native form POST while suppressing
+referrers to other origins. The callback and authorization redirects retain
+`no-referrer`; the server still rejects missing, opaque and foreign logout Origins.
+Opening `/auth/logout` only displays confirmation. With an expired application
+session, a short-lived encrypted logout-only cookie and explicit confirmation let
+the user end provider SSO without signing in again. This proof lasts at most ten
+minutes, does not authorize any application content, and is cleared by logout.
+A current application session takes precedence and requires its own CSRF value.
+The proof is a bounded bearer value, not a server-tracked one-use token.
+
 Runtime configuration requires `INFRASTRUCTURE_AUTH0_CLIENT_ID`, the confidential
 `INFRASTRUCTURE_AUTH0_CLIENT_SECRET`, and `INFRASTRUCTURE_SESSION_KEY` (32 random
 bytes encoded as canonical base64url). Values belong in runtime secret bindings.
@@ -40,6 +54,20 @@ npm --prefix infra/monitoring ci --ignore-scripts --no-fund
 npm --prefix infra/monitoring test
 npm --prefix infra/monitoring run build
 ```
+
+The real-browser regression uses an installed Chromium executable and synthetic
+loopback application/provider servers. It requires no additional npm dependency:
+
+```sh
+INFRASTRUCTURE_CHROMIUM_EXECUTABLE=/usr/bin/chromium node --test infra/monitoring/infrastructure-auth.browser.test.mjs
+```
+
+It reproduces the old `no-referrer` form rejection, then checks the normal button,
+cookie removal, provider redirect, protected API denial, direct-URL confirmation
+and expired-session recovery. Chromium supplies the form's Origin and cookies;
+the test does not inject those headers. Use `INFRASTRUCTURE_TEST_WORKER` to repeat
+the same fixture against the exact built ESM bundle. Provider behavior is synthetic
+in this test; live login, logout and return registration still require acceptance.
 
 The isolated fixtures use generated RSA signatures and synthetic credentials.
 They validate state, nonce, PKCE exchange, issuer, audience, signature, role,
@@ -344,9 +372,10 @@ uses minimatch's native named exports. The already locked ESLint version is pinn
 in `package.json` so its exact-parent override remains reproducible. This is a
 consumer-specific change and does not replace every minimatch dependency globally.
 Run `npm --prefix onesa-company-portal-frontend run test:dependency-security` after
-a clean locked install. Its six cases check installed identities and upstream
+a clean locked install. Its eight matcher cases check installed identities and upstream
 integrity, legacy pattern behavior, actual ESLint enumeration and error detection,
-Redocly header matching, estree's native exports and bounded adverse preprocessing.
+Redocly header matching, estree's native exports, escaped literal boundaries and
+bounded adverse preprocessing, including long wildcard paths.
 The command is a mandatory named `Release requirement:` step before the asset tests;
 dependency audits and generated-contract checks remain separate requirements.
 Both the application and Oracle probe dependency stages copy `vendor/` before
@@ -357,16 +386,26 @@ cache, checks its installed consumers and verifies both commissioned source
 closures. It runs in the existing Oracle preparation suite after frontend install.
 
 The backend now carries its own independently packaged callable adapter for the
-same patched minimatch 11.0.1 implementation. Its exact ESLint consumers use the
+same patched minimatch 11.0.8 implementation. Its exact ESLint consumers use the
 callable interface, while TypeScript's parser retains the upstream named exports.
 Run `npm --prefix onesa-company-portal-backend run test:dependency-security` after
-a clean locked install. Five tests check the actual installed consumers, upstream
-integrity/license, ESLint file enumeration and errors, pattern behavior and bounded
-adverse preprocessing. Verification runs both frontend and backend suites. The
+a clean locked install. Seven tests check the actual installed consumers, upstream
+integrity/license, ESLint file enumeration and errors, pattern behavior, escaped
+literal boundaries and bounded adverse preprocessing. Verification runs both
+frontend and backend suites. The
 backend Docker stages copy the reviewed archive before `npm ci`; the final stage
 still omits development dependencies and removes the archive. Production package
 versions and integrity values remain unchanged. A fresh backend audit reports no
 findings; this does not replace image scanning or hosted acceptance.
+
+Both adapters and the separate native-export scopes pin minimatch 11.0.8 to cover
+[GHSA-cf2h-pxjq-68xw](https://github.com/isaacs/minimatch/security/advisories/GHSA-cf2h-pxjq-68xw)
+and [GHSA-c859-jr93-m5j4](https://github.com/isaacs/minimatch/security/advisories/GHSA-c859-jr93-m5j4).
+The upstream registry integrity and source commit are recorded in each adapter's
+`UPSTREAM.json`; the existing upstream license and adapter code remain unchanged.
+The historical Oracle source profiles keep their reviewed dependency pins. Their
+positive tests use immutable original wrapper fixtures, and negative tests reject
+the current upgraded dependency closure until a separate source review qualifies it.
 
 The explicit Oracle `frontend-nvidia-v1` profile adds anonymous public-renderer
 qualification while retaining the original presentation-only source gate.
@@ -1035,6 +1074,12 @@ python3 -m unittest discover -s scripts -p 'test_oracle_database_snapshots.py'
 node --test scripts/test_oracle_backup_payload.mjs
 ```
 
+The Robot backup checks cover the remote journal and an enrolled Docker-local
+SQLite journal. The local reader opens the database read-only and archives task
+history, including committed WAL records. Sessions and execution authority are
+excluded. The checks verify that a replaced volume or an unexpected table fails
+the backup and that the encrypted archive can be decrypted with the recovery key.
+
 The target tests use synthetic environment files, resource observations and a public
 certificate fixture. They reject changed source/role/database/TLS settings, unequal
 API/worker credentials, unreviewed runtime hashes, duplicate keys, unsafe file custody,
@@ -1387,6 +1432,13 @@ image must pass before release. A source lock update does not update the serving
 or worker. Private `records/` owner inputs are excluded from the Docker build context.
 
 The current source candidate pins official Node 24.22.1 runtime images (21 October security patch), plus explicit musl and scanner Brotli package minima so cached older layers cannot satisfy the new runtime requirement. The scanner engine remains the reviewed ClamAV 1.4.6. Qualify the API, mail worker and scanner independently; a source lock patch does not update their serving containers. [Node maintainer advisory](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases) and [Brotli release](https://github.com/google/brotli/releases/tag/v1.2.1) provide provenance.
+
+The frontend and backend runtime stages also upgrade Alpine `libcrypto3` and
+`libssl3`, requiring at least `3.5.9-r2` for CVE-2026-124709, as recorded in the
+[Alpine 3.24 security database](https://secdb.alpinelinux.org/v3.24/main.json).
+This package correction retains the pinned Node base. Rebuild and scan each
+resulting runtime image before release; source constraints do not update a
+serving image or establish a clean scan.
 
 ## Owner-run frontend boundary regressions
 
