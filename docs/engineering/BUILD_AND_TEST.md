@@ -22,6 +22,9 @@ status API returns 401. Access and ID tokens stay inside the callback handler.
 Logout checks the request origin and CSRF token, clears the application cookies
 and ends the Auth0 session with a fixed return to `/signed-out`.
 
+Under **Delivery & observability**, **PasoFi session replays** opens PasoFi’s
+replay view in Sentry. Viewing recordings requires Sentry project access.
+
 Dashboard HTML and the logout confirmation use `Referrer-Policy: same-origin`.
 This preserves the browser's exact Origin on a native form POST while suppressing
 referrers to other origins. The callback and authorization redirects retain

@@ -115,6 +115,14 @@ test('static directory is restricted and excludes inactive Render production hos
   assert.doesNotMatch(html, /Render<\/h3>/);
 });
 
+test('the signed-in dashboard opens the PasoFi project replay view in Sentry', async () => {
+  const response = await worker.fetch(new Request(base + '/'));
+  const html = await response.text();
+  assert.match(html, /<h3>PasoFi session replays<\/h3>/);
+  assert.ok(html.includes('href="https://onesa-ao.sentry.io/explore/replays/?project=4512541030482000"' +
+    ' target="_blank" rel="noopener noreferrer" aria-label="Open PasoFi session replays in a new tab"'));
+});
+
 test('control methods cannot mutate the directory', async () => {
   const response = await worker.fetch(new Request(base + '/api/status', {method:'POST'}));
   assert.equal(response.status, 405);
