@@ -311,12 +311,29 @@ class BrowserDependenciesTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "signed archive transport"):
             browser.rewrite_mirror_list(regional)
 
+    def test_new_observed_regional_endpoints_are_removed_before_package_download(self):
+        canonical = "https://archive.ubuntu.com/ubuntu/ priority:2\n"
+        for region in ("us-east-1", "us-west-2"):
+            host = region + ".ec2.archive.ubuntu.com"
+            uri = "http://" + host + "/ubuntu/"
+            with self.subTest(region=region):
+                self.assertEqual(browser.rewrite_mirror_list(uri + " priority:1\n" + canonical), (canonical, 1))
+                with self.assertRaisesRegex(ValueError, "signed archive transport"):
+                    browser.rewrite_mirror_list(uri + " priority:1\n")
+                source = "deb [signed-by=/usr/share/keyrings/ubuntu.gpg] " + uri + " noble main\n"
+                self.assertEqual(browser.rewrite_sources(source),
+                                 (source.replace(uri, "https://archive.ubuntu.com/ubuntu/"), 1))
+                for malformed in (uri.replace(host, host + ".example"), uri + "?identity=private",
+                                  uri.replace(host, "user@" + host), uri.replace(host, host + ":8080")):
+                    with self.assertRaises(ValueError):
+                        browser.rewrite_mirror_list(malformed + " priority:1\n" + canonical)
+
     def test_regional_mirror_cannot_expand_host_or_uri_authority(self):
         host = "us-east-2.ec2.archive.ubuntu.com"
         for uri in [
             "https://" + host + ".example/ubuntu/",
             "https://subdomain." + host + "/ubuntu/",
-            "https://us-east-1.ec2.archive.ubuntu.com/ubuntu/",
+            "https://us-west-1.ec2.archive.ubuntu.com/ubuntu/",
             "https://private-user:private-password@" + host + "/ubuntu/",
             "https://" + host + ":80/ubuntu/",
             "https://" + host + ":private-port/ubuntu/",
