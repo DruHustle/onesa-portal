@@ -30,7 +30,7 @@ test("pinned legacy consumers execute the intact fixed upstream through the inde
     const adapterRequire = createRequire(adapterFile);
     const fixed = adapterRequire("minimatch-fixed");
     const fixedFile = adapterRequire.resolve("minimatch-fixed/package.json");
-    assert.equal(adapterRequire("minimatch-fixed/package.json").version, "11.0.1");
+    assert.equal(adapterRequire("minimatch-fixed/package.json").version, "11.0.8");
     assert.equal(consumer("minimatch"), fixed.minimatch);
     assert.equal(consumer("minimatch").Minimatch, fixed.Minimatch);
     assert.equal(lock.packages[lockPath(adapterFile)].integrity, archiveIntegrity);
@@ -42,7 +42,7 @@ test("pinned legacy consumers execute the intact fixed upstream through the inde
   }
   for (const [path, entry] of Object.entries(lock.packages)) {
     if (path.endsWith("/minimatch") || path.endsWith("/minimatch-fixed")) {
-      assert.ok(entry.name === "@onesa/portal-backend-minimatch-callable" || entry.version === "11.0.1",
+      assert.ok(entry.name === "@onesa/portal-backend-minimatch-callable" || entry.version === "11.0.8",
         "Unreviewed matcher implementation at " + path);
     }
   }
@@ -103,7 +103,7 @@ test("TypeScript ESTree receives native fixed named exports, separate from the c
   assert.equal(consumer("./package.json").version, "8.72.1");
   const packageFile = consumer.resolve("minimatch/package.json");
   assert.equal(consumer("minimatch/package.json").name, "minimatch");
-  assert.equal(consumer("minimatch/package.json").version, "11.0.1");
+  assert.equal(consumer("minimatch/package.json").version, "11.0.8");
   assert.equal(lock.packages[lockPath(packageFile)].integrity, upstream.integrity);
   const native = consumer("minimatch");
   assert.equal(typeof native, "object");

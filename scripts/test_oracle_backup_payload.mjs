@@ -10,4 +10,19 @@ test('wrong recovery key rejected',()=>{const other=crypto.generateKeyPairSync('
 test('unknown product, extra data, malformed base64, format, ids and manifest rejected',()=>{for(const mutation of [x=>x.product='portal',x=>x.secret='unexpected',x=>x.snapshot='!!!!',x=>x.snapshot=Buffer.from('not pgdump').toString('base64'),x=>x.id='../other',x=>x.manifest=[],x=>x.manifest=[...manifest,...manifest],x=>x.manifest=[{...manifest[0],count:-1}]]){const x=input();mutation(x);assert.throws(()=>sealDatabaseSnapshot(x,publicKey));}});
 test('Robot snapshot checks exact row content, counts and table schema',()=>{const rows='[{"position":0.0}]';const x={...input(),product:'robot',snapshot:Buffer.from(JSON.stringify({format:'onesa-robot-snapshot-v1',tables:[{name:'robot_simulation_tasks_v1',schema:'CREATE TABLE robot_simulation_tasks_v1 (position REAL)',rows_json:rows}]})).toString('base64'),manifest:[{table:'robot_simulation_tasks_v1',count:1,sha256:hash(rows)}]};const e=sealDatabaseSnapshot(x,publicKey);assert.equal(JSON.parse(open(e)).tables[0].rows_json,rows);x.manifest[0].count=2;assert.throws(()=>sealDatabaseSnapshot(x,publicKey));});
 
+test('local Robot snapshot authenticates tasks and rejects session history', () => {
+ const rows = '[{"id":"fixture","position":0.125}]';
+ const snapshot = table => ({
+  ...input(), product: 'robot',
+  snapshot: Buffer.from(JSON.stringify({format: 'onesa-robot-local-snapshot-v1', tables: [
+   {name: table, schema: `CREATE TABLE ${table} (id TEXT, position REAL)`, rows_json: rows},
+  ]})).toString('base64'),
+  manifest: [{table, count: 1, sha256: hash(rows)}],
+ });
+ const sealed = sealDatabaseSnapshot(snapshot('tasks'), publicKey);
+ const restored = openDatabaseSnapshot(sealed.body, privateKey, 'robot', hash(sealed.body));
+ assert.equal(JSON.parse(restored.plaintext).tables[0].rows_json, rows);
+ assert.throws(() => sealDatabaseSnapshot(snapshot('sessions'), publicKey), /local Robot snapshot/);
+});
+
 test('maintained recovery reader requires receipt hash, product and key and rejects tamper',()=>{const e=sealDatabaseSnapshot(input(),publicKey);assert.equal(openDatabaseSnapshot(e.body,privateKey,'ai',hash(e.body)).plaintext.toString(),'PGDMPsynthetic');assert.throws(()=>openDatabaseSnapshot(e.body,privateKey,'robot',hash(e.body)));assert.throws(()=>openDatabaseSnapshot(e.body,privateKey,'ai','0'.repeat(64)));const changed=Buffer.from(e.body);changed[changed.length-5]^=1;assert.throws(()=>openDatabaseSnapshot(changed,privateKey,'ai',hash(e.body)));});
