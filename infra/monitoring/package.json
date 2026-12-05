@@ -1,0 +1,15 @@
+{
+  "name": "onesa-infrastructure-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test it-infrastructure-worker.test.mjs infrastructure-auth.test.mjs",
+    "build": "node build.mjs"
+  },
+  "engines": { "node": ">=24.12.0 <25" },
+  "dependencies": {
+    "jose": "6.2.18",
+    "oauth4webapi": "3.8.9"
+  },
+  "devDependencies": { "esbuild": "0.28.2" }
+}

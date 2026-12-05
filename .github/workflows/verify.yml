@@ -100,6 +100,8 @@ jobs:
       working-directory: onesa-portal-backend
     - run: npm ci
       working-directory: onesa-portal-frontend
+    - name: Install locked IT Infrastructure test dependencies
+      run: npm --prefix infra/monitoring ci --ignore-scripts --no-fund
     - name: 'Release requirement: locked development dependency compatibility'
       run: |
         npm --prefix onesa-portal-backend run test:dependency-security

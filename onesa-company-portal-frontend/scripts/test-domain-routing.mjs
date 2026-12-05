@@ -27,7 +27,7 @@ for (const path of ['/account', '/account/register', '/account/register?next=%2F
 const intranet = await request('portal.onesa.eu', '/intranet');
 assert.equal(intranet.status, 200);
 assert.equal(intranet.headers['x-robots-tag'], 'noindex, nofollow');
-assert.match(intranet.body.toString(), /<h1>Onesa Intranet<\/h1>/);
+assert.match(intranet.body.toString(), /<h1(?:\s[^>]*)?>Onesa Intranet<\/h1>/);
 assert.match(intranet.body.toString(), /href="\/admin">Open Company Portal/);
 assert.match(intranet.body.toString(), /<h2 id="documents-title">Internal Documents<\/h2>/);
 const overviewPath = '/intranet/company-portal';
