@@ -37,7 +37,7 @@ class FrontendIdentityScopeTests(unittest.TestCase):
     def test_current_catalog_runtime_and_shared_account_entry_do_not_qualify_as_legacy_identity(self):
         old, reviewed = self.inventories()
         for path in ["Dockerfile", "src/features/account/api.ts", "scripts/test-onesa-account.mjs",
-                     "src/app/account/page.tsx", "src/app/access/register/page.tsx",
+                     "src/app/account/page.tsx", "src/app/account/layout.tsx", "src/app/access/register/page.tsx",
                      "src/lib/account-return.ts", "scripts/test-engineering-sign-in.mjs"]:
             name = identity.PREFIX + path
             current = dict(reviewed)

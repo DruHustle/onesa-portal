@@ -102,17 +102,24 @@ try {
         '<a href="' + origin + '/api/v1/auth/managed/callback?state=' + encodeURIComponent(state) + '">Confirm synthetic verification</a>' });
     });
     const registrations = [];
-    await context.route(identityUi + "/register?*", async route => {
+    const confirmRegistration = async (route, audience) => {
       const url = new URL(route.request().url());
-      const audience = url.searchParams.get("audience");
-      assert.deepEqual([...url.searchParams.keys()].sort(), ["audience", "platform", "product"]);
       assert.equal(url.searchParams.get("product"), "portal");
-      assert.equal(url.searchParams.get("platform"), "web");
-      assert(["user", "admin"].includes(audience));
+      if (audience === "admin") {
+        assert.equal(url.pathname, "/access");
+        assert.deepEqual([...url.searchParams.keys()].sort(), ["product", "role"]);
+        assert.equal(url.searchParams.get("role"), "administrator");
+      } else {
+        assert.equal(url.pathname, "/register");
+        assert.deepEqual([...url.searchParams.keys()].sort(), ["platform", "product"]);
+        assert.equal(url.searchParams.get("platform"), "web");
+      }
       registrations.push(audience);
       const path = "/account/registered" + (audience === "admin" ? "?audience=admin" : "");
       await route.fulfill({contentType:"text/html",body:'<a href="' + origin + path + '">Return to Company Portal</a>'});
-    });
+    };
+    await context.route(identityUi + "/register?*", route => confirmRegistration(route, "user"));
+    await context.route(identityUi + "/access?*", route => confirmRegistration(route, "admin"));
     for (const [start, audience, expected] of [
       ["/access/register?audience=admin", "admin", "/account/registered?audience=admin"],
       ["/account/register", "user", "/account/registered"],
@@ -125,7 +132,7 @@ try {
       assert.equal(registrations.at(-1),audience);
       if (expected.startsWith("/account/registered")) {
         await expect(page.getByRole("heading", {name:"Company Portal"})).toBeVisible();
-        const label = audience === "admin" ? "Sign in to the staff workspace" : "Open my Onesa account";
+        const label = audience === "admin" ? "Sign in to the staff workspace" : "Account settings";
         await expect(page.getByRole("link", {name:label})).toHaveAttribute("href", audience === "admin" ? "/admin#workspace" : "/account");
       }
     }

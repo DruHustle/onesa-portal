@@ -392,7 +392,7 @@ try {
         await expect(page.locator("#engineering-sign-in").getByRole("alert")).toContainText(message);
         await expect(page.getByLabel("Password", {exact: true})).toHaveValue("synthetic-invalid-password");
         await expect(page.getByRole("button", {name: "Continue", exact: true})).toBeEnabled();
-        if (code === "ENGINEERING_REGISTRATION_REQUIRED") await expect(page.locator("#engineering-sign-in").getByRole("alert").getByRole("link", {name: "Create your Onesa account"})).toHaveAttribute("href", "/account/register?next=/engineering");
+        if (code === "ENGINEERING_REGISTRATION_REQUIRED") await expect(page.locator("#engineering-sign-in").getByRole("alert").getByRole("link", {name: "Sign up"})).toHaveAttribute("href", "/account/register?next=/engineering");
         await page.getByRole("button", {name: "Email a sign-in link", exact: true}).click();
         await expect(page.locator("#engineering-sign-in").getByRole("alert")).toHaveCount(0);
       }
@@ -598,7 +598,7 @@ try {
       await expect(email).toBeDisabled();
       await expect(page.getByRole("button", {name: "Sent", exact: true})).toHaveCount(0);
       await expect(page.getByRole("status")).toBeVisible();
-      await expect(page.getByRole("link", { name: "Create your Onesa account" })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Sign up" })).toHaveCount(0);
       await page.getByRole("button", {name:"Email and password",exact:true}).click();
       const password = page.getByLabel("Password", {exact:true});
       await expect(remember).toBeChecked();
