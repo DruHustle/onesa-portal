@@ -19,7 +19,7 @@ concurrency:
 jobs:
   publication-hygiene:
     if: ${{ always() && (github.event.repository.private == false || vars.ONESA_PRIVATE_HOSTED_VALIDATION_ENABLED == 'true') && (always() && true) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.ONESA_LINUX_RUNNER || '"ubuntu-latest"') }}
     timeout-minutes: 45
     steps:
     - name: Verify GitHub-hosted execution and actual visibility

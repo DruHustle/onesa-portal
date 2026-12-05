@@ -26,7 +26,7 @@ jobs:
       github.repository == 'DruHustle/onesa-portal' && github.repository_id == '1412150327' &&
       github.event.repository.private == false && github.run_attempt == '1' &&
       (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-24.04-arm
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.ONESA_LINUX_RUNNER || '"ubuntu-24.04-arm"') }}
     timeout-minutes: 20
     steps:
     - name: Require the canonical public repository and native hosted ARM64 runner
