@@ -30,7 +30,7 @@ test("pinned legacy consumers execute the intact fixed upstream through the inde
     const adapterRequire = createRequire(adapterFile);
     const fixed = adapterRequire("minimatch-fixed");
     const fixedFile = adapterRequire.resolve("minimatch-fixed/package.json");
-    assert.equal(adapterRequire("minimatch-fixed/package.json").version, "11.0.8");
+    assert.equal(adapterRequire("minimatch-fixed/package.json").version, "11.0.10");
     assert.equal(consumer("minimatch"), fixed.minimatch);
     assert.equal(consumer("minimatch").Minimatch, fixed.Minimatch);
     assert.equal(lock.packages[lockPath(adapterFile)].integrity, archiveIntegrity);
@@ -42,7 +42,7 @@ test("pinned legacy consumers execute the intact fixed upstream through the inde
   }
   for (const [path, entry] of Object.entries(lock.packages)) {
     if (path.endsWith("/minimatch") || path.endsWith("/minimatch-fixed")) {
-      assert.ok(entry.name === "@onesa/portal-backend-minimatch-callable" || entry.version === "11.0.8",
+      assert.ok(entry.name === "@onesa/portal-backend-minimatch-callable" || entry.version === "11.0.10",
         "Unreviewed matcher implementation at " + path);
     }
   }
@@ -103,7 +103,7 @@ test("TypeScript ESTree receives native fixed named exports, separate from the c
   assert.equal(consumer("./package.json").version, "8.72.1");
   const packageFile = consumer.resolve("minimatch/package.json");
   assert.equal(consumer("minimatch/package.json").name, "minimatch");
-  assert.equal(consumer("minimatch/package.json").version, "11.0.8");
+  assert.equal(consumer("minimatch/package.json").version, "11.0.10");
   assert.equal(lock.packages[lockPath(packageFile)].integrity, upstream.integrity);
   const native = consumer("minimatch");
   assert.equal(typeof native, "object");
@@ -125,4 +125,65 @@ test("both installed export shapes bound adversarial preprocessing in an isolate
   });
   assert.equal(result.error, undefined);
   assert.equal(result.status, 0, result.stderr);
+});
+
+test("both installed export shapes keep escaped literals inside their exact match boundary", () => {
+  const native = fromConsumer("@typescript-eslint/typescript-estree")("minimatch").minimatch;
+  for (const matcher of [require("minimatch"), native]) {
+    for (const options of [{}, { windowsPathsNoEscape: true }]) {
+      for (const literal of ["!secret.txt", "#notes.md"]) {
+        const compiled = new matcher.Minimatch(matcher.escape(literal, options), options);
+        assert.equal(compiled.negate, false);
+        assert.equal(compiled.comment, false);
+        assert.equal(compiled.match(literal), true);
+        assert.equal(compiled.match("unrelated.txt"), false);
+      }
+    }
+    const windows = { windowsPathsNoEscape: true, magicalBraces: true };
+    const braces = matcher.escape("x{a,b}", windows);
+    assert.equal(matcher("x{a,b}", braces, windows), true);
+    assert.equal(matcher("xa", braces, windows), false);
+    assert.equal(matcher("xb", braces, windows), false);
+    const literal = "x\\*";
+    const pattern = matcher.escape(literal) + ".{js,ts}";
+    assert.equal(matcher(literal + ".js", pattern), true);
+    assert.equal(matcher(literal + ".ts", pattern), true);
+    assert.equal(matcher("xanything.js", pattern), false);
+    assert.equal(matcher("xanything.ts", pattern), false);
+  }
+});
+
+test("both installed export shapes bound long wildcard compilation in an isolated process", () => {
+  const program = [
+    "const {createRequire}=require('node:module');",
+    "const {join}=require('node:path');",
+    "const native=createRequire(join(process.cwd(),'node_modules/@typescript-eslint/typescript-estree/package.json'))('minimatch').minimatch;",
+    "const pattern=Array(32000).fill('*').join('/');",
+    "for(const matcher of [require('minimatch'),native])new matcher.Minimatch(pattern);",
+  ].join("");
+  const result = spawnSync(process.execPath, ["--max-old-space-size=64", "-e", program], {
+    cwd: backend, timeout: 5000, maxBuffer: 64 * 1024, encoding: "utf8",
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("both installed export shapes isolate default matcher cache from prototype options", () => {
+  const native = fromConsumer("@typescript-eslint/typescript-estree")("minimatch").minimatch;
+  for (const [i, matcher] of [require("minimatch"), native].entries()) {
+    const pattern = "cache-integrity-" + i + ".txt";
+    const filename = pattern.toUpperCase();
+    const options = JSON.parse('{"__proto__":{"nocase":true}}');
+    matcher(filename, pattern, options);
+    assert.equal(matcher(filename, pattern), false);
+    assert.equal(matcher(filename, pattern, { nocase: true }), true);
+    assert.equal(matcher(filename, pattern), false);
+  }
+});
+
+test("cross-spawn is pinned to the reviewed fixed version throughout the lock", () => {
+  const entries = Object.entries(lock.packages).filter(([path]) => path.endsWith("/cross-spawn"));
+  assert.ok(entries.length > 0);
+  for (const [path, entry] of entries) assert.equal(entry.version, "7.1.2", path);
+  assert.equal(fromConsumer("eslint")("cross-spawn/package.json").version, "7.1.2");
 });
