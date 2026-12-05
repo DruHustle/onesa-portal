@@ -24,15 +24,15 @@ concurrency:
 jobs:
   probe-tests:
     if: ${{ github.event.repository.private == false }}
-    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.ONESA_LINUX_RUNNER || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Verify hosted and public repository
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [ "$RUNNER_ENVIRONMENT" = self-hosted ] || test "$RUNNER_ENVIRONMENT" = github-hosted
-          [ "$RUNNER_ENVIRONMENT" = self-hosted ] || test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private')" = false
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private')" = false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -48,7 +48,7 @@ jobs:
   probe-live:
     if: ${{ github.event.repository.private == false && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
     needs: probe-tests
-    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.ONESA_LINUX_RUNNER || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
