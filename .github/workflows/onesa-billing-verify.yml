@@ -25,7 +25,7 @@ jobs:
     if: >-
       github.repository == 'DruHustle/onesa-portal' && github.repository_id == '1412150327' &&
       (github.event.repository.private == false || vars.ONESA_PRIVATE_HOSTED_VALIDATION_ENABLED == 'true')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.ONESA_LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 20
     services:
       postgres:

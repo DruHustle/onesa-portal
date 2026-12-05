@@ -13,7 +13,7 @@ jobs:
   verify:
     name: deploy-qualification
     if: ${{ always() && (github.event.repository.private == false || vars.ONESA_PRIVATE_HOSTED_VALIDATION_ENABLED == 'true') && (github.event.repository.private == false && ((always() && true && (github.repository == 'DruHustle/onesa-portal' && github.actor == 'DruHustle' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'DruHustle')))) && github.repository == 'DruHustle/onesa-portal' && github.actor == 'DruHustle' && github.ref == 'refs/heads/main' && inputs.target == 'production')) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.ONESA_LINUX_RUNNER || '"ubuntu-latest"') }}
     timeout-minutes: 45
     steps:
     - name: Verify GitHub-hosted execution and actual visibility
@@ -62,7 +62,7 @@ jobs:
     - verify
     - backend
     if: ${{ always() && (github.event.repository.private == false || vars.ONESA_PRIVATE_HOSTED_VALIDATION_ENABLED == 'true') && (github.event.repository.private == false && ((github.repository == 'DruHustle/onesa-portal' && github.actor == 'DruHustle' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'DruHustle')) && (always() && needs.verify.result == 'success' && (inputs.application == 'frontend' || (inputs.application == 'both' && needs.backend.result == 'success')))) && github.repository == 'DruHustle/onesa-portal' && github.actor == 'DruHustle' && github.ref == 'refs/heads/main' && inputs.target == 'production')) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.ONESA_LINUX_RUNNER || '"ubuntu-latest"') }}
     timeout-minutes: 40
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -138,7 +138,7 @@ jobs:
     name: deploy-backend
     needs: verify
     if: ${{ (github.event.repository.private == false || vars.ONESA_PRIVATE_HOSTED_VALIDATION_ENABLED == 'true') && (github.event.repository.private == false && ((github.repository == 'DruHustle/onesa-portal' && github.actor == 'DruHustle' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'DruHustle')) && (inputs.application == 'backend' || inputs.application == 'both')) && github.repository == 'DruHustle/onesa-portal' && github.actor == 'DruHustle' && github.ref == 'refs/heads/main' && inputs.target == 'production')) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.ONESA_LINUX_RUNNER || '"ubuntu-latest"') }}
     timeout-minutes: 35
     env:
       RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
@@ -194,7 +194,7 @@ jobs:
     - verify
     - frontend
     - backend
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.ONESA_LINUX_RUNNER || '"ubuntu-latest"') }}
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
