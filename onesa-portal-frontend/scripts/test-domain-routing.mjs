@@ -6,7 +6,7 @@ const origin=new URL(process.env.DOMAIN_TEST_FRONTEND_ORIGIN||'http://127.0.0.1:
 assert.equal(origin.protocol,'http:');
 assert.ok(['127.0.0.1','localhost'].includes(origin.hostname),'Only the isolated local frontend may be probed');
 function request(host,path,extra={}){return new Promise((resolve,reject)=>{const req=http.get(new URL(path,origin),{headers:{Host:host,'X-Forwarded-Host':host,'X-Forwarded-Proto':'https',...extra}},res=>{const chunks=[];res.on('data',chunk=>chunks.push(chunk));res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:Buffer.concat(chunks)}));});req.setTimeout(25000,()=>req.destroy(new Error('Local probe timed out')));req.on('error',reject);});}
-const cases=[['portal.onesa.eu','/',307,'https://portal.onesa.eu/account'],['onesa.eu','/privacy-policy',308,'/en/privacy'],['onesa.eu','/admin/users',307,'https://portal.onesa.eu/admin/users'],['portal.onesa.eu','/en/contact',307,'https://onesa.eu/en/contact'],['unknown.invalid','/',421],['onesa.eu','/api/v1/auth/me',403],['portal.onesa.eu','/api/v1/auth/me',503],['portal.onesa.eu','/access/register?audience=admin',307,'/account/register?next=/admin']];
+const cases=[['portal.onesa.eu','/',307,'https://portal.onesa.eu/intranet'],['onesa.eu','/intranet',307,'https://portal.onesa.eu/intranet'],['onesa.eu','/privacy-policy',308,'/en/privacy'],['onesa.eu','/admin/users',307,'https://portal.onesa.eu/admin/users'],['portal.onesa.eu','/en/contact',307,'https://onesa.eu/en/contact'],['unknown.invalid','/',421],['onesa.eu','/api/v1/auth/me',403],['portal.onesa.eu','/api/v1/auth/me',503],['portal.onesa.eu','/access/register?audience=admin',307,'/account/register?next=/admin']];
 for(const [host,path,status,location] of cases){const response=await request(host,path);assert.equal(response.status,status,`${host}${path}`);if(location)assert.equal(response.headers.location,location);console.log(`PASS ${host}${path} → ${status}`);}
 
 for (const path of ['/account', '/account/register', '/account/register?next=%2Fengineering']) {
@@ -24,6 +24,38 @@ for (const path of ['/account', '/account/register', '/account/register?next=%2F
   }
   console.log(`PASS central account entry on the Portal hostname ${path}`);
 }
+const intranet = await request('portal.onesa.eu', '/intranet');
+assert.equal(intranet.status, 200);
+assert.equal(intranet.headers['x-robots-tag'], 'noindex, nofollow');
+assert.match(intranet.body.toString(), /<h1(?:\s[^>]*)?>Onesa Intranet<\/h1>/);
+assert.match(intranet.body.toString(), /href="\/admin">Open Company Portal/);
+assert.match(intranet.body.toString(), /<h2 id="documents-title">Internal Documents<\/h2>/);
+const overviewPath = '/intranet/company-portal';
+assert.match(intranet.body.toString(), /href="\/intranet\/company-portal">Explore Company Portal/);
+const companyOverview = await request('onesa.eu', overviewPath);
+assert.equal(companyOverview.status, 307);
+assert.equal(companyOverview.headers.location, 'https://portal.onesa.eu' + overviewPath);
+const portalOverview = await request('portal.onesa.eu', overviewPath);
+assert.equal(portalOverview.status, 200);
+assert.equal(portalOverview.headers.location, undefined);
+assert.equal(portalOverview.headers['x-robots-tag'], 'noindex, nofollow');
+assert.equal(portalOverview.headers['cache-control'], 'private, no-store');
+const overviewHtml = portalOverview.body.toString();
+assert.match(overviewHtml, /<h1>Onesa Company Portal<\/h1>/);
+for (const [publicPath, section] of [
+  ['/en/products', 'Content'], ['/en/contact', 'Enquiries'], ['/en/careers', 'Applications'],
+]) {
+  assert.ok(overviewHtml.includes(`href="${publicPath}"`), publicPath);
+  assert.match(overviewHtml, new RegExp(`href="[^"]+section%3D${section}"`));
+}
+assert.match(overviewHtml, /<h2>Staff and access<\/h2>/);
+assert.match(overviewHtml, /href="[^"]+section%3DUsers"/);
+assert.equal((overviewHtml.match(/<dt>Example<\/dt>/g) ?? []).length, 4);
+assert.ok(overviewHtml.includes('href="/account"'));
+assert.ok(overviewHtml.includes('href="/account/register"'));
+assert.doesNotMatch(overviewHtml, /<form|\/api\/v1\/auth\/me/);
+console.log('PASS signed-out Portal overview and feature-specific sign-in links');
+
 const spoof=await request('unknown.invalid','/',{'X-Forwarded-Host':'portal.onesa.eu'});assert.equal(spoof.status,421);
 for(const host of ['onesa.eu','portal.onesa.eu']){const response=await request(host,'/favicon.ico');assert.equal(response.status,200,`${host} favicon`);assert.match(response.headers['content-type'],/image\/(x-icon|vnd.microsoft.icon)/);assert.equal(createHash('sha256').update(response.body).digest('hex'),createHash('sha256').update(readFileSync('public/favicon.ico')).digest('hex'));console.log(`PASS ${host} same-origin favicon`);}
 for(const [host,path] of [['onesa.eu','/en'],['portal.onesa.eu','/admin']]){const response=await request(host,path);assert.equal(response.status,200);assert.match(response.body.toString(),/<link[^>]*rel="icon"[^>]*href="\/favicon\.ico\?v=onesa-icons-1"/);console.log(`PASS ${host} explicit favicon metadata`);}
