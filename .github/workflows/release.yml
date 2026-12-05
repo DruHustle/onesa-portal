@@ -21,7 +21,7 @@ concurrency:
 jobs:
   release-artifacts:
     if: ${{ always() && (github.event.repository.private == false || vars.ONESA_PRIVATE_HOSTED_VALIDATION_ENABLED == 'true') && (always() && true && (inputs.authorization == 'approved')) }}
-    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.ONESA_LINUX_RUNNER || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest
     steps:
     - name: Verify GitHub-hosted execution and actual visibility
       env:

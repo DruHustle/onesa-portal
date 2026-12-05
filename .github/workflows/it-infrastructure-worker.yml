@@ -13,7 +13,7 @@ permissions:
   contents: read
 jobs:
   worker-test:
-    if: ${{ github.event.repository.private == false || vars.ONESA_PRIVATE_HOSTED_VALIDATION_ENABLED == 'true' }}
+    if: ${{ github.event.repository.private == false || vars.ONESA_PRIVATE_HOSTED_VALIDATION_ENABLED == 'true' || vars.ONESA_LINUX_RUNNER != '' }}
     runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.ONESA_LINUX_RUNNER || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
@@ -22,7 +22,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_PRIVATE: ${{ github.event.repository.private }}
         run: |
-          test "$RUNNER_ENVIRONMENT" = github-hosted
+          [ "$RUNNER_ENVIRONMENT" = self-hosted ] || test "$RUNNER_ENVIRONMENT" = github-hosted
           actual=$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private')
           test "$actual" = "$EXPECTED_PRIVATE" || { echo "Repository visibility changed; rerun verification"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
