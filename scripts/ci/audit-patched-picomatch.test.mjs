@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {traceAudit} from './audit-patched-picomatch.mjs';
+import {traceAudit,auditFindingSummary} from './audit-patched-picomatch.mjs';
 const issue={name:'picomatch',url:'https://github.com/advisories/GHSA-fc5q-39xc-vjpf'};
 const root={via:[issue],nodes:['node_modules/picomatch']};
 const report=vulnerabilities=>({auditReportVersion:2,vulnerabilities});
@@ -16,4 +16,11 @@ test('unknown advisories, extra direct issue, unknown dependency and malformed o
   report({picomatch:{via:[issue],nodes:[]}}),
   {error:{code:'EAUDITERROR'}}
  ])assert.throws(()=>traceAudit(input));
+});
+
+test('audit refusal diagnostics identify public advisories without dumping arbitrary values',()=>{
+ const input=report({picomatch:root,other:{via:[{url:'https://github.com/advisories/GHSA-abcd-efgh-1234',title:'private diagnostic'},{url:'https://example.invalid/secret'}]},'bad\nname':{via:[{url:issue.url}]}});
+ assert.equal(auditFindingSummary(input),'other:GHSA-abcd-efgh-1234, other:unrecognized-advisory-id, picomatch:GHSA-fc5q-39xc-vjpf');
+ assert.throws(()=>traceAudit(input));
+ assert.equal(auditFindingSummary({error:{secret:'do not print'}}),'no structured advisory details');
 });
