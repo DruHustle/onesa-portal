@@ -20,8 +20,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   verify:
-    if: ${{ (github.event.repository.private == false || vars.ONESA_PRIVATE_HOSTED_VALIDATION_ENABLED == 'true' || vars.ONESA_LINUX_RUNNER != '') && (needs.changes.result == 'success' && needs.changes.outputs.verify == 'true') }}
-    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.ONESA_LINUX_RUNNER || '"ubuntu-24.04"') }}
+    if: ${{ (github.event.repository.private == false || vars.ONESA_PRIVATE_HOSTED_VALIDATION_ENABLED == 'true') && (needs.changes.result == 'success' && needs.changes.outputs.verify == 'true') }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     services:
       postgres:
@@ -53,7 +53,7 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
         EXPECTED_PRIVATE: ${{ github.event.repository.private }}
-      run: '[ "$RUNNER_ENVIRONMENT" = self-hosted ] || test "$RUNNER_ENVIRONMENT" = github-hosted
+      run: 'test "$RUNNER_ENVIRONMENT" = github-hosted
 
         actual=$(gh api "repos/$GITHUB_REPOSITORY" --jq ''.private'')
 
@@ -137,7 +137,7 @@ jobs:
     - name: Install browsers and OS dependencies on GitHub-hosted Ubuntu
       timeout-minutes: 20
       run: |
-        if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then sudo -n --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT,RUNNER_OS,GITHUB_REPOSITORY python3 ../scripts/ci/browser_dependencies.py; fi
+        sudo -n --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT,RUNNER_OS,GITHUB_REPOSITORY python3 ../scripts/ci/browser_dependencies.py
         npx playwright install --with-deps chromium firefox webkit
       working-directory: onesa-company-portal-frontend
     - name: 'Release requirement: NVIDIA reference gallery browser journeys'
@@ -197,8 +197,8 @@ jobs:
     needs:
     - changes
   image-security:
-    if: ${{ (github.event.repository.private == false || vars.ONESA_PRIVATE_HOSTED_VALIDATION_ENABLED == 'true' || vars.ONESA_LINUX_RUNNER != '') && (needs.changes.result == 'success' && needs.changes.outputs.containers == 'true') }}
-    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.ONESA_LINUX_RUNNER || '"ubuntu-latest"') }}
+    if: ${{ (github.event.repository.private == false || vars.ONESA_PRIVATE_HOSTED_VALIDATION_ENABLED == 'true') && (needs.changes.result == 'success' && needs.changes.outputs.containers == 'true') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -212,7 +212,7 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
         EXPECTED_PRIVATE: ${{ github.event.repository.private }}
-      run: '[ "$RUNNER_ENVIRONMENT" = self-hosted ] || test "$RUNNER_ENVIRONMENT" = github-hosted
+      run: 'test "$RUNNER_ENVIRONMENT" = github-hosted
 
         actual=$(gh api "repos/$GITHUB_REPOSITORY" --jq ''.private'')
 
@@ -288,8 +288,8 @@ jobs:
     permissions:
       contents: read
   changes:
-    if: (github.event.repository.private == false || vars.ONESA_PRIVATE_HOSTED_VALIDATION_ENABLED == 'true' || vars.ONESA_LINUX_RUNNER != '') && (success())
-    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.ONESA_LINUX_RUNNER || '"ubuntu-latest"') }}
+    if: (github.event.repository.private == false || vars.ONESA_PRIVATE_HOSTED_VALIDATION_ENABLED == 'true') && (success())
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       backend: ${{ steps.paths.outputs.backend }}
@@ -316,8 +316,8 @@ jobs:
     - pipeline-security
     - verify
     - image-security
-    if: always() && (github.event.repository.private == false || vars.ONESA_PRIVATE_HOSTED_VALIDATION_ENABLED == 'true' || vars.ONESA_LINUX_RUNNER != '') && (always())
-    runs-on: ${{ fromJSON(!github.event.pull_request.head.repo.fork && vars.ONESA_LINUX_RUNNER || '"ubuntu-latest"') }}
+    if: always() && (github.event.repository.private == false || vars.ONESA_PRIVATE_HOSTED_VALIDATION_ENABLED == 'true') && (always())
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
