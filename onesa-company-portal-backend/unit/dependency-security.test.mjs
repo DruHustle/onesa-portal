@@ -30,7 +30,7 @@ test("pinned legacy consumers execute the intact fixed upstream through the inde
     const adapterRequire = createRequire(adapterFile);
     const fixed = adapterRequire("minimatch-fixed");
     const fixedFile = adapterRequire.resolve("minimatch-fixed/package.json");
-    assert.equal(adapterRequire("minimatch-fixed/package.json").version, "11.0.8");
+    assert.equal(adapterRequire("minimatch-fixed/package.json").version, "11.0.10");
     assert.equal(consumer("minimatch"), fixed.minimatch);
     assert.equal(consumer("minimatch").Minimatch, fixed.Minimatch);
     assert.equal(lock.packages[lockPath(adapterFile)].integrity, archiveIntegrity);
@@ -42,7 +42,7 @@ test("pinned legacy consumers execute the intact fixed upstream through the inde
   }
   for (const [path, entry] of Object.entries(lock.packages)) {
     if (path.endsWith("/minimatch") || path.endsWith("/minimatch-fixed")) {
-      assert.ok(entry.name === "@onesa/portal-backend-minimatch-callable" || entry.version === "11.0.8",
+      assert.ok(entry.name === "@onesa/portal-backend-minimatch-callable" || entry.version === "11.0.10",
         "Unreviewed matcher implementation at " + path);
     }
   }
@@ -103,7 +103,7 @@ test("TypeScript ESTree receives native fixed named exports, separate from the c
   assert.equal(consumer("./package.json").version, "8.71.1");
   const packageFile = consumer.resolve("minimatch/package.json");
   assert.equal(consumer("minimatch/package.json").name, "minimatch");
-  assert.equal(consumer("minimatch/package.json").version, "11.0.8");
+  assert.equal(consumer("minimatch/package.json").version, "11.0.10");
   assert.equal(lock.packages[lockPath(packageFile)].integrity, upstream.integrity);
   const native = consumer("minimatch");
   assert.equal(typeof native, "object");
@@ -166,4 +166,17 @@ test("both installed export shapes bound adversarial preprocessing in an isolate
   });
   assert.equal(result.error, undefined);
   assert.equal(result.status, 0, result.stderr);
+});
+
+test("both installed export shapes isolate default matcher cache from prototype options", () => {
+  const native = fromConsumer("@typescript-eslint/typescript-estree")("minimatch").minimatch;
+  for (const [i, matcher] of [require("minimatch"), native].entries()) {
+    const pattern = "cache-integrity-" + i + ".txt";
+    const filename = pattern.toUpperCase();
+    const options = JSON.parse('{"__proto__":{"nocase":true}}');
+    matcher(filename, pattern, options);
+    assert.equal(matcher(filename, pattern), false);
+    assert.equal(matcher(filename, pattern, { nocase: true }), true);
+    assert.equal(matcher(filename, pattern), false);
+  }
 });
