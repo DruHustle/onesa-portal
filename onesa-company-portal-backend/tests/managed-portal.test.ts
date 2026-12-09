@@ -156,7 +156,11 @@ test("managed Portal callback verifies the signed grant and keeps an existing ed
       [userId, userId + "@example.invalid"],
     );
     const transaction = await start();
-    assert.equal((await app.inject({ url: transaction.url })).statusCode, 403);
+    const cookieless = await app.inject({ url: transaction.url });
+    assert.equal(cookieless.statusCode, 403);
+    assert.match(cookieless.headers["content-type"] as string, /^text\/html/);
+    assert.ok(cookieless.body.includes("This sign-in has expired"));
+    assert.ok(cookieless.body.includes(prefix + "/start?next=%2Fadmin"));
     const signed = await app.inject(transaction);
     assert.equal(
       signed.headers.location,
@@ -164,6 +168,17 @@ test("managed Portal callback verifies the signed grant and keeps an existing ed
       signed.body + " " + signed.headers.location,
     );
     assert.equal((await app.inject(transaction)).statusCode, 403);
+    const refused = await start();
+    const refusedUrl = new URL(refused.url, origin);
+    refusedUrl.searchParams.delete("code");
+    refusedUrl.searchParams.set("error", "access_denied");
+    const providerDenied = await app.inject({
+      url: refusedUrl.pathname + refusedUrl.search,
+      headers: refused.headers,
+    });
+    assert.equal(providerDenied.statusCode, 403, providerDenied.body);
+    assert.ok(providerDenied.body.includes("Company Portal access required"));
+    assert.ok(!providerDenied.cookies.some((c) => c.name === "onesa_session"));
     const cookie = cookies(signed);
     offline = true;
     const me = await app.inject({
@@ -352,6 +367,7 @@ test("managed Portal callback verifies the signed grant and keeps an existing ed
       if (invalid === "grant") role = "viewer";
       const rejected = await app.inject(callback);
       assert.equal(rejected.statusCode, 403, invalid + " " + rejected.body);
+      assert.ok(rejected.body.includes("Verification did not complete"));
       factorAge = 0;
       authenticationAge = 0;
       signedSubject = subject;
