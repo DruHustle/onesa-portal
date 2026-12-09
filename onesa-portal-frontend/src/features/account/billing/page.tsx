@@ -8,7 +8,7 @@ type State = "loading" | "ready" | "signed-out" | "unavailable";
 
 /** Billing reuses the current verified account or MFA Portal session; assertions stay in the backend. */
 export function BillingPage() {
-  const host = useRef<HTMLDivElement>(null);
+  const host = useRef<HTMLElement>(null);
   const [state, setState] = useState<State>("loading");
   useEffect(() => {
     const lifetime = new AbortController();
@@ -49,6 +49,6 @@ export function BillingPage() {
       {state === "signed-out" && <><p>Sign in to view your purchases and invoices.</p><p><a href="/account">Sign in to Onesa</a></p><p><a href="/admin">Staff sign-in</a></p></>}
       {state === "unavailable" && <><p role="status">Billing is temporarily unavailable. Please try again later.</p><p><a href="/account/billing">Try again</a></p></>}
     </section>}
-    <div ref={host} aria-label="Billing workspace" />
+    <section ref={host} aria-label="Billing workspace" hidden={state !== "ready"} />
   </main>;
 }

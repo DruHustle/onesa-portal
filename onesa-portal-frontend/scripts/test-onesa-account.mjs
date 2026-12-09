@@ -82,6 +82,7 @@ const api = http.createServer(async (req, res) => {
       if (input.code !== "123456") return fail(401, "MFA_REQUIRED", "Enter your authenticator or recovery code.");
       state.staffProofVerified = true; return send(200, {user: {id:accountId, role:"owner"}, csrf});
     }
+    if (path === "/api/v1/account/me" && state.accountsDisabled) return fail(503, "IDENTITY_UNAVAILABLE", "Service unavailable");
     if (path === "/api/v1/account/me") return state.session ? send(200, state.session) : fail(401, "UNAUTHENTICATED", "Sign in required");
     if (path === "/api/v1/account/register") return send(202, { ok: true });
     if (path === "/api/v1/account/confirm") {
@@ -748,6 +749,33 @@ try {
         assert.equal(state.writes[0].input.token, proof); receipts.push({ engine, flow: "fragment-safe-explicit-password-reset", language });
       });
     }
+    // Production keeps shared Portal accounts disabled (503): Onesa Identity owns
+    // passwords, and deletion requests go to the privacy contact by email.
+    await isolated({ accountsDisabled: true }, async (page, state) => {
+      await page.goto(origin + "/account/security");
+      await expect(page.getByRole("status")).toContainText("Forgot password?");
+      await expect(page.getByRole("link", { name: "Open your Onesa account", exact: true })).toHaveAttribute("href", "/account");
+      await expect(page.getByRole("button")).toHaveCount(0);
+      await expect(page.getByText("Service unavailable")).toHaveCount(0);
+      await layout(page);
+      await page.goto(origin + "/account/delete");
+      await expect(page.getByRole("status")).toContainText("Online deletion requests are not available right now.");
+      await expect(page.getByRole("status").getByRole("link")).toHaveAttribute("href", /^mailto:/);
+      await expect(page.getByRole("link", { name: "Sign in with Onesa to make a request" })).toHaveCount(0);
+      await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
+      await layout(page);
+      assert.equal(state.writes.length, 0); receipts.push({ engine, flow: "shared-accounts-disabled-recovery-and-deletion" });
+    });
+    await isolated({}, async (page) => {
+      await page.goto(origin + "/account/delete");
+      await expect(page.getByRole("link", { name: "Sign in with Onesa to make a request" })).toHaveAttribute("href", "/account?next=%2Faccount%2Fdelete");
+      await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
+      await layout(page);
+      await page.goto(origin + "/engineering");
+      await expect(page.getByRole("link", { name: "Open Internal Documents", exact: true })).toHaveAttribute("href", "https://docs.internal.onesa.eu/");
+      await layout(page);
+      receipts.push({ engine, flow: "signed-out-deletion-and-internal-documents-entry" });
+    });
     await isolated({}, async (page, state) => {
       const path = "/account/sign-in/synthetic_product_return";
       await page.goto(origin + path);
