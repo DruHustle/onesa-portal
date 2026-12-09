@@ -679,6 +679,54 @@ class DependencyProbeCleanup(unittest.TestCase):
 
 
 class BackendMonitoring(unittest.TestCase):
+    def test_backup_freshness_window_is_bounded_and_configurable(self):
+        self.assertEqual(monitor.backup_max_age({}), 7200)
+        self.assertEqual(monitor.backup_max_age({"backup_max_age_seconds": 33 * 86400}), 33 * 86400)
+        for invalid in (60, 36 * 86400, "2851200", 7200.0, True, None):
+            with self.assertRaises(ValueError):
+                monitor.backup_max_age({"backup_max_age_seconds": invalid})
+        metrics = {
+            "worker_required": True, "worker_healthy": True, "signature_current": True,
+            "backup_failed": False, "backup_age_seconds": 3 * 86400, "disk_used_percent": 20,
+            "memory_available_bytes": 2**30, "worker_restart_count": 0,
+            "previous_restart_count": 0, "scanner_ready": True, "database_available": True,
+        }
+        self.assertTrue(monitor.evaluate(metrics)["backup-failed"])
+        widened = {**metrics, "backup_max_age_seconds": 33 * 86400}
+        self.assertFalse(monitor.evaluate(widened)["backup-failed"])
+        self.assertTrue(monitor.evaluate({**widened, "backup_age_seconds": 34 * 86400})["backup-failed"])
+        self.assertTrue(monitor.evaluate({**widened, "backup_failed": True})["backup-failed"])
+
+    def test_dependency_probe_joins_only_the_workers_private_database_network(self):
+        attached = {"NetworkSettings": {"Networks": {
+            "onesa-portal-oracle-production_worker_egress": {},
+            "onesa-portal-database-production": {},
+        }}}
+        self.assertEqual(monitor.database_network(attached), ("--network", "onesa-portal-database-production"))
+        for worker in ({}, {"NetworkSettings": {"Networks": {"bridge": {}}}}, {"NetworkSettings": None}):
+            self.assertEqual(monitor.database_network(worker), ())
+        commands = []
+
+        def acquire(command, timeout):
+            commands.append(command)
+            return json.dumps(DEPENDENCY_SUCCESS).encode()
+
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(monitor, "STATE", Path(directory)),
+            patch.object(monitor, "run", side_effect=acquire),
+        ):
+            os.chmod(directory, 0o700)
+            self.assertEqual(
+                monitor.sample_dependencies({"image": "synthetic-image"}, monitor.database_network(attached)),
+                DEPENDENCY_SUCCESS,
+            )
+        command = commands[0]
+        self.assertEqual(command[command.index("--network") + 1], "onesa-portal-database-production")
+        self.assertLess(command.index("--network"), command.index("--entrypoint"))
+        self.assertEqual(command.count("--network"), 1)
+        self.assertEqual(command[command.index("--entrypoint") + 2:], ["synthetic-image", "metrics.mjs"])
+
     def test_optional_monitor_only_samples_backends_when_enabled(self):
         original_read = Path.read_text
 
