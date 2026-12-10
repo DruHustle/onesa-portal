@@ -188,8 +188,18 @@ async function isolated({ language = "en", width = 320, ...fixture }, work) {
     assert.deepEqual(stateErrors, [], "Synthetic API assertion failed");
   } finally { await context.close(); fixtures.delete(key); }
 }
+// Optional review evidence: ONESA_TEST_SCREENSHOT_DIR=/absolute/dir saves each laid-out state.
+let screenshotIndex = 0;
 async function layout(page, a11y = true) {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const screenshots = process.env.ONESA_TEST_SCREENSHOT_DIR;
+  if (screenshots) {
+    assert(screenshots.startsWith("/"), "Screenshot directory must be absolute");
+    const { pathname } = new URL(page.url()), width = page.viewportSize()?.width ?? 0;
+    const scheme = await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    const name = String(++screenshotIndex).padStart(3, "0") + pathname.replace(/[^a-z0-9]+/gi, "-") + "-" + width + "-" + scheme + ".png";
+    await page.screenshot({ path: screenshots + "/" + name, fullPage: true, animations: "disabled" });
+  }
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "Horizontal overflow");
   if (a11y) {
     const audit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
