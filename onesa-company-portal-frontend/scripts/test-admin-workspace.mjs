@@ -68,7 +68,8 @@ try {
         await expect(toggle).toBeHidden();
         await expect(nav).toBeVisible();
       }
-      assert.deepEqual((await navLabels(page)).map((text) => text.toLowerCase()), [...areas, "Staff and administrators"].map((text) => text.toLowerCase()), label);
+      assert.deepEqual((await navLabels(page)).map((text) => text.toLowerCase()), [...areas, "Onesa Intranet", "Staff and administrators"].map((text) => text.toLowerCase()), label);
+      await expect(nav.getByRole("link", { name: "Intranet", exact: true })).toHaveAttribute("href", "/intranet");
       const exit = nav.getByRole("link", { name: /Manage in Onesa Identity/ });
       await expect(exit).toHaveAttribute("href", identityAdmin);
       await expect(exit).toHaveAttribute("referrerpolicy", "no-referrer");
@@ -121,9 +122,9 @@ try {
       await page.goto(managed.origin + "/admin?section=Infrastructure");
       await expect(page.locator("#workspace-heading")).toHaveText("Queues and exceptions");
       if (phone) await toggle.click();
-      assert.deepEqual((await navLabels(page)).map((text) => text.toLowerCase()), ["overview", "content", "people and requests"], label);
+      assert.deepEqual((await navLabels(page)).map((text) => text.toLowerCase()), ["overview", "content", "people and requests", "onesa intranet"], label);
       assert.deepEqual(await nav.getByRole("button").allInnerTexts(), ["Queues and exceptions", "Media and documents", "Templates", "Enquiries and follow-ups"], label);
-      await expect(nav.getByRole("link")).toHaveCount(0);
+      assert.deepEqual(await nav.getByRole("link").allInnerTexts(), ["Intranet"], label);
       await checkLayout(page, label + " business");
       await context.close();
     }
@@ -155,7 +156,7 @@ try {
   await expect(page.locator("#workspace-heading")).toHaveText("Staff and access");
   const nav = page.getByRole("navigation", { name: "Administration" });
   await expect(nav.getByRole("button", { name: "Staff and access", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(nav.getByRole("link")).toHaveCount(0);
+  assert.deepEqual(await nav.getByRole("link").allInnerTexts(), ["Intranet"], "local staff administration");
   await checkLayout(page, "local users");
   console.log("chromium verified Portal-local staff administration.");
 } finally {
