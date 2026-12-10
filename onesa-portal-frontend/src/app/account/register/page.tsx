@@ -5,6 +5,7 @@ import { OnesaAccount } from "@/features/account/account";
 import { docsAccountPath, productAccountPath } from "@/lib/account-return";
 import styles from "@/features/account/account.module.css";
 import { RegistrationDeparture } from "@/features/account/registration-handoff";
+import { AccountBrand } from "@/features/account/account-brand";
 
 export const metadata = { referrer: "no-referrer" as const };
 
@@ -22,7 +23,7 @@ export default async function Register({ searchParams }: {
   const returnPath = docsReturnPath || productReturnPath;
   const isAdmin = next === "/admin" || audience === "admin";
   const destination = identityRegistrationUrl(isAdmin ? "admin" : "user");
-  return <main className={styles.shell}><section className={styles.card} aria-labelledby="account-title">
+  return <main className={styles.shell}><AccountBrand/><section className={styles.card} aria-labelledby="account-title">
     <h1 id="account-title">{isAdmin ? "Request administrator access" : "Onesa Account"}</h1>
     {destination ? <RegistrationDeparture destination={destination} audience={isAdmin ? "admin" : "user"} returnPath={returnPath}/>
       : <p role="status">Registration is temporarily unavailable. Please try again later.</p>}

@@ -30,7 +30,7 @@ export function RegistrationDeparture({ destination, audience, returnPath }: {
     } catch { /* Storage can be unavailable in a private browser. */ }
     window.location.replace(destination);
   }, [destination, audience, returnPath]);
-  return <a href={destination} referrerPolicy="no-referrer">Continue to Onesa Identity</a>;
+  return <a className="button" href={destination} referrerPolicy="no-referrer">Continue to registration</a>;
 }
 
 export function RegistrationReturn({ audience }: { audience: Audience }) {

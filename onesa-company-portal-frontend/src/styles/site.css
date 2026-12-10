@@ -1,0 +1,260 @@
+/* Company site layer: public pages and the 404 page.
+ * Uses the tokens in onesa-portal-base.css; load after it. */
+
+/* ---- Rhythm and containers ---------------------------------------------- */
+.section {
+  padding-block: var(--onesa-section-space);
+  padding-inline: var(--onesa-inline);
+}
+.section-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem;
+  max-width: 52rem;
+  margin-bottom: clamp(2rem, 1.4rem + 2vw, 3.25rem);
+}
+.section-head > .eyebrow, .section-head h2 { margin: 0; }
+.section-head p:not(.eyebrow) { margin: .25rem 0 0; color: var(--onesa-muted); font-size: var(--onesa-text-lg); max-width: 56ch; }
+.section-head h2 { max-width: 22ch; }
+.two-columns { gap: clamp(2.5rem, 1rem + 5vw, 6rem); }
+.two-columns h2 { margin-top: 0; }
+.two-columns p { max-width: 60ch; }
+.eyebrow { color: var(--onesa-accent); margin: 0 0 .75rem; }
+.prose { font-size: var(--onesa-text-lg); line-height: 1.75; max-width: 68ch; }
+.lead { font-size: var(--onesa-text-xl); line-height: 1.6; }
+
+/* ---- Preview notice ------------------------------------------------------ */
+.preview-banner {
+  padding: .5rem var(--onesa-inline);
+  font-size: var(--onesa-text-xs);
+  font-weight: 600;
+  letter-spacing: .04em;
+}
+
+/* ---- Header -------------------------------------------------------------- */
+/* Linked headings and focused fields stop below the sticky header. */
+main [id] { scroll-margin-top: calc(var(--onesa-header-height, 72px) + 16px); }
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  min-height: 72px;
+  padding-block: 12px;
+  padding-inline: var(--onesa-inline);
+  background: var(--onesa-canvas);
+  background: var(--onesa-header-surface);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  backdrop-filter: saturate(180%) blur(14px);
+  border-bottom: 1px solid var(--onesa-divider);
+}
+.site-header .wordmark { font-size: 1.75rem; color: var(--onesa-text); text-decoration: none; }
+.site-header .wordmark:hover { text-decoration: none; }
+/* As in the Onesa logo: a small boxed UG resting on the wordmark's baseline.
+   The text is centred on the same line, so the offset lowers the box from the
+   centre to the baseline (about .36 of the wordmark size below the centre).
+   The box stays square with its 1px border. */
+:is(.site-header, footer, .not-found-shell) .wordmark { gap: .14em; }
+:is(.site-header, footer, .not-found-shell) .wordmark span {
+  box-sizing: border-box;
+  inline-size: 1.9em;
+  block-size: 1.9em;
+  padding: 0;
+  font-size: .22em;
+  font-weight: 800;
+  letter-spacing: .02em;
+  position: relative;
+  top: .69em;
+}
+.site-header .desktop-navigation { gap: .25rem; }
+.site-header .desktop-navigation > a {
+  min-height: 44px;
+  padding-inline: .875rem;
+  border-radius: var(--onesa-radius-pill);
+  color: var(--onesa-muted);
+  font-size: .9375rem;
+  font-weight: 500;
+}
+.site-header .desktop-navigation > a:hover { color: var(--onesa-text); background: var(--onesa-surface); text-decoration: none; }
+.site-header .desktop-navigation > a[aria-current="page"] { color: var(--onesa-text); background: var(--onesa-surface); font-weight: 600; }
+
+.language-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: .5rem;
+  padding: 3px;
+  border: 1px solid var(--onesa-divider);
+  border-radius: var(--onesa-radius-pill);
+  font-size: var(--onesa-text-xs);
+  font-weight: 600;
+  letter-spacing: .06em;
+}
+.language-switch > * {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.25rem;
+  min-height: 32px;
+  padding-inline: .5rem;
+  border-radius: var(--onesa-radius-pill);
+}
+.language-current { background: var(--onesa-text); color: var(--onesa-canvas); }
+.site-header .language-switch .language { border: 0; padding-inline: .5rem; color: var(--onesa-muted); font-size: inherit; }
+.site-header .language-switch .language:hover { color: var(--onesa-text); background: var(--onesa-surface); text-decoration: none; }
+/* The language link keeps a 44px target in the header bar. */
+.site-header .desktop-navigation .language-switch .language { min-height: 32px; position: relative; }
+.site-header .desktop-navigation .language-switch .language::after { content: ""; position: absolute; inset: -6px -2px; }
+
+@media (max-width: 760px) {
+  /* Enlarged text may push the menu button below the wordmark instead of off-screen. */
+  .site-header { min-height: 64px; padding-block: 10px; flex-wrap: wrap; row-gap: 8px; }
+  .site-header .wordmark { font-size: 1.6rem; }
+  .mobile-toggle {
+    min-height: 40px !important;
+    padding: 0 1rem !important;
+    border: 1px solid var(--onesa-divider) !important;
+    border-radius: var(--onesa-radius-pill);
+    font-size: var(--onesa-text-sm) !important;
+    font-weight: 600;
+  }
+  .mobile-navigation nav {
+    padding: .5rem var(--onesa-gutter) 1.5rem !important;
+    background: var(--onesa-canvas) !important;
+    box-shadow: var(--onesa-shadow-md) !important;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .mobile-navigation nav > a {
+    display: flex;
+    align-items: center;
+    min-height: 52px;
+    border-bottom: 1px solid var(--onesa-divider);
+    font-size: var(--onesa-text-lg);
+    font-weight: 500;
+  }
+  .mobile-navigation nav > a[aria-current="page"] { font-weight: 700; }
+  .mobile-navigation .language-switch { align-self: flex-start; margin: 1rem 0 0; }
+  .mobile-navigation .language-switch > * { min-height: 40px; min-width: 3rem; padding: 0 .75rem; border-bottom: 0; }
+}
+
+/* ---- Page heroes ----------------------------------------------------------- */
+.page-hero {
+  padding-block: clamp(3.5rem, 2rem + 5vw, 6.5rem) clamp(2.75rem, 1.8rem + 3vw, 4.5rem);
+  background: linear-gradient(180deg, var(--onesa-surface) 0%, var(--onesa-canvas) 100%);
+  border-bottom: 1px solid var(--onesa-divider);
+}
+.page-hero .eyebrow { color: var(--onesa-muted); letter-spacing: .1em; margin-bottom: 1rem; }
+.page-hero h1 { font-size: var(--onesa-heading-1); margin: 0 0 1.25rem; max-width: 20ch; }
+.page-hero p:not(.eyebrow) { margin: 0; max-width: 58ch; color: var(--onesa-muted); font-size: clamp(1.0625rem, 1rem + .35vw, 1.25rem); line-height: 1.6; }
+.page-content { padding-top: clamp(3rem, 2rem + 4vw, 5.5rem); }
+
+/* ---- Text links with an arrow --------------------------------------------- */
+.section > a:not(.button), .text-link {
+  gap: .5rem;
+  color: var(--onesa-accent);
+  font-size: var(--onesa-text-sm);
+  font-weight: 600;
+}
+.text-link { display: inline-flex; align-items: center; min-height: 44px; }
+.section > a:not(.button):hover, .text-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+/* ---- Cards and grids ------------------------------------------------------- */
+.capability-grid { gap: 16px; border: 0; }
+.capability {
+  min-height: 0;
+  padding: 1.5rem 1.5rem 3.5rem;
+  border: 1px solid var(--onesa-divider);
+  border-radius: var(--onesa-radius-lg);
+  background: var(--onesa-canvas);
+}
+.capability h2, .capability h3 { margin: .75rem 0 0; font-size: var(--onesa-text-xl); letter-spacing: -.02em; line-height: 1.3; }
+a.capability { color: var(--onesa-text); text-decoration: none; }
+a.capability:hover { text-decoration: none; border-color: var(--onesa-accent); box-shadow: var(--onesa-shadow-md); background: var(--onesa-canvas); }
+.capability .index { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--onesa-accent); letter-spacing: .04em; }
+.card-arrow { right: 1.5rem; bottom: 1.25rem; color: var(--onesa-accent); }
+@media (prefers-reduced-motion: no-preference) {
+  a.capability, .content-card { transition: border-color .2s var(--onesa-ease), box-shadow .2s var(--onesa-ease), transform .2s var(--onesa-ease); }
+  a.capability:hover { transform: translateY(-2px); }
+  a.capability .card-arrow { transition: transform .2s var(--onesa-ease); }
+  a.capability:hover .card-arrow { transform: translateX(3px); }
+}
+.technology-capabilities .capability { padding-bottom: 1.75rem; }
+.technology-capabilities .capability-description p { font-size: var(--onesa-text-md); color: var(--onesa-muted); }
+
+.cards { gap: 24px; }
+.content-card { padding: 1.75rem; border: 1px solid var(--onesa-divider); border-radius: var(--onesa-radius-lg); background: var(--onesa-surface); }
+.content-card:hover { box-shadow: var(--onesa-shadow-md); }
+.content-card h2 { font-size: var(--onesa-heading-3); line-height: 1.25; margin: .25rem 0 .75rem; }
+.content-card h2 a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.content-card .text-link { margin-top: .25rem; }
+.article-meta { color: var(--onesa-muted); font-size: var(--onesa-text-sm) !important; }
+
+.empty-state {
+  padding: 1.75rem 2rem;
+  border: 1px solid var(--onesa-divider);
+  border-left: 1px solid var(--onesa-divider);
+  border-radius: var(--onesa-radius-lg);
+  background: var(--onesa-surface);
+  color: var(--onesa-muted);
+}
+.empty-state p { margin: 0 0 .5rem; }
+.empty-state a { color: var(--onesa-accent); font-weight: 600; }
+
+/* Industry rows on the homepage. */
+.industry-list a { align-items: center; transition: none; }
+.industry-list a img { border-radius: var(--onesa-radius-sm); }
+.industry-list a > span:last-child { color: var(--onesa-accent); }
+
+.cta { background: linear-gradient(135deg, var(--onesa-accent-soft) 0%, var(--onesa-surface) 100%); }
+.cta h2 { max-width: 20ch; }
+
+/* ---- Forms ----------------------------------------------------------------- */
+.contact-form { max-width: 640px; }
+.contact-form legend { font-size: var(--onesa-heading-3); font-weight: 600; letter-spacing: -.02em; margin-bottom: 1.5rem; }
+.contact-form label:not(.check) { margin-bottom: 1.25rem; }
+.contact-form > fieldset > p, .contact-form > p { font-size: var(--onesa-text-sm); color: var(--onesa-muted); margin: 0 0 1.25rem; }
+.contact-form > fieldset > p:first-of-type strong { color: var(--onesa-text); }
+.form-grid { gap: 0 1rem; }
+.check {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: .75rem;
+  font-size: var(--onesa-text-sm);
+  font-weight: 400;
+  line-height: 1.55;
+  color: var(--onesa-text);
+}
+.check input[type="checkbox"] { margin-top: .125rem; }
+.contact-form .check { padding: 1rem; border: 1px solid var(--onesa-divider); border-radius: var(--onesa-radius-md); background: var(--onesa-surface); margin-bottom: 1rem; }
+.form-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 1.5rem; margin-top: 1.5rem; }
+.form-actions .button { margin: 0 !important; }
+.form-actions > a { font-size: var(--onesa-text-sm); color: var(--onesa-accent); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.form-feedback p { margin: 0; }
+.form-feedback p:empty { display: none; }
+.form-feedback p + p { margin-top: .5rem; }
+.form-feedback:is(.is-success, .is-error) { margin-top: 1.25rem; padding: 1rem 1.25rem; border-radius: var(--onesa-radius-md); line-height: 1.55; }
+.form-feedback.is-success { background: var(--onesa-success-surface); color: var(--onesa-success); }
+.form-feedback.is-error { background: var(--onesa-error-surface); color: var(--onesa-error); }
+#contact-message-help { margin-top: -.5rem; }
+.feed-controls { align-items: end; }
+.feed-controls label { margin-bottom: 0; }
+.feed-controls .button { margin-bottom: 0; }
+
+
+.legal-draft { border-radius: var(--onesa-radius-md); border-left-width: 3px; }
+
+/* ---- 404 page -------------------------------------------------------------- */
+.not-found-shell { min-height: 100svh; display: grid; grid-template-rows: auto 1fr; background: var(--onesa-canvas); color: var(--onesa-text); }
+.not-found-shell > header { padding: 1rem var(--onesa-inline); border-bottom: 1px solid var(--onesa-divider); }
+.not-found-shell .wordmark { font-size: 1.75rem; width: fit-content; min-height: 44px; }
+.not-found { padding: clamp(4rem, 10vh, 8rem) var(--onesa-inline); max-width: calc(var(--onesa-container) + 2 * var(--onesa-gutter)); }
+.not-found h1 { margin: 0 0 1rem; max-width: 16ch; }
+.not-found > p:not(.eyebrow) { color: var(--onesa-muted); font-size: var(--onesa-text-lg); max-width: 52ch; margin: 0 0 2rem; }
+.not-found nav { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; }
+.not-found nav a:not(.button) { color: var(--onesa-accent); font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
+
+@media (forced-colors: active) {
+  .language-current { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .capability, .content-card, .empty-state, .contact-form .check { border-color: CanvasText; }
+}

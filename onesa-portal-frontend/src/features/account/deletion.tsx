@@ -112,8 +112,8 @@ export function AccountDeletion() {
   return (
     <main className={styles.shell} lang={language}>
       <header className={styles.header}>
-        <a className={styles.brand} href="/account">
-          Onesa
+        <a className={styles.brand} href="/account" aria-label="Onesa account">
+          onesa<span>ACCOUNT</span>
         </a>
         <select
           aria-label="Language / Sprache"
