@@ -32,6 +32,8 @@
 }
 
 /* ---- Header -------------------------------------------------------------- */
+/* Linked headings and focused fields stop below the sticky header. */
+main [id] { scroll-margin-top: calc(var(--onesa-header-height, 72px) + 16px); }
 .site-header {
   position: sticky;
   top: 0;
@@ -223,9 +225,6 @@ a.capability:hover { text-decoration: none; border-color: var(--onesa-accent); b
 .feed-controls label { margin-bottom: 0; }
 .feed-controls .button { margin-bottom: 0; }
 
-.contact-aside { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--onesa-divider); display: grid; gap: .5rem; font-size: var(--onesa-text-sm); color: var(--onesa-muted); }
-.contact-aside strong { color: var(--onesa-text); font-size: var(--onesa-text-md); }
-.contact-aside a { color: var(--onesa-accent); font-weight: 600; width: fit-content; }
 
 .legal-draft { border-radius: var(--onesa-radius-md); border-left-width: 3px; }
 
