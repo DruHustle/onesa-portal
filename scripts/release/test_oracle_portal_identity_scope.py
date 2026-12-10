@@ -38,7 +38,8 @@ class FrontendIdentityScopeTests(unittest.TestCase):
         old, reviewed = self.inventories()
         for path in ["Dockerfile", "src/features/account/api.ts", "scripts/test-onesa-account.mjs",
                      "src/app/account/page.tsx", "src/app/access/register/page.tsx",
-                     "src/lib/account-return.ts", "scripts/test-engineering-sign-in.mjs"]:
+                     "src/lib/account-return.ts", "scripts/test-engineering-sign-in.mjs",
+                     "src/app/account/layout.tsx"]:
             name = identity.PREFIX + path
             current = dict(reviewed)
             current[name] = hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
