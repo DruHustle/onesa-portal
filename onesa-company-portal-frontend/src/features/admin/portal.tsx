@@ -24,7 +24,16 @@ import { EditorialWorkspace } from "./editorial-workspace";
 import {
   tabRoles,
   tabLabel,
-  taskGroups,
+  tabSummary,
+  visibleGroups,
+  groupLabel,
+  canOpen,
+  accountTab,
+  dashboardGroups,
+  dashboardDestinations,
+  statusTone,
+  humanize,
+  formatTimestamp,
   applicationTransitions,
   labels,
   emptyQueue,
@@ -89,6 +98,12 @@ function Field({
     </label>
   );
 }
+function Status({ value }: { value: string }) {
+  return <span className={`admin-pill admin-pill-${statusTone(value)}`}>{humanize(value)}</span>;
+}
+function When({ value }: { value: string | null }) {
+  return value ? <time dateTime={value}>{formatTimestamp(value)}</time> : null;
+}
 function Select<T extends string>({
   label,
   name,
@@ -134,6 +149,8 @@ export function AdminPortal({
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(""),
+    [noticeTone, setNoticeTone] = useState<"success" | "error">("success"),
+    [navOpen, setNavOpen] = useState(false),
     [tab, setTab] = useState<Tab>("Dashboard"),
     [total, setTotal] = useState(0);
   const [accountEntry, setAccountEntry] = useState("/account?next=/admin");
@@ -180,8 +197,10 @@ export function AdminPortal({
     setNotice("");
     try {
       await fn();
+      setNoticeTone("success");
       setNotice(success);
     } catch (e) {
+      setNoticeTone("error");
       setNotice(
         e instanceof ApiError
           ? `${e.message} · Request ${e.requestId || e.status}`
@@ -429,11 +448,24 @@ export function AdminPortal({
       setTab(next);
       setTotal(0);
       setNotice("");
+      setNavOpen(false);
     });
   }
   useLayoutEffect(() => {
     if (user) window.document.getElementById("workspace-heading")?.focus();
   }, [tab]);
+  // Escape closes the phone section menu wherever focus is: Safari does not
+  // focus a button on click, so a handler on the menu alone would miss it.
+  useEffect(() => {
+    if (!navOpen) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setNavOpen(false);
+      window.document.querySelector<HTMLButtonElement>(".admin-nav-toggle")?.focus();
+    };
+    window.document.addEventListener("keydown", close);
+    return () => window.document.removeEventListener("keydown", close);
+  }, [navOpen]);
   const refresh = () => load();
   function submitted(fn: (data: FormData) => Promise<void>) {
     return (e: FormEvent<HTMLFormElement>) => {
@@ -498,201 +530,288 @@ export function AdminPortal({
         </div>
       </main>
     );
+  const groups = visibleGroups(user.role, identityAdminRequired);
+  const locked = busy || unsaved.pending;
+  const listTab = ![
+    "Dashboard",
+    "Facts",
+    "Settings",
+    "Security",
+    "Governance & Compliance",
+    "Background Processing",
+    "Infrastructure",
+  ].includes(tab);
+  const filtered = !!(queue.search || queue.status || queue.category);
   return (
-    <WorkspaceDraftContext.Provider value={unsaved.controller}><main className="admin-shell">
-      <header className="admin-header">
-        <a href="/en" className="wordmark">
-          onesa<span>UG</span>
-        </a>
-        <div className="admin-product-title">
-          <strong>Onesa Company Portal</strong>
-          <small>Administration · Internal</small>
+    <WorkspaceDraftContext.Provider value={unsaved.controller}><div className="admin-shell admin-workspace-shell">
+      <a
+        className="skip-link"
+        href="#workspace-heading"
+        onClick={(event) => {
+          event.preventDefault();
+          window.document.getElementById("workspace-heading")?.focus();
+        }}
+      >
+        Skip to section content
+      </a>
+      <header className="admin-topbar">
+        <div className="admin-brand">
+          <a href="/en" className="wordmark">
+            onesa<span>UG</span>
+          </a>
+          <div className="admin-title">
+            <small>Onesa Company Portal · Administration</small>
+            <h1>Company workspace</h1>
+          </div>
           {environment && (
             <span className="environment-label">{environment}</span>
           )}
         </div>
-        <span>
-          {user.email} · {user.role}
-        </span>
-        <button
-          onClick={() =>
-            navigate(() => {
-              void perform(async () => {
-                await api.POST("/api/v1/auth/logout", { body: {} });
-                setCsrf(undefined);
-                setUser(null);
-                window.location.replace(managedLogin ? "/en" : "/account?next=/admin");
-              });
-            })
-          }
-          disabled={busy || unsaved.pending}
-        >
-          Sign out
-        </button>
+        <div className="admin-account">
+          <p className="admin-account-identity">
+            <span className="admin-account-email">{user.email}</span>
+            <span className="admin-account-role">
+              {labels[user.role] || user.role}
+              {managedLogin && <span className="admin-account-source"> · Signed in with Onesa Identity</span>}
+            </span>
+          </p>
+          <div className="admin-account-actions">
+            <button
+              type="button"
+              className="admin-quiet"
+              aria-current={tab === accountTab ? "page" : undefined}
+              disabled={locked}
+              onClick={() => openSection(accountTab)}
+            >
+              {tabLabel[accountTab]}
+            </button>
+            <button
+              type="button"
+              className="admin-quiet"
+              onClick={() =>
+                navigate(() => {
+                  void perform(async () => {
+                    await api.POST("/api/v1/auth/logout", { body: {} });
+                    setCsrf(undefined);
+                    setUser(null);
+                    window.location.replace(managedLogin ? "/en" : "/account?next=/admin");
+                  });
+                })
+              }
+              disabled={locked}
+            >
+              Sign out
+            </button>
+          </div>
+        </div>
       </header>
-      <div className="admin-main">
-        <h1 style={{ fontSize: "2.4rem" }}>Company workspace</h1>
-        <p>Manage the website, respond to enquiries and review applications.</p>
-        <div className="admin-workspace">
-          <nav className="admin-tabs" aria-label="Administration">
-            {taskGroups.map((group) => {
-              const tabs = group.tabs.filter((name) =>
-                (tabRoles[name] as readonly string[]).includes(user.role),
-              );
-              return tabs.length ? (
-                <div className="admin-task-group" key={group.label}>
-                  <h2>{group.label}</h2>
-                  {tabs.map((name) => name === "Users" && identityAdminRequired ? (
-                    identityAdmin ? (
-                      <a key={name} href={identityAdmin} referrerPolicy="no-referrer">Manage Portal administrators in Onesa Identity</a>
-                    ) : (
-                      <span key={name} role="status">Portal administrator management is in Onesa Identity. The administration URL is not configured for this deployment.</span>
-                    )
-                  ) : (
+      <div className="admin-layout">
+        <button
+          type="button"
+          className="admin-nav-toggle"
+          aria-expanded={navOpen}
+          aria-controls="admin-sections"
+          onClick={() => setNavOpen((open) => !open)}
+        >
+          <span className="admin-nav-toggle-label">Sections</span>
+          <span className="admin-nav-toggle-current">{tabLabel[tab]}</span>
+        </button>
+        <nav
+          id="admin-sections"
+          className="admin-nav"
+          data-open={navOpen ? "true" : undefined}
+          aria-label="Administration"
+        >
+          {groups.map((group) => (
+            <div
+              className="admin-nav-group"
+              role="group"
+              aria-labelledby={`admin-nav-${group.label.replaceAll(" ", "-").toLowerCase()}`}
+              key={group.label}
+            >
+              <p
+                className="admin-nav-label"
+                id={`admin-nav-${group.label.replaceAll(" ", "-").toLowerCase()}`}
+              >
+                {group.label}
+              </p>
+              <ul>
+                {group.tabs.map((name) => (
+                  <li key={name}>
                     <button
-                      key={name}
-                      disabled={busy || unsaved.pending}
+                      type="button"
+                      disabled={locked}
                       aria-current={tab === name ? "page" : undefined}
-                      aria-pressed={tab === name}
                       onClick={() => openSection(name)}
                     >
                       {tabLabel[name]}
                     </button>
-                  ))}
-                </div>
-              ) : null;
-            })}
-          </nav>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          {identityAdminRequired && canOpen(user.role, "Users") && (
+            <div className="admin-nav-exit">
+              <p className="admin-nav-label">Staff and administrators</p>
+              {identityAdmin ? (
+                <a href={identityAdmin} referrerPolicy="no-referrer">
+                  Manage in Onesa Identity
+                  <span className="admin-exit-mark" aria-hidden="true">↗</span>
+                  <span className="admin-visually-hidden">, leaves Company Portal</span>
+                </a>
+              ) : (
+                <p role="status">Managed in Onesa Identity. The administration link is not configured for this deployment.</p>
+              )}
+            </div>
+          )}
+        </nav>
+        <main className="admin-body" id="admin-main">
           <fieldset
             className="admin-content"
             aria-label="Administration tasks"
-            disabled={busy || unsaved.pending}
+            disabled={locked}
             onFocusCapture={unsaved.focus}
             onChangeCapture={unsaved.input}
           >
-            <h2 id="workspace-heading" tabIndex={-1}>
-              {tabLabel[tab]}
-            </h2>
+            <div className="admin-section-head">
+              <p className="admin-eyebrow">{groupLabel(tab)}</p>
+              <h2 id="workspace-heading" tabIndex={-1}>
+                {tabLabel[tab]}
+              </h2>
+              {tabSummary[tab] && (
+                <p className="admin-section-summary">{tabSummary[tab]}</p>
+              )}
+            </div>
             {unsaved.dirty && (
-              <p role="status">
+              <p role="status" className="admin-unsaved">
                 Unsaved changes — save before leaving this task.
               </p>
             )}
             {listError && (
-              <div role="alert">
+              <div role="alert" className="admin-error">
                 <p>{listError}</p>
                 <button disabled={listLoading} onClick={() => void load()}>
                   Try loading again
                 </button>
               </div>
             )}
-            {listLoading && <p role="status">Loading this queue…</p>}
+            {listLoading && <p role="status" className="admin-loading">Loading this queue…</p>}
             <p
               role="status"
-              className="admin-notice"
+              className={`admin-notice${!busy && noticeTone === "error" ? " admin-notice-error" : ""}`}
               data-workspace-notice="true"
             >
               {busy ? "Working…" : notice}
             </p>
-            {![
-              "Dashboard",
-              "Facts",
-              "Settings",
-              "Security",
-              "Governance & Compliance",
-              "Background Processing",
-              "Infrastructure",
-            ].includes(tab) && (
-              <div className="admin-actions">
-                <input
-                  aria-label="Search records"
-                  style={{ maxWidth: 300 }}
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                {(
-                  ["Content", "Enquiries", "Applications", "Documents"] as Tab[]
-                ).includes(tab) && (
-                  <label>
-                    Filter by status
-                    <select
-                      value={queue.status || ""}
-                      onChange={(event) =>
+            {listTab && (
+              <div className="admin-toolbar">
+                <form
+                  className="admin-filters"
+                  role="search"
+                  aria-label="Filter this queue"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    setQueue({ page: 1, search: search.trim() });
+                  }}
+                >
+                  <label className="admin-search">
+                    Search records
+                    <input
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
+                  </label>
+                  {(
+                    ["Content", "Enquiries", "Applications", "Documents"] as Tab[]
+                  ).includes(tab) && (
+                    <label>
+                      Filter by status
+                      <select
+                        value={queue.status || ""}
+                        onChange={(event) =>
+                          navigate(() =>
+                            setQueue({
+                              page: 1,
+                              status: event.target.value || undefined,
+                            }),
+                          )
+                        }
+                      >
+                        <option value="">All statuses</option>
+                        {(tab === "Content"
+                          ? ["draft", "published", "archived"]
+                          : tab === "Enquiries"
+                            ? ["new", "active", "closed"]
+                            : tab === "Applications"
+                              ? [
+                                  "new",
+                                  "review",
+                                  "interview",
+                                  "rejected",
+                                  "hired",
+                                ]
+                              : ["pending", "approved", "rejected"]
+                        ).map((status) => (
+                          <option key={status} value={status}>
+                            {labels[status] || status}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <span className="admin-filter-actions">
+                    <button type="submit">Search</button>
+                    <button
+                      type="button"
+                      className="admin-quiet"
+                      disabled={locked}
+                      onClick={() =>
                         navigate(() =>
-                          setQueue({
-                            page: 1,
-                            status: event.target.value || undefined,
-                          }),
+                          setQueues((old) => ({ ...old, [tab]: emptyQueue() })),
                         )
                       }
                     >
-                      <option value="">All statuses</option>
-                      {(tab === "Content"
-                        ? ["draft", "published", "archived"]
-                        : tab === "Enquiries"
-                          ? ["new", "active", "closed"]
-                          : tab === "Applications"
-                            ? [
-                                "new",
-                                "review",
-                                "interview",
-                                "rejected",
-                                "hired",
-                              ]
-                            : ["pending", "approved", "rejected"]
-                      ).map((status) => (
-                        <option key={status} value={status}>
-                          {labels[status] || status}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                <button
-                  onClick={() => setQueue({ page: 1, search: search.trim() })}
-                >
-                  Search
-                </button>
-                <button
-                  disabled={listLoading || busy || page <= 1}
-                  onClick={() => setPage(page - 1)}
-                >
-                  Previous
-                </button>
-                <span aria-live="polite">
-                  Page {page} · {total} records
-                </span>
-                <button
-                  disabled={busy || unsaved.pending}
-                  onClick={() =>
-                    navigate(() =>
-                      setQueues((old) => ({ ...old, [tab]: emptyQueue() })),
-                    )
-                  }
-                >
-                  Reset filters
-                </button>
-                {(queue.search || queue.status || queue.category) && (
-                  <p>
-                    Active filters:{" "}
-                    {[queue.search, queue.status, queue.category]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                )}
+                      Reset filters
+                    </button>
+                  </span>
+                </form>
+                <div className="admin-pagination">
+                  <span aria-live="polite">
+                    Page {page} · {total} records
+                  </span>
+                  {filtered && (
+                    <span className="admin-active-filters">
+                      Active filters:{" "}
+                      {[queue.search, queue.status && humanize(queue.status), queue.category && humanize(queue.category)]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  )}
+                  <span className="admin-pager">
+                    <button
+                      type="button"
+                      disabled={listLoading || busy || page <= 1}
+                      onClick={() => setPage(page - 1)}
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={listLoading || busy || page * 20 >= total}
+                      onClick={() => setPage(page + 1)}
+                    >
+                      Next
+                    </button>
+                  </span>
+                </div>
                 {!listLoading && !listError && total === 0 && (
-                  <p>
-                    {queue.search || queue.status || queue.category
+                  <p className="admin-empty">
+                    {filtered
                       ? "No results match these filters."
                       : "There are no records in this queue yet."}
                   </p>
                 )}
-                <button
-                  disabled={listLoading || busy || page * 20 >= total}
-                  onClick={() => setPage(page + 1)}
-                >
-                  Next
-                </button>
               </div>
             )}
             {tab === "Infrastructure" && ["owner", "administrator"].includes(user.role) && <Infrastructure />}
@@ -705,48 +824,62 @@ export function AdminPortal({
                 <OwnerVerification managed={managedLogin}><PrivacyGovernance role={user.role} /></OwnerVerification>
               )}
             {tab === "Dashboard" && dashboard && (
-              <>
-                <div className="admin-stats">
-                  {Object.entries(dashboard)
-                    .filter(([, value]) => typeof value === "number")
-                    .map(([key, value]) => (
-                      <button
-                        className="admin-card"
-                        key={key}
-                        onClick={() => {
-                          const destinations: Record<
-                            string,
-                            [Tab, Partial<QueueState>]
-                          > = {
-                            enquiries: ["Enquiries", { status: "new" }],
-                            partnerships: [
-                              "Enquiries",
-                              { category: "partnership" },
-                            ],
-                            applications: ["Applications", { status: "new" }],
-                            documents: ["Documents", { status: "pending" }],
-                            drafts: ["Content", { status: "draft" }],
-                            published: ["Content", { status: "published" }],
-                            pendingJobs: ["Background Processing", {}],
-                          };
-                          const destination = destinations[key];
-                          if (destination) openSection(...destination);
-                        }}
-                      >
-                        <strong>{String(value)}</strong>
-                        {labels[key] || key}
-                      </button>
-                    ))}
+              <div className="admin-overview">
+                <div className="admin-overview-cards">
+                  {dashboardGroups.map((group) => {
+                    const rows = group.keys.filter(
+                      (key) => typeof dashboard[key] === "number",
+                    );
+                    return rows.length ? (
+                      <section className="admin-card admin-queue-card" key={group.label} aria-labelledby={`overview-${group.keys[0]}`}>
+                        <h3 id={`overview-${group.keys[0]}`}>{group.label}</h3>
+                        <ul>
+                          {rows.map((key) => {
+                            const value = dashboard[key] as number;
+                            const destination = dashboardDestinations[key];
+                            const content = (
+                              <>
+                                <span className="admin-queue-label">{labels[key] || key}</span>{" "}
+                                <strong className="admin-queue-count" data-zero={value === 0 ? "true" : undefined}>{value}</strong>
+                              </>
+                            );
+                            return (
+                              <li key={key}>
+                                {destination && canOpen(user.role, destination[0]) ? (
+                                  <button type="button" className="admin-queue-row" onClick={() => openSection(...destination)}>
+                                    {content}
+                                    <span className="admin-queue-go" aria-hidden="true">›</span>
+                                  </button>
+                                ) : (
+                                  <span className="admin-queue-row">{content}</span>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </section>
+                    ) : null;
+                  })}
                 </div>
-                <p>
-                  Publication:{" "}
-                  {dashboard.publicationStage === "prelaunch"
-                    ? "Pre-launch — features enabled; legal review deferred by owner"
-                    : dashboard.releaseReady
-                      ? "launch requirements approved"
-                      : "launch held pending verified facts and legal approval"}
+                <p className="admin-publication">
+                  <span className="admin-publication-label">Publication</span>{" "}
+                  <span
+                    className={`admin-pill admin-pill-${
+                      dashboard.publicationStage === "prelaunch"
+                        ? "info"
+                        : dashboard.releaseReady
+                          ? "success"
+                          : "warning"
+                    }`}
+                  >
+                    {dashboard.publicationStage === "prelaunch"
+                      ? "Pre-launch — features enabled; legal review deferred by owner"
+                      : dashboard.releaseReady
+                        ? "launch requirements approved"
+                        : "launch held pending verified facts and legal approval"}
+                  </span>
                 </p>
-              </>
+              </div>
             )}
             {tab === "Content" && (
               <EditorialWorkspace
@@ -760,22 +893,26 @@ export function AdminPortal({
               />
             )}
             {tab === "Enquiries" && (
-              <div className="admin-grid">
+              <div className="admin-grid admin-master-detail">
                 <div className="admin-list">
                   {enquiries.length === 0 && <p>No enquiries.</p>}
                   {enquiries.map((e) => (
                     <button
                       key={e.id}
                       disabled={busy || unsaved.pending}
+                      aria-pressed={enquiry?.id === e.id}
                       onClick={() => navigate(() => setEnquiry(e))}
                     >
                       {e.name} · {e.organization}
                       <small>
-                        {e.category} · {e.status} · {e.created_at}
+                        <Status value={e.status} /> · {humanize(e.category)} · <When value={e.created_at} />
                       </small>
                     </button>
                   ))}
                 </div>
+                {!enquiry && enquiries.length > 0 && (
+                  <p className="admin-placeholder">Select an enquiry to read it, assign staff and plan a follow-up.</p>
+                )}
                 {enquiry && (
                   <form
                     data-workspace-draft
@@ -799,8 +936,8 @@ export function AdminPortal({
                     })}
                   >
                     <h2>{enquiry.name}</h2>
-                    <p>
-                      {enquiry.email} · {enquiry.category}
+                    <p className="admin-record-meta">
+                      {enquiry.email} · {humanize(enquiry.category)} · <When value={enquiry.created_at} />
                     </p>
                     <p style={{ whiteSpace: "pre-wrap" }}>{enquiry.message}</p>
                     <Select
@@ -837,9 +974,10 @@ export function AdminPortal({
                     <button className="button" disabled={busy || unsaved.pending}>
                       Update enquiry
                     </button>
-                    <div className="admin-actions">
+                    <div className="admin-actions admin-danger-zone">
                       <button
                         type="button"
+                        className="admin-danger"
                         disabled={busy || unsaved.pending}
                         onClick={() =>
                           void perform(async () => {
@@ -868,22 +1006,26 @@ export function AdminPortal({
               </div>
             )}
             {tab === "Applications" && (
-              <div className="admin-grid">
+              <div className="admin-grid admin-master-detail">
                 <div className="admin-list">
                   {applications.length === 0 && <p>No applications.</p>}
                   {applications.map((a) => (
                     <button
                       key={a.id}
                       disabled={busy || unsaved.pending}
+                      aria-pressed={application?.id === a.id}
                       onClick={() => navigate(() => setApplication(a))}
                     >
                       {a.name}
                       <small>
-                        {a.status} · {a.created_at}
+                        <Status value={a.status} /> · <When value={a.created_at} />
                       </small>
                     </button>
                   ))}
                 </div>
+                {!application && applications.length > 0 && (
+                  <p className="admin-placeholder">Select an application to review it, open the CV and record a decision.</p>
+                )}
                 {application && (
                   <form
                     data-workspace-draft
@@ -906,7 +1048,7 @@ export function AdminPortal({
                     })}
                   >
                     <h2>{application.name}</h2>
-                    <p>{application.email}</p>
+                    <p className="admin-record-meta">{application.email} · <When value={application.created_at} /></p>
                     <p>{application.message}</p>
                     <Select
                       label="Status"
@@ -933,8 +1075,11 @@ export function AdminPortal({
                     </button>
                     <div className="admin-actions">
                       <ApplicationCv key={application.file_id} fileId={application.file_id} busy={busy} onDownload={filename=>void download(application.file_id,filename)}/>
+                    </div>
+                    <div className="admin-actions admin-danger-zone">
                       <button
                         type="button"
+                        className="admin-danger"
                         disabled={busy || unsaved.pending}
                         onClick={() =>
                           void perform(async () => {
@@ -966,18 +1111,19 @@ export function AdminPortal({
               </div>
             )}
             {tab === "Documents" && (
-              <div className="admin-grid">
+              <div className="admin-grid admin-master-detail">
                 <div>
                   <div className="admin-list">
                     {files.length === 0 && <p>No documents.</p>}
                     {files.map((f) => (
                       <button
                         key={f.id}
+                        aria-pressed={document?.id === f.id}
                         onClick={() => navigate(() => setDocument(f))}
                       >
                         {f.title}
                         <small>
-                          {f.classification} · {f.approval} · {f.scan_status} ·
+                          <Status value={f.approval} /> · {humanize(f.classification)} · Scan: {humanize(f.scan_status)} ·
                           v{f.version}
                           {f.archived ? " · archived" : ""}
                         </small>
@@ -1041,8 +1187,8 @@ export function AdminPortal({
                 {document && (
                   <div className="admin-card">
                     <h2>{document.title}</h2>
-                    <p>
-                      Scan: {document.scan_status} · version {document.version}
+                    <p className="admin-record-meta">
+                      Scan: {humanize(document.scan_status)} · version {document.version}
                     </p>
                     <div className="admin-actions">
                       <button onClick={() => void download(document.id)}>
@@ -1135,20 +1281,24 @@ export function AdminPortal({
               </div>
             )}
             {tab === "Templates" && (
-              <div className="admin-grid">
+              <div className="admin-grid admin-master-detail">
                 <div className="admin-list">
                   {templates.map((t) => (
                     <button
                       key={t.key}
+                      aria-pressed={template?.key === t.key}
                       onClick={() => navigate(() => setTemplate(t))}
                     >
                       {t.title}
                       <small>
-                        {t.status} · {t.locale} · v{t.version}
+                        <Status value={t.status} /> · {t.locale.toUpperCase()} · v{t.version}
                       </small>
                     </button>
                   ))}
                 </div>
+                {!template && templates.length > 0 && (
+                  <p className="admin-placeholder">Select a template to edit its text or generate a private PDF.</p>
+                )}
                 {template && (
                   <div className="admin-card">
                     <form
@@ -1223,7 +1373,7 @@ export function AdminPortal({
               </div>
             )}
             {identityAdminRequired && tab === "Users" && (
-              <div className="admin-notice" role="status">
+              <div className="admin-card admin-exit-card" role="status">
                 <p>Global user administration is managed in Onesa Identity, not Company Portal.</p>
                 {identityAdmin ? <a href={identityAdmin} referrerPolicy="no-referrer">Open Onesa Identity</a> : <p>The Onesa Identity administration URL is not configured for this deployment.</p>}
               </div>
@@ -1238,12 +1388,13 @@ export function AdminPortal({
               </p>
             )}
             {!identityAdminRequired && tab === "Users" && (
-              <div className="admin-grid">
+              <div className="admin-grid admin-master-detail">
                 <div className="admin-list">
                   <a href="/account/register?next=/admin">Request administrator access in Onesa Identity</a>
                   {users.map((u) => (
                     <button
                       key={u.id}
+                      aria-pressed={editUser?.id === u.id}
                       onClick={() => navigate(() => setEditUser(u))}
                     >
                       {u.email}
@@ -1339,22 +1490,22 @@ export function AdminPortal({
               </>
             )}
             {tab === "Audit" && (
-              <div className="table-wrap">
+              <div className="table-wrap admin-table" role="region" aria-label="Audit history records" tabIndex={0}>
                 <table>
                   <thead>
                     <tr>
-                      <th>Time</th>
-                      <th>Action</th>
-                      <th>Actor</th>
-                      <th>Record</th>
-                      <th>Request</th>
+                      <th scope="col">Time</th>
+                      <th scope="col">Action</th>
+                      <th scope="col">Actor</th>
+                      <th scope="col">Record</th>
+                      <th scope="col">Request</th>
                     </tr>
                   </thead>
                   <tbody>
                     {audits.map((a) => (
                       <tr key={a.id}>
-                        <td>{a.created_at}</td>
-                        <td>{a.action}</td>
+                        <td><When value={a.created_at} /></td>
+                        <td><code>{a.action}</code></td>
                         <td>{a.actor_id || "system/public"}</td>
                         <td>{a.record_id}</td>
                         <td>{a.request_id}</td>
@@ -1502,7 +1653,10 @@ export function AdminPortal({
               </div>
             )}
             {managedLogin && identityAdmin && tab === "Security" && (
-              <a href={new URL("/account", identityAdmin).href}>Manage credentials and MFA in Onesa Identity</a>
+              <div className="admin-card admin-exit-card">
+                <p>Your password, authenticator and sign-in sessions are managed by Onesa Identity.</p>
+                <a className="button" href={new URL("/account", identityAdmin).href}>Manage credentials and MFA in Onesa Identity</a>
+              </div>
             )}
             {!managedLogin && tab === "Security" && (
               <div className="admin-grid">
@@ -1630,8 +1784,8 @@ export function AdminPortal({
               </div>
             )}
           </fieldset>
-        </div>
+        </main>
       </div>
-    </main></WorkspaceDraftContext.Provider>
+    </div></WorkspaceDraftContext.Provider>
   );
 }
