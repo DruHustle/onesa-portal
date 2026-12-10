@@ -67,6 +67,8 @@ body {
   font-family: var(--onesa-font-sans);
   font-size: var(--onesa-text-md);
   line-height: var(--onesa-leading-body);
+  /* Long German compounds break instead of widening narrow screens at enlarged text. */
+  overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
