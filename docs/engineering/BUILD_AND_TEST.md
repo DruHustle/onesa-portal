@@ -962,8 +962,8 @@ grouping, role visibility, the managed-Identity staff exit, URL section meanings
 and dashboard destinations. After a production frontend build and browser
 installation, run `npm --prefix onesa-company-portal-frontend run test:admin-workspace`.
 It starts a synthetic loopback API and the production renderer, then checks the
-grouped areas, phone section menu, URL state and history, role fallback, CSRF on
-sign-out, horizontal overflow and axe in Chromium, Firefox and WebKit at desktop and
+grouped areas, the Onesa Intranet links, phone section menu, URL state and history,
+role fallback, CSRF on sign-out, horizontal overflow and axe in Chromium, Firefox and WebKit at desktop and
 phone widths in both appearances. `ONESA_TEST_BROWSERS` narrows the engines. It reads
 no database or provider configuration and is not hosted authorization evidence.
 
