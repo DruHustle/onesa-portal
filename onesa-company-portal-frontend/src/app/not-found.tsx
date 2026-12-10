@@ -1,1 +1,24 @@
-export default function NotFound(){return <html data-onesa-product="company" lang="en"><body><main className="section"><p className="eyebrow">404</p><h1>Page not found</h1><p>This page may be unavailable or awaiting publication.</p><a className="button" href="/en">Return to Onesa</a></main></body></html>;}
+import type {Metadata} from 'next';
+import '@/styles/onesa-portal-base.css';
+import '@/styles/site.css';
+
+export const metadata: Metadata = {title: 'Page not found', robots: {index: false, follow: false}};
+
+export default function NotFound() {
+  return <html data-onesa-product="company" lang="en"><head><meta name="color-scheme" content="light dark"/></head><body>
+    <div className="not-found-shell">
+      <header><a className="wordmark" href="/en" aria-label="Onesa UG home">onesa<span>UG</span></a></header>
+      <main id="main" className="not-found">
+        <p className="eyebrow">404</p>
+        <h1>Page not found</h1>
+        <p>This page may have moved, or the link may be incomplete. These pages can help you continue.</p>
+        <nav aria-label="Helpful pages">
+          <a className="button" href="/en">Return to Onesa <span aria-hidden="true">→</span></a>
+          <a href="/en/products">Products</a>
+          <a href="/en/contact">Contact</a>
+          <a href="/de" hrefLang="de" lang="de">Deutsche Startseite</a>
+        </nav>
+      </main>
+    </div>
+  </body></html>;
+}

@@ -41,7 +41,7 @@ test("managed Portal callback verifies the signed grant and keeps an existing ed
   };
   let nonce = "",
     challenge = "",
-    aud = audience,
+    aud: string | string[] = audience,
     offline = false,
     factorAge = 0,
     scope = "portal",
@@ -53,7 +53,7 @@ test("managed Portal callback verifies the signed grant and keeps an existing ed
     registrationApproved = false,
     verifiedEmail = false,
     email = "staff-" + randomUUID() + "@example.invalid";
-  const sign = (claims: Record<string, unknown>, resource: string) =>
+  const sign = (claims: Record<string, unknown>, resource: string | string[]) =>
     new SignJWT(claims)
       .setProtectedHeader({ alg: "RS256", kid: "test" })
       .setIssuer(issuer)
@@ -479,7 +479,13 @@ test("managed Portal callback verifies the signed grant and keeps an existing ed
     email = userId + "@example.invalid";
     assert.equal((await app.inject(await start())).statusCode, 403);
     email = newStaffEmail;
+    // Auth0 issues [API, /userinfo] when openid is requested. A token that also
+    // names another API is never enough to create a staff record.
+    aud = [audience, "https://other-api.example.test"];
+    assert.equal((await app.inject(await start())).statusCode, 403);
+    aud = [audience, "https://tenant.example.test/userinfo"];
     const firstStaffSignIn = await app.inject(await start());
+    aud = audience;
     assert.equal(firstStaffSignIn.headers.location, target);
     const who = await app.inject({
       url: "/api/v1/auth/me",
