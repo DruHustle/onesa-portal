@@ -126,6 +126,34 @@ export interface PortalProvider {
   redeem(url: URL, flow: Flow): Promise<Principal>;
 }
 
+// Auth0 adds its own /userinfo endpoint to the audience whenever `openid` is
+// requested, so a Portal access token arrives as [Portal API, …/userinfo].
+// Provisioning still refuses a token that was also issued for another API.
+export function portalAudienceOnly(aud: unknown, audience: string) {
+  const list: unknown[] = Array.isArray(aud) ? aud : [aud];
+  return (
+    list.length <= 2 &&
+    list.includes(audience) &&
+    list.every((entry) => entry === audience || userinfoAudience(entry))
+  );
+}
+function userinfoAudience(value: unknown) {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      url.pathname === "/userinfo" &&
+      !url.search &&
+      !url.hash &&
+      !url.username &&
+      !url.password
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function portalClaims(
   claims: Record<string, unknown>,
   subject: string,
@@ -277,7 +305,7 @@ export function portalProvider(
       const roleClaims = payload[ns + "roles"];
       if (
         payload[ns + "portal_staff_registration"] === true &&
-        payload.aud === config.audience &&
+        portalAudienceOnly(payload.aud, config.audience) &&
         Array.isArray(productClaims) &&
         productClaims.length === 1 &&
         Array.isArray(roleClaims) &&
