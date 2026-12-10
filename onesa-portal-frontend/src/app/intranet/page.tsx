@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { applicationOrigin } from "@/lib/domains";
+import { OnesaWordmark } from "@/components/onesa-wordmark";
 
 export default async function Intranet() {
   const origin = applicationOrigin((await headers()).get("host"), "");
@@ -7,7 +8,7 @@ export default async function Intranet() {
 
   return <div className="admin-shell">
     <header className="admin-header">
-      <a className="wordmark" href="/en">onesa<span>UG</span></a>
+      <OnesaWordmark href="/en" />
     </header>
     <main className="admin-main">
       <h1>Onesa Intranet</h1>

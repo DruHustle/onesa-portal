@@ -42,6 +42,7 @@ import {
   type QueueState,
 } from "./workspace-navigation";
 import type { operations } from "@/lib/api/generated/schema";
+import { OnesaWordmark } from "@/components/onesa-wordmark";
 type User =
   operations["login"]["responses"][200]["content"]["application/json"]["user"];
 type Content =
@@ -517,9 +518,7 @@ export function AdminPortal({
     return (
       <main className="admin-shell admin-auth-shell">
         <header className="admin-header">
-          <a className="wordmark" href="/en">
-            onesa<span>UG</span>
-          </a>
+          <OnesaWordmark href="/en" />
           <span>Onesa Company Portal</span>
         </header>
         <div className="admin-login">
@@ -568,9 +567,7 @@ export function AdminPortal({
       </a>
       <header className="admin-topbar">
         <div className="admin-brand">
-          <a href="/en" className="wordmark">
-            onesa<span>UG</span>
-          </a>
+          <OnesaWordmark href="/en" />
           <div className="admin-title">
             <small>Onesa Company Portal · Administration</small>
             <h1>Company workspace</h1>
