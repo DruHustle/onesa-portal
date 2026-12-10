@@ -88,7 +88,8 @@
 .site-header .desktop-navigation .language-switch .language::after { content: ""; position: absolute; inset: -6px -2px; }
 
 @media (max-width: 760px) {
-  .site-header { min-height: 64px; padding-block: 10px; }
+  /* Enlarged text may push the menu button below the wordmark instead of off-screen. */
+  .site-header { min-height: 64px; padding-block: 10px; flex-wrap: wrap; row-gap: 8px; }
   .site-header .wordmark { font-size: 1.6rem; }
   .mobile-toggle {
     min-height: 40px !important;

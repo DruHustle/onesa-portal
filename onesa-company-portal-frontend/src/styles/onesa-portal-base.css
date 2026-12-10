@@ -102,7 +102,10 @@ h4 { font-size: var(--onesa-text-lg); letter-spacing: -.015em; line-height: 1.3;
   justify-content: center;
   gap: .625rem;
   min-height: 48px;
-  padding: .75rem 1.5rem;
+  /* Fixed side padding and a wrapping label keep enlarged text inside narrow screens. */
+  max-width: 100%;
+  padding: .75rem 24px;
+  overflow-wrap: anywhere;
   border: 1px solid transparent;
   border-radius: var(--onesa-radius-pill);
   background: var(--onesa-accent);
