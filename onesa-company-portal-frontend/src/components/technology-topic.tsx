@@ -11,7 +11,7 @@ export function TechnologyTopic({locale,topic}:{locale:Locale;topic:ReturnType<t
     </section>
     <section className="section page-content">
       <article className="prose" aria-label={topic.title}>
-        <h2>{de?'Unser Ansatz':'Our approach'}</h2>
+        <h2>{de?'Die Idee dahinter':'The thinking behind it'}</h2>
         <p>{topic.introduction}</p><p>{topic.detail}</p>
       </article>
       <nav className="admin-actions" aria-label={de?'Nächste Schritte':'Next steps'}>
