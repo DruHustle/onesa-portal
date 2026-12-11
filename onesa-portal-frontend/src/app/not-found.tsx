@@ -1,13 +1,14 @@
 import type {Metadata} from 'next';
 import '@/styles/onesa-portal-base.css';
 import '@/styles/site.css';
+import {OnesaWordmark} from '@/components/onesa-wordmark';
 
 export const metadata: Metadata = {title: 'Page not found', robots: {index: false, follow: false}};
 
 export default function NotFound() {
   return <html data-onesa-product="company" lang="en"><head><meta name="color-scheme" content="light dark"/></head><body>
     <div className="not-found-shell">
-      <header><a className="wordmark" href="/en" aria-label="Onesa UG home">onesa<span>UG</span></a></header>
+      <header><OnesaWordmark href="/en"/></header>
       <main id="main" className="not-found">
         <p className="eyebrow">404</p>
         <h1>Page not found</h1>

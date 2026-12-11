@@ -1,5 +1,6 @@
 'use client';
 import {ResponsiveLink as Link} from '@/components/responsive-link';
+import {OnesaWordmark} from '@/components/onesa-wordmark';
 import {usePathname,useSearchParams} from 'next/navigation';
 import {useRef,useEffect} from 'react';
 import {copy,type Locale} from '@/config/copy';
@@ -41,7 +42,7 @@ export function Navigation({locale}:{locale:Locale}) {
     </>;
   }
   return <header ref={header} className="site-header">
-    <Link className="wordmark" href={`/${locale}`} aria-label="Onesa UG home">onesa<span>UG</span></Link>
+    <OnesaWordmark as={Link} href={`/${locale}`}/>
     <nav id="main-nav" className="desktop-navigation" aria-label={navigationLabel}>{links()}</nav>
     <details className="mobile-navigation" ref={mobile} onKeyDown={event => {
       if (event.key === 'Escape' && mobile.current?.open) {

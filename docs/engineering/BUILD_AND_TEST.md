@@ -955,6 +955,18 @@ summary states. Keep server rate limits intact; clear only the fixture's local l
 limiter between independent synthetic cases. Browser transport fixtures are not hosted
 authorization evidence. The full hosted CI and release qualification remain required.
 
+## Company administration workspace
+
+`test:workspace-drafts` also covers the administration navigation model: area
+grouping, role visibility, the managed-Identity staff exit, URL section meanings
+and dashboard destinations. After a production frontend build and browser
+installation, run `npm --prefix onesa-company-portal-frontend run test:admin-workspace`.
+It starts a synthetic loopback API and the production renderer, then checks the
+grouped areas, the Onesa Intranet links, phone section menu, URL state and history,
+role fallback, CSRF on sign-out, horizontal overflow and axe in Chromium, Firefox and WebKit at desktop and
+phone widths in both appearances. `ONESA_TEST_BROWSERS` narrows the engines. It reads
+no database or provider configuration and is not hosted authorization evidence.
+
 ## Static-first optional hero media
 
 The approved poster, framing and HTML heading remain the default. No approved video

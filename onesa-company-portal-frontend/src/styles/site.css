@@ -49,22 +49,6 @@ main [id] { scroll-margin-top: calc(var(--onesa-header-height, 72px) + 16px); }
 }
 .site-header .wordmark { font-size: 1.75rem; color: var(--onesa-text); text-decoration: none; }
 .site-header .wordmark:hover { text-decoration: none; }
-/* As in the Onesa logo: a small boxed UG resting on the wordmark's baseline.
-   The text is centred on the same line, so the offset lowers the box from the
-   centre to the baseline (about .36 of the wordmark size below the centre).
-   The box stays square with its 1px border. */
-:is(.site-header, footer, .not-found-shell) .wordmark { gap: .14em; }
-:is(.site-header, footer, .not-found-shell) .wordmark span {
-  box-sizing: border-box;
-  inline-size: 1.9em;
-  block-size: 1.9em;
-  padding: 0;
-  font-size: .22em;
-  font-weight: 800;
-  letter-spacing: .02em;
-  position: relative;
-  top: .69em;
-}
 .site-header .desktop-navigation { gap: .25rem; }
 .site-header .desktop-navigation > a {
   min-height: 44px;

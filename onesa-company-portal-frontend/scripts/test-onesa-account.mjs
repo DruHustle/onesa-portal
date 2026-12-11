@@ -36,7 +36,7 @@ function account(admin = false) {
   return { id: accountId, email: "synthetic-member@example.test", name: "Synthetic Onesa Member", globalAdmin: admin, owner: admin, portalAccess: admin, emailVerified: true, mfaEnrolled: true };
 }
 function catalog(connected = ["ai", "drone", "robot"]) {
-  return Object.entries({ai: "Onesa AI Platform", drone: "Onesa Drone", robot: "Onesa Robot", farmer: "Smart Farmer", logistics: "Smart Logistics", factory: "Smart Factory", pasofi: "Pasofi", mobile: "Onesa Mobile"})
+  return Object.entries({ai: "Onesa AI Platform", drone: "Onesa Drone", robot: "Onesa Robot", farmer: "Onesa Farmer", logistics: "Onesa Logistics", factory: "Onesa Factory", pasofi: "Pasofi", mobile: "Onesa Mobile"})
     .map(([product, name]) => ({product, name, connected: connected.includes(product)}));
 }
 function session(admin = false) {
@@ -306,7 +306,7 @@ try {
         await expect(product("Onesa AI Platform").getByRole("link", { name: t.open })).toHaveAttribute("href", "https://ai.example.test/");
         await expect(product("Onesa Drone").getByRole("button", { name: t.pending, exact: true })).toBeDisabled();
         await expect(product("Onesa Robot")).toContainText(t.denied);
-        for (const future of ["Smart Farmer", "Smart Logistics", "Smart Factory", "Pasofi", "Onesa Mobile"]) {
+        for (const future of ["Onesa Farmer", "Onesa Logistics", "Onesa Factory", "Pasofi", "Onesa Mobile"]) {
           await expect(product(future)).toContainText(language === "de" ? "Noch nicht verbunden" : "Not connected");
           await expect(product(future).getByRole("link")).toHaveCount(0);
           await expect(product(future).getByRole("button")).toHaveCount(0);
