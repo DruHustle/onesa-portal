@@ -16,9 +16,9 @@ const names: Record<(typeof catalogProducts)[number], string> = {
   ai: "Onesa AI Platform",
   drone: "Onesa Drone",
   robot: "Onesa Robot",
-  farmer: "Smart Farmer",
-  logistics: "Smart Logistics",
-  factory: "Smart Factory",
+  farmer: "Onesa Farmer",
+  logistics: "Onesa Logistics",
+  factory: "Onesa Factory",
   pasofi: "PasoFi",
   mobile: "Onesa Mobile",
 };
