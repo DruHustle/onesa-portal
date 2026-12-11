@@ -102,8 +102,13 @@ h4 { font-size: var(--onesa-text-lg); letter-spacing: -.015em; line-height: 1.3;
    the height of "onesa", the UG box is .46 high and 1.24 times as wide, sits
    .14 after the "a" with its bottom on the baseline, and its bold capitals
    are .19 high. The text and box are centred on one line, so the offset
-   lowers the box from the centre to the baseline. */
+   lowers the box from the centre to the baseline. The UG letters never go
+   below 6px (.375rem) so they stay readable at header size (owner decision,
+   2026-12-11); the registered --onesa-wordmark-em keeps the baseline offset
+   in the wordmark's own size when that minimum applies. */
+@property --onesa-wordmark-em { syntax: '<length>'; inherits: true; initial-value: 0px; }
 .wordmark {
+  --onesa-wordmark-em: 1em;
   display: flex;
   align-items: center;
   gap: .065em;
@@ -119,13 +124,13 @@ h4 { font-size: var(--onesa-text-lg); letter-spacing: -.015em; line-height: 1.3;
   block-size: 1.8em;
   padding: 0;
   border: max(1px, .13em) solid currentColor;
-  font-size: .14em;
+  font-size: max(.14em, .375rem);
   font-weight: 800;
   line-height: 1;
   letter-spacing: .02em;
   white-space: nowrap;
   position: relative;
-  top: 1.98em;
+  top: calc(var(--onesa-wordmark-em) * .4026 - .9em);
 }
 
 /* Buttons: one shape and three emphasis levels. */
