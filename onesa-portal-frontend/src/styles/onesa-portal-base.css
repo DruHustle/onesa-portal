@@ -96,6 +96,38 @@ h4 { font-size: var(--onesa-text-lg); letter-spacing: -.015em; line-height: 1.3;
   text-transform: uppercase;
 }
 
+/* The Onesa UG lockup (brand standard, 2026-12-11), rendered by the
+   OnesaWordmark component on every Portal surface: lowercase heavy "onesa"
+   with a small boxed UG, measured from the Onesa logo artwork. Relative to
+   the height of "onesa", the UG box is .46 high and 1.24 times as wide, sits
+   .14 after the "a" with its bottom on the baseline, and its bold capitals
+   are .19 high. The text and box are centred on one line, so the offset
+   lowers the box from the centre to the baseline. */
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: .065em;
+  font-weight: 800;
+  letter-spacing: -.03em;
+}
+.wordmark > span {
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  inline-size: 2.22em;
+  block-size: 1.8em;
+  padding: 0;
+  border: max(1px, .13em) solid currentColor;
+  font-size: .14em;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  position: relative;
+  top: 1.98em;
+}
+
 /* Buttons: one shape and three emphasis levels. */
 .button {
   display: inline-flex;

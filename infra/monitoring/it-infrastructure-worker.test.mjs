@@ -286,7 +286,7 @@ async function runDashboardScript(statusPayload, {status = 200} = {}) {
 test('served dashboard script parses and renders the status summary', async () => {
   const payload = {checkedAt: '2026-11-22T00:00:00.000Z', services: [
     {name: 'Onesa Account', state: 'ok', label: 'Identity ready', detail: 'ok', url: 'https://account.onesa.eu', recovery: 'https://account.onesa.eu'},
-    {name: 'Smart Factory', state: 'unknown', label: 'HTTP reachable', detail: 'unverified', url: 'https://factory.onesa.eu', recovery: 'https://factory.onesa.eu'},
+    {name: 'Onesa Factory', state: 'unknown', label: 'HTTP reachable', detail: 'unverified', url: 'https://factory.onesa.eu', recovery: 'https://factory.onesa.eu'},
     {name: '<img src=x onerror=alert(1)>', state: 'bad', label: 'HTTP 503', detail: 'down', url: 'https://portal.onesa.eu', recovery: 'https://portal.onesa.eu'},
   ]};
   const {nodes, timers} = await runDashboardScript(payload);
