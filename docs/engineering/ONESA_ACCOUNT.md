@@ -19,7 +19,7 @@ For a new Portal administrator, Identity supplies an audience-specific signed `h
 Before returning approvals to the legacy database, reconcile all Identity changes since cutover, including suspensions, revocations, new accounts and grants. Verify the result against the current Identity audit history. Switching the flag restores routing only. Operators must synchronize the current account data separately.
 
 Onesa Account is the human identity service for Company Portal, AI Platform,
-Robot, Smart Farmer, Drone, Smart Logistics, Onesa Mobile, Smart Factory and
+Robot, Onesa Farmer, Drone, Onesa Logistics, Onesa Mobile, Onesa Factory and
 PasoFi. The shared sign-in page is `https://portal.onesa.eu/account`. The
 protocol issuer remains `https://portal.onesa.eu/api/v1/identity`, keeping
 the existing issuer and user identifiers stable. This describes the target
@@ -80,7 +80,7 @@ their original transaction. Public Docs remain public.
 Use the stable pair of issuer and subject as the identity key. Link an existing
 local identity using authenticated proof of both accounts or an operator-reviewed
 mapping with recorded ownership evidence. Preserve its original local user ID
-and foreign keys. An email match is insufficient. For Smart Farmer this includes
+and foreign keys. An email match is insufficient. For Onesa Farmer this includes
 historic farms, sole-owner access, authorship and device-bound offline data.
 A new farm invitation alone cannot restore the original identity.
 

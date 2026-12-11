@@ -6,9 +6,9 @@ Onesa uses the visible sending domain `onesa.eu`. Each product identifies itself
 
 | Product | Product notifications | Operational alerts |
 | --- | --- | --- |
-| Smart Logistics | notifications-logistics@onesa.eu | alerts-logistics@onesa.eu |
-| Smart Farmer | notifications-farmer@onesa.eu | alerts-farmer@onesa.eu |
-| Smart Factory | notifications-factory@onesa.eu | alerts-factory@onesa.eu |
+| Onesa Logistics | notifications-logistics@onesa.eu | alerts-logistics@onesa.eu |
+| Onesa Farmer | notifications-farmer@onesa.eu | alerts-farmer@onesa.eu |
+| Onesa Factory | notifications-factory@onesa.eu | alerts-factory@onesa.eu |
 | Onesa Robot | notifications-robot@onesa.eu | alerts-robot@onesa.eu |
 | Onesa Drone | notifications-drone@onesa.eu | alerts-drone@onesa.eu |
 | PasoFi | notifications-pasofi@onesa.eu | alerts-pasofi@onesa.eu |
