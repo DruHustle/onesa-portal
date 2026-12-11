@@ -360,3 +360,14 @@ button.admin-queue-row:hover{background:var(--admin-hover)}
  .admin-nav button[aria-current=page],.admin-workspace-shell .admin-list button[aria-pressed=true]{outline:2px solid CanvasText;outline-offset:-2px}
  .admin-pill,.admin-topbar .environment-label::before{border:1px solid CanvasText}
 }
+/* Intranet landing: a short tagline and two icon cards with one line each. */
+.intranet-main h1{margin:0 0 .5rem}
+.intranet-tagline{margin:0 0 2rem;font-size:var(--onesa-text-xl);line-height:1.4;color:var(--onesa-muted)}
+.intranet-cards{max-width:60rem}
+.intranet-card{display:flex;flex-direction:column;align-items:flex-start;gap:.75rem}
+.intranet-card h2{margin:0}
+.intranet-card p{margin:0}
+.intranet-card .button{margin-top:auto}
+.intranet-icon{display:inline-grid;place-items:center;inline-size:3rem;block-size:3rem;border-radius:var(--onesa-radius-md);background:var(--onesa-accent-soft);color:var(--onesa-accent)}
+.intranet-icon svg{inline-size:1.5rem;block-size:1.5rem}
+@media(forced-colors:active){.intranet-icon{border:1px solid CanvasText;color:CanvasText}}
