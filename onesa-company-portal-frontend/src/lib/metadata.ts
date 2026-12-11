@@ -95,13 +95,13 @@ export function sectionDescription(locale: Locale, section: string): string {
     products: t.productText,
     technology: t.capText,
     industries: locale === 'en'
-      ? 'Explore Onesa UG’s technology for enterprise, industry, manufacturing, travel, e-commerce and financial technology.'
-      : 'Entdecken Sie die Technologie von Onesa UG für Unternehmen, Industrie, Produktion, Reisen, E-Commerce und Finanztechnologie.',
-    research: locale === 'en' ? 'Explore research and innovation at Onesa UG.' : 'Entdecken Sie Forschung und Innovation bei Onesa UG.',
-    partnerships: locale === 'en' ? 'Connect with Onesa UG to discuss partnerships in software, AI and digital platforms.' : 'Sprechen Sie mit Onesa UG über Partnerschaften für Software, KI und digitale Plattformen.',
-    careers: locale === 'en' ? 'Explore career opportunities and published vacancies at Onesa UG.' : 'Entdecken Sie Karrieremöglichkeiten und offene Stellen bei Onesa UG.',
-    news: locale === 'en' ? 'Read the latest published company news and insights from Onesa UG.' : 'Lesen Sie die veröffentlichten Neuigkeiten und Einblicke von Onesa UG.',
-    contact: locale === 'en' ? 'Contact Onesa UG about your software, AI and digital platform requirements.' : 'Kontaktieren Sie Onesa UG zu Ihren Anforderungen an Software, KI und digitale Plattformen.',
+      ? 'Where Onesa UG’s technology can make a difference: enterprise, industry, manufacturing, travel, e-commerce and financial technology.'
+      : 'Wo die Technologie von Onesa UG etwas bewegen kann: Unternehmen, Industrie, Produktion, Reisen, E-Commerce und Finanztechnologie.',
+    research: locale === 'en' ? 'Curiosity, put to work: research and innovation at Onesa UG.' : 'Neugier mit Wirkung: Forschung und Innovation bei Onesa UG.',
+    partnerships: locale === 'en' ? 'Great work is rarely done alone. Partner with Onesa UG on software, AI and digital platforms.' : 'Großes gelingt selten allein. Werden Sie Partner von Onesa UG für Software, KI und digitale Plattformen.',
+    careers: locale === 'en' ? 'Help shape what comes next. Explore careers at Onesa UG.' : 'Gestalten Sie mit, was als Nächstes kommt: Karriere bei Onesa UG.',
+    news: locale === 'en' ? 'Ideas in motion: news and insights from Onesa UG.' : 'Ideen in Bewegung: Neuigkeiten und Einblicke von Onesa UG.',
+    contact: locale === 'en' ? 'Got a challenge in mind? Talk to Onesa UG about software, AI and digital platforms.' : 'Eine Herausforderung im Kopf? Sprechen Sie mit Onesa UG über Software, KI und digitale Plattformen.',
   };
   return descriptions[section] || `${sectionTitle(locale, section)} — Onesa UG. ${t.footer}`;
 }
