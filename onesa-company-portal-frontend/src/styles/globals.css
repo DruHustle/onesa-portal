@@ -260,6 +260,9 @@ fieldset.admin-content{border:0;margin:0;padding:0;min-inline-size:0}
 .admin-error p{margin:0}
 .admin-unsaved{margin:0 0 1rem;padding:.5rem 1rem;border-radius:var(--onesa-radius-sm);background:var(--onesa-warning-surface);color:var(--onesa-warning);font-size:.875rem;font-weight:600}
 .admin-loading{margin:0 0 1rem;font-size:.875rem;color:var(--onesa-muted)}
+/* The image picker's status turns from one line ("Loading…") into a longer result just after the form opens; reserving the longer wrap keeps Save draft from moving under the pointer. */
+.admin-media-status{min-block-size:2lh}
+@media(max-width:360px){.admin-media-status{min-block-size:3lh}}
 :where(.admin-workspace-shell .admin-content) :where(button:not([class])),.admin-workspace-shell :is(.admin-actions,.admin-pager,.admin-error) button:not(.button):not(.admin-danger),.admin-workspace-shell .admin-filters button[type=submit]{min-height:var(--onesa-control-size);padding:0 1rem;border:1px solid var(--onesa-border);border-radius:var(--onesa-radius-pill);background:var(--admin-raised);color:var(--onesa-text);font-size:.875rem;font-weight:600}
 .admin-workspace-shell .admin-content .button{min-height:var(--onesa-control-size);padding:0 1.25rem;font-size:.875rem}
 .admin-workspace-shell .admin-danger-zone{margin:1.5rem 0 0;padding-top:1rem;border-top:1px solid var(--onesa-divider)}
