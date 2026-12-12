@@ -1,5 +1,5 @@
 [Unit]
-Description=Hourly Onesa Portal backup, seven-day retention
+Description=Hourly Onesa Portal backup, 90-day retention
 
 [Timer]
 OnCalendar=hourly

@@ -361,5 +361,220 @@ class TargetFixture(unittest.TestCase):
                 self.assertEqual(commands[-1][len(target.DOCKER):len(target.DOCKER) + 3], ["rm", "-f", "--volumes"])
 
 
+class AttachmentFixture(unittest.TestCase):
+    """The documented production attachment, used when no profile is enrolled."""
+
+    URI = ("postgresql://onesa_portal_api:synthetic-fixture-only@portal-postgres-production:5432/"
+           "onesa_portal_production?sslmode=verify-full&sslrootcert=/run/onesa/portal-db-ca.crt")
+
+    def setUp(self):
+        roots = ssl.create_default_context().get_ca_certs(binary_form=True)
+        self.assertTrue(roots, "A public certificate fixture is required")
+        self.ca = ssl.DER_cert_to_PEM_cert(roots[0]).encode()
+        self.files = {path: ("DATABASE_URL=" + self.URI + "\nSYNTHETIC_SLOT=" + kind + "\n").encode()
+                      for kind, path in target.runtime_paths("production").items()}
+        self.network = {"Id": "c" * 64, "Name": "onesa-portal-database-production", "Driver": "bridge",
+                        "Scope": "local", "Internal": True}
+        self.container = {
+            "Id": "e" * 64, "Name": "/onesa-portal-postgres-production",
+            "Config": {"Image": "postgres@sha256:" + "a" * 64, "Entrypoint": ["docker-entrypoint.sh"],
+                       "Cmd": ["-c", "ssl=on", "-c", "ssl_min_protocol_version=TLSv1.2",
+                               "-c", "ssl_cert_file=/run/tls/server.crt", "-c", "ssl_key_file=/run/tls/server.key"]},
+            "State": {"Running": True, "Paused": False, "Restarting": False},
+            "HostConfig": {"PortBindings": {}, "PublishAllPorts": False, "NetworkMode": "onesa-portal-database-production",
+                           "Privileged": False},
+            "NetworkSettings": {"Networks": {"onesa-portal-database-production": {
+                "NetworkID": "c" * 64, "Aliases": ["portal-postgres-production"]}}},
+            "Mounts": [
+                {"Type": "bind", "Source": "/etc/onesa/production-databases/portal/server.crt",
+                 "Destination": "/run/tls/server.crt", "RW": False},
+                {"Type": "bind", "Source": "/etc/onesa/production-databases/portal/server.key",
+                 "Destination": "/run/tls/server.key", "RW": False},
+                {"Type": "volume", "Source": "/var/lib/docker/volumes/onesa-portal-postgres-production/_data",
+                 "Destination": "/var/lib/postgresql", "RW": True},
+            ],
+        }
+
+    def read(self, path, **_kwargs):
+        return self.files[Path(path)]
+
+    def inspect(self, kind, identity):
+        rows = {("container", "onesa-portal-postgres-production"): self.container, ("network", "c" * 64): self.network}
+        return copy.deepcopy(rows[(kind, identity)])
+
+    def binding(self):
+        with patch.object(target, "attachment_ca", return_value=self.ca), patch.object(target, "inspect", side_effect=self.inspect):
+            return target.attachment_binding()
+
+    def test_both_writers_must_use_the_exact_documented_attachment(self):
+        worker = target.runtime_paths("production")["worker"]
+        with patch.object(target, "private_bytes", side_effect=self.read):
+            values, uri = target.attached_runtime(worker)
+            self.assertEqual((uri.hostname, uri.username, uri.path), ("portal-postgres-production", "onesa_portal_api", "/onesa_portal_production"))
+            self.assertEqual(values["SYNTHETIC_SLOT"], "worker")
+            with self.assertRaisesRegex(ValueError, "BACKUP_SCOPE"):
+                target.attached_runtime(target.runtime_paths("production")["api"])
+        original = copy.deepcopy(self.files)
+        for kind, old, new in (
+            ("worker", "onesa_portal_api:", "onesa_portal_app:"),
+            ("worker", "sslmode=verify-full", "sslmode=require"),
+            ("worker", "&sslrootcert=/run/onesa/portal-db-ca.crt", ""),
+            ("worker", "portal-db-ca.crt", "portal-db-ca.crt&sslcert=/tmp/x"),
+            ("worker", ":5432/", ":5433/"),
+            ("worker", "/onesa_portal_production?", "/postgres?"),
+            ("api", "synthetic-fixture-only", "other-fixture-only"),
+            ("api", "portal-postgres-production:", "portal-postgres-staging:"),
+        ):
+            self.files = copy.deepcopy(original)
+            path = target.runtime_paths("production")[kind]
+            self.files[path] = self.files[path].replace(old.encode(), new.encode())
+            with self.subTest(kind=kind, change=new), patch.object(target, "private_bytes", side_effect=self.read):
+                with self.assertRaisesRegex(ValueError, "TARGET_MISMATCH"):
+                    target.attached_runtime(worker)
+
+    def test_backup_routes_the_attached_runtime_without_falling_back_to_neon(self):
+        self.assertTrue(target.attached(self.URI))
+        self.assertFalse(target.attached("postgresql://u:p@ep-dark-boat-b91lg22g-pooler.c-7.eu-central-1.aws.neon.tech/neondb"))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "worker.env"
+            path.write_text("DATABASE_URL=" + self.URI + "\n")
+            sentinel = ({"DATABASE_URL": self.URI}, urlsplit(self.URI))
+            with patch.object(target, "load", return_value=None), patch.object(Path, "stat", return_value=SimpleNamespace(st_uid=0, st_mode=stat.S_IFREG | 0o600)), patch.object(target, "attached_runtime", return_value=sentinel) as runtime:
+                self.assertIs(backup.checked_env(path), sentinel)
+            runtime.assert_called_once_with(path)
+            with patch.object(target, "load", return_value=None), patch.object(Path, "stat", return_value=SimpleNamespace(st_uid=0, st_mode=stat.S_IFREG | 0o600)), patch.object(target, "private_bytes", side_effect=self.read):
+                with self.assertRaisesRegex(ValueError, "BACKUP_SCOPE"):
+                    backup.checked_env(path)
+
+    def test_server_certificate_custody_and_format(self):
+        parent = SimpleNamespace(st_mode=stat.S_IFDIR | 0o700, st_uid=0)
+        safe = dict(st_mode=stat.S_IFREG | 0o444, st_uid=70, st_gid=70, st_nlink=1, st_size=len(self.ca))
+
+        def read_ca(info, raw=None, parents=parent):
+            raw = self.ca if raw is None else raw
+            with patch.object(Path, "lstat", return_value=parents), patch.object(os, "open", return_value=9), patch.object(os, "fstat", return_value=SimpleNamespace(**{**safe, **info, "st_size": len(raw)})), patch.object(os, "read", return_value=raw), patch.object(os, "close"):
+                return target.attachment_ca()
+
+        self.assertEqual(read_ca({}), self.ca)
+        self.assertEqual(read_ca({"st_uid": 0}), self.ca)
+        for change in ({"st_uid": 1000}, {"st_mode": stat.S_IFREG | 0o666}, {"st_mode": stat.S_IFREG | 0o4444},
+                       {"st_nlink": 2}, {"st_mode": stat.S_IFIFO | 0o444}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "CA_FILE"):
+                read_ca(change)
+        for raw in (self.ca + self.ca, b"-----BEGIN CERTIFICATE-----\nnot-a-certificate\n-----END CERTIFICATE-----\n"):
+            with self.assertRaisesRegex(ValueError, "CA_FORMAT"):
+                read_ca({}, raw)
+        with self.assertRaisesRegex(ValueError, "PRIVATE_PARENT"):
+            read_ca({}, parents=SimpleNamespace(st_mode=stat.S_IFDIR | 0o777, st_uid=0))
+        with patch.object(Path, "lstat", return_value=parent), patch.object(os, "open", side_effect=OSError("symlink")) as opened:
+            with self.assertRaises(OSError):
+                target.attachment_ca()
+        self.assertTrue(opened.call_args.args[1] & os.O_NOFOLLOW)
+
+    def test_attachment_binding_observes_the_served_certificate_and_private_network(self):
+        observed = self.binding()
+        self.assertEqual(observed["network_id"], "c" * 64)
+        self.assertEqual(observed["ca"], self.ca)
+        self.assertEqual(observed, self.binding())
+        original = copy.deepcopy(self.container)
+        changes = {
+            "PRIMARY_CHANGED": [
+                lambda c: c["State"].update(Running=False),
+                lambda c: c["Config"].update(Image="postgres:18"),
+                lambda c: c["Config"]["Cmd"].remove("ssl=on"),
+                lambda c: c.update(Name="/other-postgres"),
+            ],
+            "PRIMARY_EXPOSURE": [
+                lambda c: c["HostConfig"].update(PortBindings={"5432/tcp": [{"HostPort": "5432"}]}),
+                lambda c: c["HostConfig"].update(NetworkMode="host"),
+                lambda c: c["HostConfig"].update(Privileged=True),
+            ],
+            "PRIMARY_NETWORKS": [
+                lambda c: c["NetworkSettings"]["Networks"].update(bridge={"NetworkID": "f" * 64, "Aliases": []}),
+                lambda c: c["NetworkSettings"]["Networks"]["onesa-portal-database-production"].update(Aliases=[]),
+            ],
+            "PRIMARY_TLS_MOUNT_CHANGED": [
+                lambda c: c["Mounts"][0].update(Source="/tmp/server.crt"),
+                lambda c: c["Mounts"][0].update(RW=True),
+                lambda c: c["Mounts"].append(dict(c["Mounts"][0])),
+            ],
+        }
+        for reason, mutations in changes.items():
+            for mutate in mutations:
+                self.container = copy.deepcopy(original)
+                mutate(self.container)
+                with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                    self.binding()
+        self.container = original
+        for key, value in (("Internal", False), ("Driver", "host"), ("Name", "other")):
+            changed = {**self.network, key: value}
+            with self.subTest(network=key), patch.object(self, "network", changed), self.assertRaisesRegex(ValueError, "NETWORK_CHANGED"):
+                self.binding()
+        self.container["Id"] = "f" * 64
+        self.assertNotEqual(self.binding()["attachment_sha256"], observed["attachment_sha256"])
+
+    def test_attached_backup_joins_only_the_private_network_and_records_its_source(self):
+        original_read = Path.read_text
+        uri = urlsplit(self.URI)
+
+        def read(path, *args, **kwargs):
+            if path == Path("/etc/onesa/operations.json"):
+                return json.dumps({"image": "onesa-portal-worker:" + "a" * 40})
+            return original_read(path, *args, **kwargs)
+
+        for drift in (False, True):
+            commands, bindings = [], []
+            pipe = SimpleNamespace(stdin=io.BytesIO(), stdout=io.BytesIO(b"00000001-00000002-1\nEND\n[]\n"),
+                                   returncode=0, wait=lambda **kwargs: 0, poll=lambda: 0)
+
+            def bind():
+                bindings.append(True)
+                value = {"network_id": "c" * 64, "ca": b"synthetic-ca", "attachment_sha256": "1" * 64}
+                if drift and len(bindings) > 2:
+                    value["attachment_sha256"] = "2" * 64
+                return value
+
+            def run(argv, **kwargs):
+                commands.append(argv)
+                self.assertEqual(argv[:len(target.DOCKER)], target.DOCKER)
+                if argv[len(target.DOCKER)] == "run" and "sleep" in argv:
+                    ca_mount = next(value for value in argv if value.endswith(":/secrets/database-ca.crt:ro"))
+                    self.assertEqual(Path(ca_mount.split(":", 1)[0]).read_bytes(), b"synthetic-ca")
+                    self.assertEqual(argv[argv.index("--network") + 1], "c" * 64)
+                    self.assertEqual(argv.count("--network"), 1)
+                    self.assertIn(backup.PG, argv)
+                    service = next(value for value in argv if value.endswith(":/secrets/pg.conf:ro")).split(":", 1)[0]
+                    text = Path(service).read_text()
+                    for line in ("host=portal-postgres-production", "user=onesa_portal_api", "dbname=onesa_portal_production",
+                                 "sslmode=verify-full", "sslrootcert=/secrets/database-ca.crt", "channel_binding=require"):
+                        self.assertIn(line + "\n", text)
+                output = b"synthetic-client"
+                if "pg_dump" in argv:
+                    output = b"PGDMPsynthetic-dump"
+                if "backup.mjs" in argv:
+                    self.assertNotIn("--network", argv)
+                    output = b'{"passed":true,"id":"synthetic-upload"}'
+                return subprocess.CompletedProcess(argv, 0, output, b"")
+
+            with self.subTest(drift=drift), tempfile.TemporaryDirectory() as directory:
+                state = Path(directory)
+                receipt = state / "backup-success.json"
+                receipt.write_bytes(b'{"id":"previous-verified-backup"}\n')
+                with patch.object(backup, "STATE", state), patch.object(backup.os, "geteuid", return_value=0), patch.object(target, "load", return_value=None), patch.object(backup, "checked_env", return_value=({"DATABASE_URL": self.URI}, uri)), patch.object(target, "attachment_binding", side_effect=bind), patch.object(Path, "read_text", read), patch.object(subprocess, "run", side_effect=run), patch.object(subprocess, "Popen", return_value=pipe), patch.object(backup.select, "select", return_value=([pipe.stdout], [], [])):
+                    if drift:
+                        with self.assertRaisesRegex(ValueError, "guard rejected"):
+                            backup.backup()
+                        self.assertEqual(receipt.read_bytes(), b'{"id":"previous-verified-backup"}\n')
+                    else:
+                        backup.backup()
+                        written = json.loads(receipt.read_text())
+                        self.assertEqual(written["database_source"], "private-attachment")
+                        self.assertEqual(written["database_attachment_sha256"], "1" * 64)
+                        self.assertFalse((state / "backup-failure.json").exists())
+                self.assertEqual(list(state.glob("*.conf")), [])
+                self.assertEqual(list(state.glob("*.crt")), [])
+                self.assertEqual(commands[-1][len(target.DOCKER):len(target.DOCKER) + 3], ["rm", "-f", "--volumes"])
+
+
 if __name__ == "__main__":
     unittest.main()
