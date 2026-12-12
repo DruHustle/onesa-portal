@@ -801,6 +801,34 @@ def save(record, output):
             )
 
 
+def portal_oracle_handoff(record, source_branch):
+    require(
+        PRODUCT == "onesa-company-portal"
+        and record["repository"] == REPOSITORY
+        and source_branch in {"main", POLICY["staging_branch"]}
+        and record["CODE_VERIFIED"] == "PASS"
+        and record["STAGING_VERIFIED"] == "BLOCKED"
+        and record["OPERATIONS_VERIFIED"] == "BLOCKED"
+        and record["staging"] is None,
+        "Portal Oracle handoff requires exact source evidence awaiting owner qualification",
+    )
+    return {
+        "schema_version": 1,
+        "kind": "portal-oracle-source-handoff",
+        "repository": record["repository"],
+        "candidate_commit": record["candidate_commit"],
+        "source_branch": source_branch,
+        "source_sha256": record["valid_for_source_sha256"],
+        "workflow_run_id": record["workflow_run_id"],
+        "staging_origin": "https://portal-api-staging.onesa.eu",
+        "CODE_VERIFIED": "PASS",
+        "STAGING_VERIFIED": "BLOCKED",
+        "OPERATIONS_VERIFIED": "BLOCKED",
+        "CONTENT_LEGAL_APPROVED": "BLOCKED",
+        "qualification_status": "BLOCKED",
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -812,6 +840,7 @@ def main():
             "manifest",
             "source-hash",
             "stage-preflight",
+            "portal-oracle-handoff",
             "build-preflight",
             "fetch-build",
         ],
@@ -877,7 +906,7 @@ def main():
         directory.mkdir(parents=True, exist_ok=True)
         (directory / "bundle.enc").write_bytes(encrypted)
         record = build["manifest"]
-    elif args.mode == "stage-preflight":
+    elif args.mode in {"stage-preflight", "portal-oracle-handoff"}:
         trusted_staging_run(github, run, sha, completed=False)
         if run["event"] == "workflow_run":
             event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
@@ -893,6 +922,8 @@ def main():
             record["CODE_VERIFIED"] == "PASS",
             "Exact staging CI/build/security must pass",
         )
+        if args.mode == "portal-oracle-handoff":
+            record = portal_oracle_handoff(record, run["head_branch"])
     elif args.mode == "generate":
         require(
             run["event"] in {"workflow_dispatch", "workflow_run"},

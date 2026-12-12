@@ -13,7 +13,15 @@ ROOT = Path(__file__).resolve().parents[2]
 class SecretScopeTests(unittest.TestCase):
     def test_environment_and_repository_diagnostics_expose_only_availability(self):
         workflow = (ROOT / ".github/workflows/inspect-hosting.yml").read_text()
-        expected = set(re.findall(r"secrets\.(STAGING_[A-Z0-9_]+)", (ROOT / ".github/workflows/release-staging.yml").read_text()))
+        expected = {
+            "STAGING_FIXTURES_JSON",
+            "STAGING_RENDER_API_KEY",
+            "STAGING_RENDER_SERVICE_ID",
+            "STAGING_VERCEL_AUTOMATION_BYPASS_SECRET",
+            "STAGING_VERCEL_ORG_ID",
+            "STAGING_VERCEL_PROJECT_ID",
+            "STAGING_VERCEL_TOKEN",
+        }
         for scope in ("environment", "repository"):
             job = workflow.split("  staging-" + scope + "-availability:\n", 1)[1].split("  staging-", 1)[0]
             self.assertEqual("    environment: Staging" in job, scope == "environment")

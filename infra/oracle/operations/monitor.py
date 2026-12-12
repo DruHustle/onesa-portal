@@ -52,6 +52,7 @@ MAIL_PRODUCTS = frozenset({"portal", "ai", "robot"})
 # legacy profiles retain their NOTIFY_EMAIL fallback until explicitly migrated.
 MAIL_RECIPIENTS = frozenset({
     "info@onesa.eu", "andrew@onesa.eu", "it-infrastructure@onesa.eu",
+    "it.infrastructure@onesa.eu",
 })
 API_ALERT_RULES = frozenset({"backend-api-unavailable", "backend-api-restarted"})
 NOTIFICATION_KINDS = frozenset({"alert", "update", "reminder", "recovery", "simulation"})
@@ -210,6 +211,19 @@ def drone_pending_hold(pending, metrics):
         return True
 
 
+# A backup older than this window raises backup-failed. Operations may widen it in
+# /etc/onesa/operations.json ("backup_max_age_seconds") to match a less frequent
+# reviewed schedule; it can never be shorter than two hours or longer than 35 days.
+BACKUP_MAX_AGE_SECONDS = 7200
+
+
+def backup_max_age(config):
+    value = config.get("backup_max_age_seconds", BACKUP_MAX_AGE_SECONDS)
+    if type(value) is not int or not BACKUP_MAX_AGE_SECONDS <= value <= 35 * 86400:
+        raise ValueError("Invalid backup freshness window")
+    return value
+
+
 def evaluate(metrics):
     return {
         "worker-stopped": metrics["worker_required"] and not metrics["worker_healthy"],
@@ -221,7 +235,8 @@ def evaluate(metrics):
         "clamav-unavailable": not metrics.get("scanner_ready", False),
         "signature-update-failed": not metrics["signature_current"],
         "backup-failed": metrics["backup_failed"]
-        or metrics["backup_age_seconds"] > 7200
+        or metrics["backup_age_seconds"]
+        > metrics.get("backup_max_age_seconds", BACKUP_MAX_AGE_SECONDS)
         or metrics.get("database_backup_failed", False),
         "resource-exhaustion": metrics["disk_used_percent"] >= 80
         or metrics["memory_available_bytes"] < 512 * 1024 * 1024,
@@ -240,7 +255,7 @@ def run(command, timeout=35):
     return r.stdout
 
 
-def database_backup_health(products, state, now):
+def database_backup_health(products, state, now, max_age=BACKUP_MAX_AGE_SECONDS):
     """Fail closed for missing, failed, stale or malformed configured snapshots."""
     if not products or not set(products) <= {"ai", "robot"}:
         raise ValueError("Invalid configured backup products")
@@ -260,7 +275,7 @@ def database_backup_health(products, state, now):
                 and receipt["passed"] is True
                 and receipt["off_instance_storage_verified"] is True
                 and receipt["consistent_snapshot"] is True
-                and 0 <= age <= 7200
+                and 0 <= age <= max_age
             )
             ages[product] = max(0, int(age))
         except (OSError, ValueError, TypeError, KeyError, OverflowError):
@@ -611,10 +626,42 @@ def run_dependency_probe(command, *, timeout):
     return raw
 
 
-def sample_dependencies(config):
+# Since 22 November 2026 the production Portal database is a private container
+# on this internal network; the production worker and API are attached to it.
+PORTAL_DATABASE_NETWORK = "onesa-portal-database-production"
+# verify-full TLS trusts this read-only server certificate inside the worker.
+PORTAL_DATABASE_CA = "/run/onesa/portal-db-ca.crt"
+
+
+def database_ca_mount(worker):
+    """The worker's own read-only CA bind mount, when it has exactly that one."""
+    for mount in worker.get("Mounts") or []:
+        if (
+            isinstance(mount, dict)
+            and mount.get("Type") == "bind"
+            and mount.get("Destination") == PORTAL_DATABASE_CA
+            and mount.get("RW") is False
+            and isinstance(mount.get("Source"), str)
+            and re.fullmatch(r"/etc/onesa/[A-Za-z0-9._/-]+", mount["Source"])
+            and "/../" not in mount["Source"] + "/"
+            and "/./" not in mount["Source"] + "/"
+        ):
+            return ("-v", mount["Source"] + ":" + PORTAL_DATABASE_CA + ":ro")
+    return ()
+
+
+def database_network(worker):
+    """Give the read-only probe the worker's database route, and nothing more."""
+    networks = (worker.get("NetworkSettings") or {}).get("Networks") or {}
+    if isinstance(networks, dict) and PORTAL_DATABASE_NETWORK in networks:
+        return ("--network", PORTAL_DATABASE_NETWORK, *database_ca_mount(worker))
+    return ()
+
+
+def sample_dependencies(config, network=()):
     try:
         with dependency_probe_lock():
-            return sample_dependencies_locked(config)
+            return sample_dependencies_locked(config, network)
     except BlockingIOError:
         return {"database_available": False, "scanner_ready": False,
                 "dependency_probe_busy": True}
@@ -623,7 +670,7 @@ def sample_dependencies(config):
                 "dependency_probe_cleanup_failed": True}
 
 
-def sample_dependencies_locked(config):
+def sample_dependencies_locked(config, network=()):
     try:
         pending = read_dependency_probe()
         if pending is not None:
@@ -646,7 +693,7 @@ def sample_dependencies_locked(config):
         "CLAMAV_SOCKET=/run/onesa-scanner/clamd.sock", "--group-add", "3000",
         "-v", "onesa-portal-oracle-staging_scanner_socket:/run/onesa-scanner:ro",
         "-v", str(Path(__file__).parents[3] / "scripts/oracle_metrics.mjs")
-        + ":/app/metrics.mjs:ro", "--entrypoint", "node", config["image"], "metrics.mjs",
+        + ":/app/metrics.mjs:ro", *network, "--entrypoint", "node", config["image"], "metrics.mjs",
     ]
     try:
         return dependency_metrics(run_dependency_probe(command, timeout=20))
@@ -708,6 +755,7 @@ def sample(config):
         "signature_current": False,
         "backup_failed": (STATE / "backup-failure.json").exists(),
         "backup_age_seconds": float("inf"),
+        "backup_max_age_seconds": backup_max_age(config),
     }
     if (STATE / "backup-success.json").exists():
         saved = json.loads((STATE / "backup-success.json").read_text())
@@ -720,7 +768,9 @@ def sample(config):
             from database_snapshots import CONFIG, private_json
 
             profiles = private_json(CONFIG)["products"]
-            metrics.update(database_backup_health(profiles, STATE, time.time()))
+            metrics.update(database_backup_health(
+                profiles, STATE, time.time(), metrics["backup_max_age_seconds"]
+            ))
         except (OSError, ValueError, TypeError, KeyError):
             metrics["database_backup_failed"] = True
     try:
@@ -747,7 +797,7 @@ def sample(config):
             if config.get("backend_monitoring_enabled") is True
             else None
         )
-        metrics.update(sample_dependencies(config))
+        metrics.update(sample_dependencies(config, database_network(worker)))
         if backends is not None:
             metrics.update(backends.result())
     optional = sample_drone(config, previous.get("backend_restart_counts", {}))

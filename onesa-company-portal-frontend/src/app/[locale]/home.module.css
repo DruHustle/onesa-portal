@@ -1,4 +1,4 @@
-.home{overflow-wrap:anywhere;--home-gutter:max(6vw,24px)}
+.home{overflow-wrap:anywhere;--home-gutter:var(--onesa-inline,max(6vw,24px))}
 .hero{position:relative;isolation:isolate;display:flex;align-items:flex-start;background:#081b32;color:#fff;padding:clamp(64px,8vw,120px) var(--home-gutter);min-height:min(900px,calc(100svh - var(--onesa-header-height,80px)))}
 .heroImage{position:absolute;inset:0;z-index:-2;overflow:hidden}
 .heroImage img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 60%}
@@ -14,7 +14,7 @@
 .company h3{font-size:1.5rem;line-height:1.3;margin:0}
 .company :global(.industry-list){grid-template-columns:minmax(0,1fr);margin-top:16px}
 .company :global(.industry-list a){border-color:var(--line);color:var(--ink);font-size:.9rem;min-height:56px;padding:16px 0;gap:16px;overflow-wrap:anywhere}
-.readMore{display:inline-flex;align-items:center;gap:24px;min-height:48px;font-size:.9rem;font-weight:600}
+.readMore{display:inline-flex;align-items:center;gap:10px;min-height:48px;font-size:.9rem;font-weight:600}
 .contact{padding-block:clamp(56px,8vw,112px)}
 .contact h2{max-width:18ch;margin-bottom:32px}
 @media(max-width:1000px) and (min-width:761px){.hero{gap:32px;padding-block:72px}.opening h1{font-size:3.5rem}}

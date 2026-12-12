@@ -868,5 +868,53 @@ class GateTests(unittest.TestCase):
             )
 
 
+class PortalOracleHandoffTests(unittest.TestCase):
+    def test_exact_source_command_writes_a_blocked_handoff(self):
+        from oracle_portal import API_ORIGINS
+
+        dispatch = run(17, "release-staging.yml", branch="staging")
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "record.json"
+            with (
+                patch("sys.argv", ["evidence.py", "portal-oracle-handoff", "--output", str(output)]),
+                patch.object(e, "GitHub"),
+                patch.object(e, "observed_context", return_value=(SHA, dispatch)),
+                patch.object(e, "checked_ci", return_value=("PASS", [])),
+                patch.object(e, "artifacts_for_ci", return_value=[]),
+                patch.object(e, "source_hash", return_value=FINGERPRINT),
+            ):
+                e.main()
+            self.assertEqual(json.loads(output.read_text()), {
+                "schema_version": 1,
+                "kind": "portal-oracle-source-handoff",
+                "repository": e.REPOSITORY,
+                "candidate_commit": SHA,
+                "source_branch": "staging",
+                "source_sha256": FINGERPRINT,
+                "workflow_run_id": 17,
+                "staging_origin": API_ORIGINS["staging"],
+                "CODE_VERIFIED": "PASS",
+                "STAGING_VERIFIED": "BLOCKED",
+                "OPERATIONS_VERIFIED": "BLOCKED",
+                "CONTENT_LEGAL_APPROVED": "BLOCKED",
+                "qualification_status": "BLOCKED",
+            })
+
+    def test_failed_ci_produces_no_handoff(self):
+        dispatch = run(17, "release-staging.yml", branch="staging")
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "record.json"
+            with (
+                patch("sys.argv", ["evidence.py", "portal-oracle-handoff", "--output", str(output)]),
+                patch.object(e, "GitHub"),
+                patch.object(e, "observed_context", return_value=(SHA, dispatch)),
+                patch.object(e, "checked_ci", return_value=("BLOCKED", [])),
+                patch.object(e, "source_hash", return_value=FINGERPRINT),
+            ):
+                with self.assertRaisesRegex(e.Rejected, "Exact staging CI/build/security must pass"):
+                    e.main()
+            self.assertFalse(output.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

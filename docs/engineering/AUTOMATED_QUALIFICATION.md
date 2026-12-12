@@ -4,4 +4,9 @@ Review the checks for the candidate commit in the [Portal repository](https://gi
 
 Staging qualification exercises the affected user workflows in an isolated environment. Record the observed result against the same candidate. If a test fails, keep the failure record, correct the cause and qualify the revised candidate. Production acceptance also requires a check against the component actually serving users.
 
+The Portal staging workflow records `portal-oracle-source-handoff` after verifying
+the exact source. The commissioned Oracle owner verifier produces signed staging
+and operations evidence for its bound candidate. Production qualification requires
+that signed evidence.
+
 See the [release checklist](../../RELEASE_CHECKLIST.md) for acceptance requirements and the [deployment reference](DEPLOYMENT.md#primary-release-path) for the release sequence. Ask the release owner for the approved qualification procedure and access to the evidence record. [Onesa Internal Documents](https://docs.internal.onesa.eu) is the designated location for restricted operations guidance.
