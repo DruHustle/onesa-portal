@@ -39,6 +39,8 @@ def checked_env(path=ENV, *, target=database_target.UNSET):
     values = dict(
         line.split("=", 1) for line in path.read_text().splitlines() if "=" in line
     )
+    if database_target.attached(values.get("DATABASE_URL", "")):
+        return database_target.attached_runtime(path)
     u = urlsplit(values.get("DATABASE_URL", ""))
     require(
         u.hostname == "ep-dark-boat-b91lg22g-pooler.c-7.eu-central-1.aws.neon.tech"
@@ -47,6 +49,22 @@ def checked_env(path=ENV, *, target=database_target.UNSET):
         and parse_qs(u.query).get("sslmode") == ["verify-full"]
     )
     return values, u
+
+
+def current_binding(target):
+    """The enrolled profile, the documented attachment, or None for legacy Neon."""
+    if target is not None:
+        return database_target.backup_binding(target)
+    if checked_env(target=None)[1].hostname == database_target.ATTACHMENT["host"]:
+        return database_target.attachment_binding()
+    return None
+
+
+def unchanged(target, binding):
+    # Refuse configuration or attached-resource drift around the upload.
+    require(database_target.load() == target)
+    checked_env(target=target)
+    require(current_binding(target) == binding)
 
 
 def run(command, data=None, *, env=None):
@@ -65,7 +83,7 @@ def backup():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         target = database_target.load()
         _values, u = checked_env(target=target)
-        binding = database_target.backup_binding(target) if target is not None else None
+        binding = current_binding(target)
         docker = database_target.DOCKER if binding else ["docker"]
         process_env = database_target.PROCESS_ENV if binding else None
         config = json.loads(Path("/etc/onesa/operations.json").read_text())
@@ -76,7 +94,7 @@ def backup():
             "host": u.hostname,
             "user": u.username,
             "password": unquote(u.password),
-            "dbname": target["database"]["name"] if target else "neondb",
+            "dbname": u.path[1:] if binding else "neondb",
             "sslmode": "verify-full",
             "sslrootcert": "/secrets/database-ca.crt" if binding else "/etc/ssl/certs/ca-certificates.crt",
             "channel_binding": "require",
@@ -192,11 +210,8 @@ def backup():
                     "manifest": manifest,
                 }
             ).encode()
-            if target is not None:
-                # Refuse configuration or enrolled-resource drift before uploading.
-                require(database_target.load() == target)
-                checked_env(target=target)
-                require(database_target.backup_binding(target) == binding)
+            if binding:
+                unchanged(target, binding)
             result = run(
                 [
                     *docker,
@@ -241,14 +256,16 @@ def backup():
                 consistent_snapshot=True,
                 scheduled=True,
             )
-            if binding:
+            if binding and target is not None:
                 receipt.update(database_source="container-primary",
                                database_target_sha256=binding["profile_sha256"])
+            elif binding:
+                receipt.update(database_source="private-attachment",
+                               database_attachment_sha256=binding["attachment_sha256"])
+            if binding:
                 # Upload/readback can span a cutover. Keep the prior success receipt
-                # unless the runtime and enrolled resources still match afterward.
-                require(database_target.load() == target)
-                checked_env(target=target)
-                require(database_target.backup_binding(target) == binding)
+                # unless the runtime and bound resources still match afterward.
+                unchanged(target, binding)
             temporary = STATE / "backup-success.tmp"
             temporary.write_text(json.dumps(receipt, indent=2) + "\n")
             temporary.chmod(0o600)

@@ -1,0 +1,233 @@
+/* Onesa Portal base layer.
+ * Builds on Onesa Design System 1.0.0 (onesa-foundation.css, pinned and unchanged).
+ * Shared by the company site, account, access and engineering shells; Admin may
+ * import the same file so every Portal surface uses one component language.
+ * Appearance follows prefers-color-scheme only. Load after globals.css. */
+:root {
+  --onesa-font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* Type scale */
+  --onesa-text-xs: .75rem;
+  --onesa-text-sm: .875rem;
+  --onesa-text-md: 1rem;
+  --onesa-text-lg: 1.125rem;
+  --onesa-text-xl: 1.25rem;
+  --onesa-display: clamp(2.75rem, 1.4rem + 5.2vw, 5.75rem);
+  --onesa-heading-1: clamp(2.375rem, 1.6rem + 3vw, 4rem);
+  --onesa-heading-2: clamp(1.75rem, 1.3rem + 1.8vw, 2.75rem);
+  --onesa-heading-3: clamp(1.25rem, 1.1rem + .45vw, 1.5rem);
+  --onesa-leading-tight: 1.1;
+  --onesa-leading-body: 1.65;
+  --onesa-tracking-heading: -.03em;
+  --onesa-tracking-label: .12em;
+
+  /* Shape and depth */
+  --onesa-radius-sm: 8px;
+  --onesa-radius-md: 12px;
+  --onesa-radius-lg: 20px;
+  --onesa-radius-xl: 28px;
+  --onesa-radius-pill: 999px;
+  --onesa-shadow-sm: 0 1px 2px rgb(16 38 62 / 6%), 0 1px 1px rgb(16 38 62 / 4%);
+  --onesa-shadow-md: 0 12px 32px -12px rgb(16 38 62 / 22%), 0 2px 6px rgb(16 38 62 / 6%);
+
+  /* Surfaces and interaction */
+  --onesa-field: #ffffff;
+  --onesa-field-border: var(--onesa-border);
+  --onesa-field-border-hover: var(--onesa-text);
+  --onesa-accent-hover: #1b56b5;
+  --onesa-accent-soft: #e9f0fc;
+  --onesa-header-surface: rgb(255 255 255 / 86%);
+  --onesa-ease: cubic-bezier(.2, .7, .2, 1);
+
+  /* Layout */
+  --onesa-container: 1200px;
+  --onesa-gutter: clamp(20px, 5vw, 48px);
+  --onesa-inline: max(var(--onesa-gutter), calc((100% - var(--onesa-container)) / 2));
+  --onesa-section-space: clamp(4rem, 2.6rem + 5vw, 7.5rem);
+
+  font-family: var(--onesa-font-sans);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --onesa-field: #0f2034;
+    --onesa-field-border: #7592ac;
+    --onesa-field-border-hover: #e5edf6;
+    --onesa-accent-hover: #c2deff;
+    --onesa-accent-soft: #173249;
+    --onesa-header-surface: rgb(11 21 35 / 86%);
+    --onesa-shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+    --onesa-shadow-md: 0 16px 40px -16px rgb(0 0 0 / 60%), 0 2px 6px rgb(0 0 0 / 30%);
+  }
+}
+
+body {
+  font-family: var(--onesa-font-sans);
+  font-size: var(--onesa-text-md);
+  line-height: var(--onesa-leading-body);
+  /* Long German compounds break instead of widening narrow screens at enlarged text. */
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+:is(button, input, textarea, select) { font-family: var(--onesa-font-sans); }
+p { line-height: var(--onesa-leading-body); }
+
+/* Headings: calm weight, balanced lines and no automatic hyphenation. */
+h1, h2, h3, h4 {
+  font-weight: 600;
+  letter-spacing: var(--onesa-tracking-heading);
+  line-height: var(--onesa-leading-tight);
+  hyphens: manual;
+  text-wrap: balance;
+}
+h1 { font-size: var(--onesa-heading-1); }
+h2 { font-size: var(--onesa-heading-2); }
+h3 { font-size: var(--onesa-heading-3); letter-spacing: -.02em; line-height: 1.25; }
+h4 { font-size: var(--onesa-text-lg); letter-spacing: -.015em; line-height: 1.3; }
+
+.eyebrow {
+  font-size: var(--onesa-text-xs);
+  font-weight: 600;
+  letter-spacing: var(--onesa-tracking-label);
+  line-height: 1.6;
+  text-transform: uppercase;
+}
+
+/* The Onesa UG lockup (brand standard, 2026-12-11), rendered by the
+   OnesaWordmark component on every Portal surface: lowercase heavy "onesa"
+   with a small boxed UG, measured from the Onesa logo artwork. Relative to
+   the height of "onesa", the UG box is .46 high and 1.24 times as wide, sits
+   .14 after the "a" with its bottom on the baseline, and its bold capitals
+   are .19 high. The text and box are centred on one line, so the offset
+   lowers the box from the centre to the baseline. The UG letters never go
+   below 6px (.375rem) so they stay readable at header size (owner decision,
+   2026-12-11); the registered --onesa-wordmark-em keeps the baseline offset
+   in the wordmark's own size when that minimum applies. */
+@property --onesa-wordmark-em { syntax: '<length>'; inherits: true; initial-value: 0px; }
+.wordmark {
+  --onesa-wordmark-em: 1em;
+  display: flex;
+  align-items: center;
+  gap: .065em;
+  font-weight: 800;
+  letter-spacing: -.03em;
+}
+.wordmark > span {
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  inline-size: 2.22em;
+  block-size: 1.8em;
+  padding: 0;
+  border: max(1px, .13em) solid currentColor;
+  font-size: max(.14em, .375rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  position: relative;
+  top: calc(var(--onesa-wordmark-em) * .4026 - .9em);
+}
+
+/* Buttons: one shape and three emphasis levels. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .625rem;
+  min-height: 48px;
+  /* Fixed side padding and a wrapping label keep enlarged text inside narrow screens. */
+  max-width: 100%;
+  padding: .75rem 24px;
+  overflow-wrap: anywhere;
+  border: 1px solid transparent;
+  border-radius: var(--onesa-radius-pill);
+  background: var(--onesa-accent);
+  color: var(--onesa-on-accent);
+  font-size: .9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -.005em;
+  text-align: center;
+  text-decoration: none !important;
+  cursor: pointer;
+}
+.button:hover { background: var(--onesa-accent-hover); box-shadow: var(--onesa-shadow-sm); }
+.button.secondary {
+  background: transparent;
+  color: var(--onesa-text);
+  border-color: var(--onesa-border);
+}
+.button.secondary:hover { background: var(--onesa-surface); border-color: var(--onesa-text); }
+.button > span[aria-hidden="true"] { display: inline-block; }
+@media (prefers-reduced-motion: no-preference) {
+  /* Colours switch instantly so text keeps its contrast when the system appearance changes. */
+  .button { transition: box-shadow .18s var(--onesa-ease); }
+  .button > span[aria-hidden="true"] { transition: transform .18s var(--onesa-ease); }
+  .button:hover > span[aria-hidden="true"] { transform: translateX(3px); }
+}
+
+/* Form controls: equal height, rounded, readable weight. */
+label { font-size: var(--onesa-text-sm); font-weight: 600; line-height: 1.45; }
+input, textarea, select {
+  min-height: 48px;
+  padding: .75rem 1rem;
+  border: 1px solid var(--onesa-field-border);
+  border-radius: 10px;
+  background-color: var(--onesa-field);
+  color: var(--onesa-text);
+  font-size: var(--onesa-text-md);
+  font-weight: 400;
+  line-height: 1.4;
+}
+textarea { min-height: 8.5rem; }
+select { padding-inline-end: 2.5rem; }
+/* Safari ignores min-height on native single selects; draw the chevron ourselves. */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 1.25rem) calc(50% + 1px), calc(100% - .9375rem) calc(50% + 1px);
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+:is(input, textarea, select):hover:not(:disabled) { border-color: var(--onesa-field-border-hover); }
+:is(input, textarea, select):focus-visible { outline: 3px solid var(--onesa-focus); outline-offset: 1px; border-color: var(--onesa-focus); }
+:is(input, textarea)::placeholder { color: var(--onesa-muted); opacity: 1; }
+input[type="checkbox"], input[type="radio"] {
+  inline-size: 20px;
+  block-size: 20px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  flex: none;
+  accent-color: var(--onesa-accent);
+}
+input[type="file"] { padding: .625rem; }
+@media (prefers-reduced-motion: no-preference) {
+  :is(input, textarea, select) { transition: border-color .15s var(--onesa-ease); }
+}
+
+.skip-link {
+  position: absolute;
+  z-index: 100;
+  inset-inline-start: 16px;
+  top: -80px;
+  padding: .75rem 1.25rem;
+  border-radius: var(--onesa-radius-pill);
+  background: var(--onesa-text);
+  color: var(--onesa-canvas);
+  font-weight: 600;
+}
+.skip-link:focus { top: 12px; }
+
+@media (forced-colors: active) {
+  .button { border-color: ButtonText; }
+  :is(input, textarea, select) { border-color: ButtonText; }
+  select:not([multiple]):not([size]) { appearance: auto; background-image: none; }
+}

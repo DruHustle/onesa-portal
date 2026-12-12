@@ -12,7 +12,7 @@ export async function accountRequest<T>(path: string, input?: unknown, csrf?: st
   if (!response.ok) throw new AccountError(body?.error?.message || "The request could not be completed. Please try again.", body?.error?.code || "REQUEST_FAILED", response.status);
   return body as T;
 }
-export const productNames = { ai: "Onesa AI Platform", drone: "Onesa Drone", robot: "Onesa Robot", mobile: "Onesa Mobile", farmer: "Smart Farmer", logistics: "Smart Logistics", pasofi: "PasoFi", factory: "Smart Factory" };
+export const productNames = { ai: "Onesa AI Platform", drone: "Onesa Drone", robot: "Onesa Robot", mobile: "Onesa Mobile", farmer: "Onesa Farmer", logistics: "Onesa Logistics", pasofi: "PasoFi", factory: "Onesa Factory" };
 export const adminProductNames = {};
 export type Product = keyof typeof productNames;
 export type ApplicationProduct = Product | keyof typeof adminProductNames;
@@ -20,7 +20,7 @@ export function enabledProducts(applications: { product: ApplicationProduct }[])
   return (Object.keys(productNames) as Product[]).filter(product => ["ai", "drone", "robot"].includes(product) || applications.some(application => application.product === product));
 }
 
-export const futureProductNames = { farmer: "Smart Farmer", logistics: "Smart Logistics", factory: "Smart Factory", pasofi: "PasoFi", mobile: "Onesa Mobile" };
+export const futureProductNames = { farmer: "Onesa Farmer", logistics: "Onesa Logistics", factory: "Onesa Factory", pasofi: "PasoFi", mobile: "Onesa Mobile" };
 export type ProductCatalog = { product: Product | "portal" | "engineering"; name: string; connected: boolean }[];
 export type AccountConfig = { enabled: boolean; applications?: { product: ApplicationProduct }[]; catalog?: ProductCatalog };
 export type Account = { id: string; email: string; name: string; globalAdmin: boolean; owner: boolean; portalAccess: boolean; emailVerified: boolean; mfaEnrolled: boolean };

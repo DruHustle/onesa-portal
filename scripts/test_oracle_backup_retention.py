@@ -115,7 +115,7 @@ class BackupRetentionTests(unittest.TestCase):
         ])
         self.assertEqual(code, 0)
         self.assertEqual(result["retention_minimum_archives"], 3)
-        self.assertEqual(result["retention_days"], 7)
+        self.assertEqual(result["retention_days"], 90)
         self.assertEqual(result["expired_archives_removed"], 2)
         self.assertEqual(actions[:2], [["put", CURRENT], ["readback", CURRENT]])
         deletes = [key for action, key in actions if action == "delete"]

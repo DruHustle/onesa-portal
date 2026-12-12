@@ -27,8 +27,9 @@ export function IndustrialAI({locale,compact=false}:{locale:Locale;compact?:bool
     <div className={styles.copy}>
       <p className="eyebrow">INDUSTRIAL AI</p>
       <h2 id={compact?'industrial-preview-title':'industrial-ai-title'}>{de?'Weniger suchen. Zusammenhänge verstehen.':'Less searching. More context.'}</h2>
+      {compact ? <p>{de?'Wiederholte Stillstände, untersucht in einer isolierten synthetischen Demo. Keine Live-Anbindung an Fabriken.':'Repeated stops, investigated in an isolated synthetic demo. No live factory connection.'}</p> : <>
       <p>{de?'Industrial Investigation demonstriert die Untersuchung wiederholter Stillstände anhand synthetischer Ereignisse und versionierter Quelltexte in einer isolierten, geschützten Demo. Sie berechnet bekannte Stillstandszeiten und bereitet einen internen Entwurf zur Prüfung vor.':'Industrial Investigation demonstrates repeated-stop investigation using synthetic events and versioned reference text in an isolated, protected demo. It calculates known downtime and prepares an internal draft for review.'}</p>
-      <p>{de?'Die Demo trennt berechnete Fakten von möglichen Erklärungen, zeigt fehlende Belege und kann auf eine Erklärung verzichten. Menschen prüfen jede Schlussfolgerung. Es gibt keine Live-Fabrikanbindung oder Maschinensteuerung; weiterführende industrielle Anwendungen bleiben Entwicklungsrichtungen.':'The demo separates calculated facts from possible explanations, shows missing evidence and can abstain. People review every conclusion. It has no live factory connection or machine control; broader industrial applications remain development directions.'}</p>
+      <p>{de?'Die Demo trennt berechnete Fakten von möglichen Erklärungen, zeigt fehlende Belege und kann auf eine Erklärung verzichten. Menschen prüfen jede Schlussfolgerung. Es gibt keine Live-Fabrikanbindung oder Maschinensteuerung; weiterführende industrielle Anwendungen bleiben Entwicklungsrichtungen.':'The demo separates calculated facts from possible explanations, shows missing evidence and can abstain. People review every conclusion. It has no live factory connection or machine control; broader industrial applications remain development directions.'}</p></>}
       <Link className={styles.link} href={compact?`/${locale}/products#industrial-ai`:`/${locale}/contact?topic=industrial`}>{compact?(de?'Industrial AI kennenlernen':'Explore Industrial AI'):(de?'Pilotumfang besprechen':'Discuss a pilot scope')} <span aria-hidden="true">→</span></Link>
     </div>
     <figure className={styles.assembly}>
@@ -36,7 +37,7 @@ export function IndustrialAI({locale,compact=false}:{locale:Locale;compact?:bool
     </figure>
     {!compact && <section className={styles.pillars} aria-labelledby="industrial-pillars-title">
       <header><p className="eyebrow">{de?'ANWENDUNGSFELDER':'APPLICATION AREAS'}</p>
-        <h3 id="industrial-pillars-title">{de?'Kernbereiche & Anwendungen':'Core Pillars & Applications'}</h3>
+        <h3 id="industrial-pillars-title">{de?'Wohin sich Industrial AI entwickelt':'Where Industrial AI is headed'}</h3>
         <p>{de?'Unsere Entwicklung beginnt mit nachvollziehbarer Untersuchung und menschlicher Prüfung. Diese Anwendungsfelder beschreiben die weiterführende Ausrichtung von Industrial AI; angebundene Produktionssysteme sind damit nicht als verfügbar ausgewiesen.':'Our development starts with traceable investigation and human review. These application areas describe the wider Industrial AI direction; connected production systems are not currently offered.'}</p>
       </header>
       <div className={styles.pillarRows}>{pillars[locale].map((pillar,index)=><article key={pillar.title}>
