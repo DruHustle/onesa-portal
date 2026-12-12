@@ -1,3 +1,4 @@
+import {NewsCover} from './news-experience';
 import {ResponsiveLink as Link} from '@/components/responsive-link';
 import {publicContentPath} from '@/lib/public-content-url.mjs';
 import {PublicDocumentImage} from './public-document-image';
@@ -12,6 +13,7 @@ export function ContentCard({item,locale}:{item:Item;locale:string}) {
   const storyImage=item.kind==='article'&&item.slug==='onesa-web-summit-2026';
   return <article className={`content-card ${styles.card}${item.metadata.featured?' featured-story':''}${item.metadata.featured&&(item.metadata.imageId||storyImage)?` ${styles.featured}`:''}`}>
     {item.metadata.imageId&&<PublicDocumentImage id={item.metadata.imageId} alt={item.metadata.imageAlt||item.title}/>}
+    {!item.metadata.imageId&&item.kind==='article'&&locale==='en'&&<NewsCover slug={item.slug}/> }
     {!item.metadata.imageId&&storyImage&&<EditorialImage subject="travel" locale={locale==='de'?'de':'en'}/>}
     <div className={styles.copy}>
     <p className="eyebrow">{item.metadata.category||item.kind}</p>
