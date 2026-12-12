@@ -145,7 +145,7 @@ def install(sha):
         "image": "onesa-portal-worker:" + runtime,
         "worker_required": False,
         "backup_frequency_seconds": 3600,
-        "backup_retention_days": 7,
+        "backup_retention_days": 90,
         "archive_size_limit_bytes": 64 * 1024 * 1024,
         "recovery_key_id": key_id,
         "notification_cooldown_seconds": 1800,

@@ -2,7 +2,8 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {S3Client,PutObjectCommand,GetObjectCommand,ListObjectsV2Command,DeleteObjectCommand} from '@aws-sdk/client-s3';
-const MAX=64*1024*1024,PREFIX='.onesa-portal-backups/v1/';
+// Matches the retention operated on the VM since November 2026 (90 days).
+const MAX=64*1024*1024,PREFIX='.onesa-portal-backups/v1/',RETENTION_DAYS=90;
 const input=JSON.parse(fs.readFileSync(0,'utf8'));
 const digest=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 const require=value=>{if(!value)throw Error('Backup safety check failed');};
@@ -35,8 +36,8 @@ try{
   await s3.send(new PutObjectCommand({Bucket:bucket,Key:object,Body:body,ServerSideEncryption:'AES256',ContentType:'application/json'}));
   require(digest(await get(object))===digest(body));
   let token,listed=[],pages=0;do{const page=await s3.send(new ListObjectsV2Command({Bucket:bucket,Prefix:PREFIX,ContinuationToken:token}));listed.push(...(page.Contents||[]));token=page.NextContinuationToken;require(++pages<10);}while(token);
-  let removed=0;for(const item of listed){if(new RegExp('^'+PREFIX.replaceAll('.','\\.')+'[a-f0-9]{32}\\.json$').test(item.Key)&&item.Key!==object&&item.LastModified&&Date.now()-item.LastModified.getTime()>7*86400000){await s3.send(new DeleteObjectCommand({Bucket:bucket,Key:item.Key}));removed++;}}
-  console.log(JSON.stringify({passed:true,id:input.id,object_key:object,ciphertext_sha256:digest(body),dump_sha256:digest(dump),object_count:objects.length,source_bytes:total,key_id:keyId,retention_days:7,expired_archives_removed:removed,off_instance_storage_verified:true}));
+  let removed=0;for(const item of listed){if(new RegExp('^'+PREFIX.replaceAll('.','\\.')+'[a-f0-9]{32}\\.json$').test(item.Key)&&item.Key!==object&&item.LastModified&&Date.now()-item.LastModified.getTime()>RETENTION_DAYS*86400000){await s3.send(new DeleteObjectCommand({Bucket:bucket,Key:item.Key}));removed++;}}
+  console.log(JSON.stringify({passed:true,id:input.id,object_key:object,ciphertext_sha256:digest(body),dump_sha256:digest(dump),object_count:objects.length,source_bytes:total,key_id:keyId,retention_days:RETENTION_DAYS,expired_archives_removed:removed,off_instance_storage_verified:true}));
  }else if(input.action==='read'){
   require(new RegExp('^'+PREFIX.replaceAll('.','\\.')+'(?:[a-f0-9]{32}\\.json|keys/[a-f0-9]{64}\\.enc)$').test(input.key)||/^\.onesa-database-backups\/v1\/(?:ai|robot)\/[a-f0-9]{32}\.json$/.test(input.key));
   const bytes=await get(input.key);
