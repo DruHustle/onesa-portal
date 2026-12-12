@@ -115,6 +115,14 @@ test('static directory is restricted and excludes inactive Render production hos
   assert.doesNotMatch(html, /Render<\/h3>/);
 });
 
+test('the signed-in dashboard opens the PasoFi project replay view in Sentry', async () => {
+  const response = await worker.fetch(new Request(base + '/'));
+  const html = await response.text();
+  assert.match(html, /<h3>PasoFi session replays<\/h3>/);
+  assert.ok(html.includes('href="https://onesa-ao.sentry.io/explore/replays/?project=4512541030482000"' +
+    ' target="_blank" rel="noopener noreferrer" aria-label="Open PasoFi session replays in a new tab"'));
+});
+
 test('control methods cannot mutate the directory', async () => {
   const response = await worker.fetch(new Request(base + '/api/status', {method:'POST'}));
   assert.equal(response.status, 405);
@@ -278,7 +286,7 @@ async function runDashboardScript(statusPayload, {status = 200} = {}) {
 test('served dashboard script parses and renders the status summary', async () => {
   const payload = {checkedAt: '2026-11-22T00:00:00.000Z', services: [
     {name: 'Onesa Account', state: 'ok', label: 'Identity ready', detail: 'ok', url: 'https://account.onesa.eu', recovery: 'https://account.onesa.eu'},
-    {name: 'Smart Factory', state: 'unknown', label: 'HTTP reachable', detail: 'unverified', url: 'https://factory.onesa.eu', recovery: 'https://factory.onesa.eu'},
+    {name: 'Onesa Factory', state: 'unknown', label: 'HTTP reachable', detail: 'unverified', url: 'https://factory.onesa.eu', recovery: 'https://factory.onesa.eu'},
     {name: '<img src=x onerror=alert(1)>', state: 'bad', label: 'HTTP 503', detail: 'down', url: 'https://portal.onesa.eu', recovery: 'https://portal.onesa.eu'},
   ]};
   const {nodes, timers} = await runDashboardScript(payload);

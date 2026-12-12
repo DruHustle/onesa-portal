@@ -34,7 +34,15 @@ PREFIX = "onesa-company-portal-frontend/"
 # They support historical profile tests only; no dependency install uses them.
 # The historical runtime Dockerfile is preserved from Portal
 # 4919b0c77c13796a0ab76ed972653ba1cf4d2bad, before the Alpine OpenSSL correction.
+# The account layout is preserved from Portal 9be5a4df10b5f74deebbceaa3fc50edcd325a9f6,
+# before it imported the shared Portal base stylesheet.
+# The company story, home product teasers and drone teaser are preserved from Portal
+# cef1a98 (unchanged through main dc8a23c), before the 2026-12-11 copy-tone changes.
 REVIEWED_FILES = {
+    PREFIX + "src/app/account/layout.tsx": (392, "6d3d52502ce5744949ffb0f5b77cacd97b97ac61653bb507ca5df7ba8e046c42"),
+    PREFIX + "src/components/drone-product.tsx": (10205, "a65f90cc6eed9821a2dcf176c5dcac1684f9943a0066bd432811b94491b3a3cf"),
+    PREFIX + "src/components/home-products.tsx": (3524, "ebf6740d96487626839786a2e9655229396367271442ab04adca2006cbbce1bd"),
+    PREFIX + "src/components/company-story.tsx": (10275, "ac4a28450431214817639abab33969e36ce0cc8e12d97c1e5cbfc4e6ec7b92ad"),
     PREFIX + "Dockerfile": (1209, "e13d6a1e450723a6d8d6aa64c81504f7aebb4983d3fec01016e88ec6257c7f29"),
     PREFIX + "security/minimatch-callable/README.md": (1932, "017d22b9e2057a92eaea7fe84a7d683789b75aa00f3159d8dcb6f688fc5c0ab0"),
     PREFIX + "security/minimatch-callable/UPSTREAM.json": (898, "a905c16f12dd5291d69aa55053dbe1a18e8fd736a41907d51056a911cdf261d4"),
@@ -75,6 +83,10 @@ REVIEWED_FILES = {
     PREFIX + "src/lib/api/generated/schema.d.ts": (787032, "e84ad11bf072ba1c2aee94b70af9ea73e98d8dea426979d55e09479d23cf37f8"),
 }
 REVIEWED_BLOBS = {
+    PREFIX + "src/app/account/layout.tsx": "a100bf3bb57334566f27a56cde14dcb23e83130e",
+    PREFIX + "src/components/drone-product.tsx": "c6967aa00c5b6f14e916203830712963f7c18e1d",
+    PREFIX + "src/components/home-products.tsx": "ef144903193d88c5ec05f4ec8c0726bd3dbd3c39",
+    PREFIX + "src/components/company-story.tsx": "630e091fe2ab1ce865571d717ea9e7c2dd978935",
     PREFIX + "Dockerfile": "05ab6e96dbc18ec0f249344b8ee0008785de6776",
     PREFIX + "security/minimatch-callable/README.md": "3b2a81d413afc7566cac16bc8351ed0a0f946406",
     PREFIX + "security/minimatch-callable/UPSTREAM.json": "4751e20641ca7a8d1e589dc5e16f75e613f5c13f",

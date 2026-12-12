@@ -1,3 +1,5 @@
+import '@/styles/onesa-portal-base.css';
+import '@/styles/site.css';
 import {SiteFooter} from '@/components/site-footer';
 import {notFound} from 'next/navigation';
 import {Navigation} from '@/components/navigation';
