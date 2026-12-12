@@ -85,6 +85,18 @@ only `onesa-portal-database-production` and trusts the same read-only CA mount,
 unless the pinned database custody supplies the CA itself. Installing an updated
 recipe or adapter on the VM still follows the protected procedure.
 
+The scheduled backup (`infra/oracle/operations/backup.py`) follows the same
+attachment when no target profile is enrolled. Both production runtime files must
+name `portal-postgres-production` with role `onesa_portal_api`, `sslmode=verify-full`
+and `sslrootcert=/run/onesa/portal-db-ca.crt`. The running
+`onesa-portal-postgres-production` container must be digest-pinned, unpublished,
+attached only to the internal `onesa-portal-database-production` network with that
+alias, and must serve exactly `/etc/onesa/production-databases/portal/server.crt`
+(read-only) as its TLS certificate. The read-only client joins only that network,
+trusts only that certificate and takes one repeatable-read snapshot. Any drift
+before or after the encrypted upload keeps the previous success receipt. Off-instance
+archives are kept for 90 days.
+
 The operations monitor's read-only dependency probe joins the same
 `onesa-portal-database-production` network whenever the production worker is
 attached to it, so database availability and queue metrics come from the
