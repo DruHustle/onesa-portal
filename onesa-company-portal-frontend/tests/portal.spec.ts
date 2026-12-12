@@ -49,8 +49,7 @@ test('Global user administration stays in Onesa Identity while Portal admins can
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Company workspace'})).toBeVisible();
  await expect(page.getByRole('button',{name:'Staff and access',exact:true})).toHaveCount(0);
- await expect(page.getByText('Global user administration is managed in Onesa Identity, not Company Portal.',{exact:true})).toBeVisible();
- await expect(page.getByText('The Onesa Identity administration URL is not configured for this deployment.',{exact:true})).toBeVisible();
+ await expect(page.getByRole('navigation',{name:'Administration'}).getByText('Managed in Onesa Identity. The administration link is not configured for this deployment.',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'My security',exact:true}).click();
  for(const width of [320,390,768,1024,1440]){
   await page.setViewportSize({width,height:900});
