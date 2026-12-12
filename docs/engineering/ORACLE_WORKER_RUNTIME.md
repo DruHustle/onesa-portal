@@ -88,7 +88,10 @@ recipe or adapter on the VM still follows the protected procedure.
 The operations monitor's read-only dependency probe joins the same
 `onesa-portal-database-production` network whenever the production worker is
 attached to it, so database availability and queue metrics come from the
-private database rather than an unreachable default network. Its backup
+private database rather than an unreachable default network. It also reuses the
+worker's own read-only bind mount of the database server certificate (an
+`/etc/onesa` source at `/run/onesa/portal-db-ca.crt`) so verify-full TLS works;
+any other mount, a writable one or a source outside `/etc/onesa` is ignored. Its backup
 freshness window defaults to two hours; `backup_max_age_seconds` in the private
 operations configuration may widen it (at most 35 days) to match a reviewed
 backup schedule. A failed backup still raises the alert immediately.
