@@ -22,6 +22,9 @@ status API returns 401. Access and ID tokens stay inside the callback handler.
 Logout checks the request origin and CSRF token, clears the application cookies
 and ends the Auth0 session with a fixed return to `/signed-out`.
 
+Under **Delivery & observability**, **PasoFi session replays** opens PasoFi’s
+replay view in Sentry. Viewing recordings requires Sentry project access.
+
 Dashboard HTML and the logout confirmation use `Referrer-Policy: same-origin`.
 This preserves the browser's exact Origin on a native form POST while suppressing
 referrers to other origins. The callback and authorization redirects retain
@@ -369,9 +372,10 @@ uses minimatch's native named exports. The already locked ESLint version is pinn
 in `package.json` so its exact-parent override remains reproducible. This is a
 consumer-specific change and does not replace every minimatch dependency globally.
 Run `npm --prefix onesa-portal-frontend run test:dependency-security` after
-a clean locked install. Its six cases check installed identities and upstream
+a clean locked install. Its eight matcher cases check installed identities and upstream
 integrity, legacy pattern behavior, actual ESLint enumeration and error detection,
-Redocly header matching, estree's native exports and bounded adverse preprocessing.
+Redocly header matching, estree's native exports, escaped literal boundaries and
+bounded adverse preprocessing, including long wildcard paths.
 The command is a mandatory named `Release requirement:` step before the asset tests;
 dependency audits and generated-contract checks remain separate requirements.
 Both the application and Oracle probe dependency stages copy `vendor/` before
@@ -382,16 +386,26 @@ cache, checks its installed consumers and verifies both commissioned source
 closures. It runs in the existing Oracle preparation suite after frontend install.
 
 The backend now carries its own independently packaged callable adapter for the
-same patched minimatch 11.0.1 implementation. Its exact ESLint consumers use the
+same patched minimatch 11.0.8 implementation. Its exact ESLint consumers use the
 callable interface, while TypeScript's parser retains the upstream named exports.
 Run `npm --prefix onesa-portal-backend run test:dependency-security` after
-a clean locked install. Five tests check the actual installed consumers, upstream
-integrity/license, ESLint file enumeration and errors, pattern behavior and bounded
-adverse preprocessing. Verification runs both frontend and backend suites. The
+a clean locked install. Seven tests check the actual installed consumers, upstream
+integrity/license, ESLint file enumeration and errors, pattern behavior, escaped
+literal boundaries and bounded adverse preprocessing. Verification runs both
+frontend and backend suites. The
 backend Docker stages copy the reviewed archive before `npm ci`; the final stage
 still omits development dependencies and removes the archive. Production package
 versions and integrity values remain unchanged. A fresh backend audit reports no
 findings; this does not replace image scanning or hosted acceptance.
+
+Both adapters and the separate native-export scopes pin minimatch 11.0.8 to cover
+[GHSA-cf2h-pxjq-68xw](https://github.com/isaacs/minimatch/security/advisories/GHSA-cf2h-pxjq-68xw)
+and [GHSA-c859-jr93-m5j4](https://github.com/isaacs/minimatch/security/advisories/GHSA-c859-jr93-m5j4).
+The upstream registry integrity and source commit are recorded in each adapter's
+`UPSTREAM.json`; the existing upstream license and adapter code remain unchanged.
+The historical Oracle source profiles keep their reviewed dependency pins. Their
+positive tests use immutable original wrapper fixtures, and negative tests reject
+the current upgraded dependency closure until a separate source review qualifies it.
 
 The explicit Oracle `frontend-nvidia-v1` profile adds anonymous public-renderer
 qualification while retaining the original presentation-only source gate.
@@ -941,6 +955,18 @@ summary states. Keep server rate limits intact; clear only the fixture's local l
 limiter between independent synthetic cases. Browser transport fixtures are not hosted
 authorization evidence. The full hosted CI and release qualification remain required.
 
+## Company administration workspace
+
+`test:workspace-drafts` also covers the administration navigation model: area
+grouping, role visibility, the managed-Identity staff exit, URL section meanings
+and dashboard destinations. After a production frontend build and browser
+installation, run `npm --prefix onesa-portal-frontend run test:admin-workspace`.
+It starts a synthetic loopback API and the production renderer, then checks the
+grouped areas, the Onesa Intranet links, phone section menu, URL state and history,
+role fallback, CSRF on sign-out, horizontal overflow and axe in Chromium, Firefox and WebKit at desktop and
+phone widths in both appearances. `ONESA_TEST_BROWSERS` narrows the engines. It reads
+no database or provider configuration and is not hosted authorization evidence.
+
 ## Static-first optional hero media
 
 The approved poster, framing and HTML heading remain the default. No approved video
@@ -1228,8 +1254,14 @@ the same recovery tick. A nonblocking kernel lock prevents a concurrent observer
 from treating a running invocation as interrupted; process exit releases the lock.
 Changed, malformed, aliased or unresolved custody holds
 future probe creation, preserving the record for owner inspection.
-An interrupted invocation that never becomes visible stays held for explicit
-reconciliation; repeated absence is never recorded as successful cleanup.
+An interrupted invocation that never becomes visible stays held through a
+five-minute grace period; absence is never recorded as successful cleanup. After
+it, a definitive "No such container" for the exact name plus a successful empty
+owner-label listing archives the record as `dependency-probe.released-<owner>.json`
+and reports `dependency_probe_released_absent` for a recovery-only tick. Any
+daemon error, timeout, unexpected output, existing archive, or a recent or
+future-dated record keeps the hold. That tick runs three one-second Docker
+commands and no probe, so the budget below is unchanged.
 The inspection also requires the expected image, Node metrics command, read-only
 root and automatic-removal flag. Foreign names, changed identities, daemon errors
 and ambiguous cleanup never authorize removal. Normal exits retain Docker's
@@ -1298,7 +1330,8 @@ It also checks file-sync/rename/directory-sync ordering before the fake provider
 and refuses delivery when durable persistence fails. All recipients and credentials
 are existing approved names or synthetic fixtures; no test message is sent.
 
-The approved infrastructure destination is `it-infrastructure@onesa.eu`, selected
+The approved infrastructure destination is `it.infrastructure@onesa.eu` (formerly
+`it-infrastructure@onesa.eu`, still accepted for retained attempts), selected
 with `OPERATIONS_NOTIFY_EMAIL` independently of application `NOTIFY_EMAIL`. An
 unset operations setting preserves the legacy fallback; an invalid or empty
 explicit value fails closed. The
@@ -1418,6 +1451,13 @@ image must pass before release. A source lock update does not update the serving
 or worker. Private `records/` owner inputs are excluded from the Docker build context.
 
 The current source candidate pins official Node 24.22.1 runtime images (21 October security patch), plus explicit musl and scanner Brotli package minima so cached older layers cannot satisfy the new runtime requirement. The scanner engine remains the reviewed ClamAV 1.4.6. Qualify the API, mail worker and scanner independently; a source lock patch does not update their serving containers. [Node maintainer advisory](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases) and [Brotli release](https://github.com/google/brotli/releases/tag/v1.2.1) provide provenance.
+
+The frontend and backend runtime stages also upgrade Alpine `libcrypto3` and
+`libssl3`, requiring at least `3.5.9-r2` for CVE-2026-124709, as recorded in the
+[Alpine 3.24 security database](https://secdb.alpinelinux.org/v3.24/main.json).
+This package correction retains the pinned Node base. Rebuild and scan each
+resulting runtime image before release; source constraints do not update a
+serving image or establish a clean scan.
 
 ## Owner-run frontend boundary regressions
 

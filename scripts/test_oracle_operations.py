@@ -9,6 +9,7 @@ import os
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 import uuid
 from pathlib import Path
@@ -677,8 +678,203 @@ class DependencyProbeCleanup(unittest.TestCase):
             self.assertTrue(monitor.sample_dependencies({"image": self.image})["dependency_probe_recovery_only"])
             acquire.assert_not_called()
 
+    def retain_pending(self, age):
+        pending = {"schema_version": 1, "name": self.name, "owner": self.owner,
+                   "image": self.image, "command": self.command}
+        monitor.retain_dependency_probe(pending)
+        moment = time.time() - age
+        os.utime(monitor.dependency_probe_marker(), (moment, moment))
+        return pending
+
+    def absent(self, name=None):
+        return self.result(code=1, out=b"\n", error=(
+            "Error response from daemon: No such container: " + (name or self.name)).encode())
+
+    def docker(self, *, inspect=None, labelled=None, calls=None):
+        """Docker 29 replies: nothing is registered unless a case says otherwise."""
+        def execute(command, *, timeout, **_kwargs):
+            if calls is not None:
+                calls.append(command)
+            self.assertEqual(timeout, monitor.PROBE_CLEANUP_COMMAND_SECONDS)
+            if command[:2] == ["docker", "inspect"] and monitor.PROBE_INSPECT_FORMAT in command:
+                return self.absent()
+            if command[:2] == ["docker", "inspect"]:
+                self.assertEqual(command, ["docker", "inspect", "--type=container",
+                                           "--format", "{{.Id}}", self.name])
+                response = inspect or self.absent()
+            else:
+                self.assertEqual(command, [
+                    "docker", "ps", "--all", "--quiet", "--no-trunc", "--filter",
+                    "label=" + monitor.PROBE_OWNER_LABEL + "=" + self.owner,
+                ])
+                response = labelled or self.result()
+            if isinstance(response, BaseException):
+                raise response
+            return response
+        return execute
+
+    def archived(self):
+        return sorted(p.name for p in monitor.STATE.glob("dependency-probe.released-*"))
+
+    def test_definitively_absent_probe_is_released_after_the_grace_period(self):
+        pending = self.retain_pending(monitor.PROBE_ABSENCE_GRACE_SECONDS + 1)
+        original = monitor.dependency_probe_marker().read_bytes()
+        calls = []
+        with patch.object(monitor.subprocess, "run", side_effect=self.docker(calls=calls)), \
+             patch.object(monitor, "run") as acquire:
+            self.assertEqual(monitor.sample_dependencies({"image": self.image}), {
+                "database_available": False, "scanner_ready": False,
+                "dependency_probe_recovery_only": True, "dependency_probe_released_absent": True,
+            })
+            acquire.assert_not_called()
+        self.assertEqual([c[1] for c in calls], ["inspect", "inspect", "ps"])
+        self.assertNotIn("rm", [c[1] for c in calls])
+        self.assertIsNone(monitor.read_dependency_probe())
+        archive = monitor.STATE / ("dependency-probe.released-" + pending["owner"] + ".json")
+        self.assertEqual(archive.read_bytes(), original)
+        self.assertEqual(archive.stat().st_mode & 0o777, 0o600)
+        with patch.object(monitor, "run", return_value=json.dumps(DEPENDENCY_SUCCESS).encode()) as acquire:
+            self.assertEqual(monitor.sample_dependencies({"image": self.image}), DEPENDENCY_SUCCESS)
+            self.assertEqual(acquire.call_count, 1)
+        self.assertEqual(self.archived(), [archive.name])
+
+    def test_recent_or_future_dated_absence_keeps_custody(self):
+        for age in (0, monitor.PROBE_ABSENCE_GRACE_SECONDS - 30, -3600):
+            with self.subTest(age=age):
+                pending = self.retain_pending(age)
+                calls = []
+                with patch.object(monitor.subprocess, "run", side_effect=self.docker(calls=calls)), \
+                     patch.object(monitor, "run") as acquire:
+                    self.assertTrue(monitor.sample_dependencies(
+                        {"image": self.image})["dependency_probe_cleanup_failed"])
+                    acquire.assert_not_called()
+                self.assertEqual([c[1] for c in calls], ["inspect"])
+                self.assertEqual(monitor.read_dependency_probe(), pending)
+                self.assertEqual(self.archived(), [])
+                monitor.dependency_probe_marker().unlink()
+
+    def test_ambiguous_docker_answers_keep_custody(self):
+        identifier = ("c" * 64 + "\n").encode()
+        cases = {
+            "daemon unreachable": {"inspect": self.result(code=1, error=(
+                b"Cannot connect to the Docker daemon at unix:///var/run/docker.sock."))},
+            "permission denied": {"inspect": self.result(code=1, error=b"permission denied")},
+            "another name": {"inspect": self.absent("onesa-metrics-" + "d" * 32)},
+            "present by name": {"inspect": self.result(out=identifier)},
+            "unexpected inspect output": {"inspect": self.result(code=1, out=b"[{}]", error=(
+                "Error response from daemon: No such container: " + self.name).encode())},
+            "inspect timeout": {"inspect": subprocess.TimeoutExpired(["docker"], 1)},
+            "inspect os error": {"inspect": OSError("private-provider-detail")},
+            "present by label": {"labelled": self.result(out=identifier)},
+            "label daemon error": {"labelled": self.result(code=1, error=b"Cannot connect")},
+            "label warning": {"labelled": self.result(error=b"WARNING: unexpected")},
+            "label timeout": {"labelled": subprocess.TimeoutExpired(["docker"], 1)},
+        }
+        for case, responses in cases.items():
+            with self.subTest(case=case):
+                pending = self.retain_pending(monitor.PROBE_ABSENCE_GRACE_SECONDS + 60)
+                with patch.object(monitor.subprocess, "run", side_effect=self.docker(**responses)), \
+                     patch.object(monitor, "run") as acquire:
+                    self.assertEqual(monitor.sample_dependencies({"image": self.image}), {
+                        "database_available": False, "scanner_ready": False,
+                        "dependency_probe_cleanup_failed": True,
+                    })
+                    acquire.assert_not_called()
+                self.assertEqual(monitor.read_dependency_probe(), pending)
+                self.assertEqual(self.archived(), [])
+                monitor.dependency_probe_marker().unlink()
+
+    def test_concurrent_lock_holder_prevents_release(self):
+        pending = self.retain_pending(monitor.PROBE_ABSENCE_GRACE_SECONDS + 60)
+        with monitor.dependency_probe_lock(), \
+             patch.object(monitor.subprocess, "run") as execute, \
+             patch.object(monitor, "run") as acquire:
+            self.assertEqual(monitor.sample_dependencies({"image": self.image}), {
+                "database_available": False, "scanner_ready": False,
+                "dependency_probe_busy": True,
+            })
+            execute.assert_not_called()
+            acquire.assert_not_called()
+        self.assertEqual(monitor.read_dependency_probe(), pending)
+        self.assertEqual(self.archived(), [])
+
+    def test_existing_archive_is_never_replaced(self):
+        pending = self.retain_pending(monitor.PROBE_ABSENCE_GRACE_SECONDS + 60)
+        archive = monitor.STATE / ("dependency-probe.released-" + pending["owner"] + ".json")
+        archive.write_bytes(b"earlier-record")
+        with patch.object(monitor.subprocess, "run", side_effect=self.docker()):
+            self.assertTrue(monitor.sample_dependencies({"image": self.image})["dependency_probe_cleanup_failed"])
+        self.assertEqual(archive.read_bytes(), b"earlier-record")
+        self.assertEqual(monitor.read_dependency_probe(), pending)
+
 
 class BackendMonitoring(unittest.TestCase):
+    def test_backup_freshness_window_is_bounded_and_configurable(self):
+        self.assertEqual(monitor.backup_max_age({}), 7200)
+        self.assertEqual(monitor.backup_max_age({"backup_max_age_seconds": 33 * 86400}), 33 * 86400)
+        for invalid in (60, 36 * 86400, "2851200", 7200.0, True, None):
+            with self.assertRaises(ValueError):
+                monitor.backup_max_age({"backup_max_age_seconds": invalid})
+        metrics = {
+            "worker_required": True, "worker_healthy": True, "signature_current": True,
+            "backup_failed": False, "backup_age_seconds": 3 * 86400, "disk_used_percent": 20,
+            "memory_available_bytes": 2**30, "worker_restart_count": 0,
+            "previous_restart_count": 0, "scanner_ready": True, "database_available": True,
+        }
+        self.assertTrue(monitor.evaluate(metrics)["backup-failed"])
+        widened = {**metrics, "backup_max_age_seconds": 33 * 86400}
+        self.assertFalse(monitor.evaluate(widened)["backup-failed"])
+        self.assertTrue(monitor.evaluate({**widened, "backup_age_seconds": 34 * 86400})["backup-failed"])
+        self.assertTrue(monitor.evaluate({**widened, "backup_failed": True})["backup-failed"])
+
+    def test_dependency_probe_joins_only_the_workers_private_database_network(self):
+        attached = {"NetworkSettings": {"Networks": {
+            "onesa-portal-oracle-production_worker_egress": {},
+            "onesa-portal-database-production": {},
+        }}}
+        self.assertEqual(monitor.database_network(attached), ("--network", "onesa-portal-database-production"))
+        for worker in ({}, {"NetworkSettings": {"Networks": {"bridge": {}}}}, {"NetworkSettings": None}):
+            self.assertEqual(monitor.database_network(worker), ())
+        ca = {"Type": "bind", "Source": "/etc/onesa/production-databases/portal/server.crt",
+              "Destination": "/run/onesa/portal-db-ca.crt", "RW": False}
+        attached = {**attached, "Mounts": [
+            {"Type": "volume", "Source": "/var/lib/docker/volumes/socket/_data",
+             "Destination": "/run/onesa-scanner", "RW": False}, ca]}
+        self.assertEqual(monitor.database_network(attached), (
+            "--network", "onesa-portal-database-production",
+            "-v", "/etc/onesa/production-databases/portal/server.crt:/run/onesa/portal-db-ca.crt:ro",
+        ))
+        # Only the worker's own read-only CA bind mount under /etc/onesa is reused.
+        for unsafe in ({**ca, "RW": True}, {**ca, "Type": "volume"}, {**ca, "Source": "/root/server.crt"},
+                       {**ca, "Source": "/etc/onesa/../shadow"}, {**ca, "Destination": "/run/other.crt"},
+                       {**ca, "Source": "/etc/onesa/a.crt:/etc/passwd"}):
+            self.assertEqual(
+                monitor.database_network({**attached, "Mounts": [unsafe]}),
+                ("--network", "onesa-portal-database-production"),
+            )
+        commands = []
+
+        def acquire(command, timeout):
+            commands.append(command)
+            return json.dumps(DEPENDENCY_SUCCESS).encode()
+
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(monitor, "STATE", Path(directory)),
+            patch.object(monitor, "run", side_effect=acquire),
+        ):
+            os.chmod(directory, 0o700)
+            self.assertEqual(
+                monitor.sample_dependencies({"image": "synthetic-image"}, monitor.database_network(attached)),
+                DEPENDENCY_SUCCESS,
+            )
+        command = commands[0]
+        self.assertEqual(command[command.index("--network") + 1], "onesa-portal-database-production")
+        self.assertIn("/etc/onesa/production-databases/portal/server.crt:/run/onesa/portal-db-ca.crt:ro", command)
+        self.assertLess(command.index("--network"), command.index("--entrypoint"))
+        self.assertEqual(command.count("--network"), 1)
+        self.assertEqual(command[command.index("--entrypoint") + 2:], ["synthetic-image", "metrics.mjs"])
+
     def test_optional_monitor_only_samples_backends_when_enabled(self):
         original_read = Path.read_text
 

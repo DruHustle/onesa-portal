@@ -14,16 +14,15 @@ Set ONESA_IDENTITY_ADMINISTRATION=external on a paired candidate Portal API and 
 
 The optional managed Portal login uses Authorization Code with S256 PKCE and an independent confidential client. Apply migrations 020 through 022 and reapply the normal restricted runtime-role grants before starting the compatible API. Set ONESA_IDENTITY_PORTAL_LOGIN=managed in both deployments. The frontend and backend require the same ONESA_IDENTITY_ISSUER. The API additionally needs ONESA_IDENTITY_PORTAL_CLIENT_ID, ONESA_IDENTITY_PORTAL_CLIENT_SECRET and ONESA_IDENTITY_PORTAL_AUDIENCE. Register the exact callback at the Portal origin /api/v1/auth/managed/callback. Give the client its own resource identifier and enable the reviewed provider policy and MFA Actions in that environment.
 
-In managed mode the normal `/account` bookmark opens the configured Identity account page, and `/account/register` opens its signup flow. Existing emailed Portal proofs and in-progress product interactions finish on their original origin. The staff workspace continues through its own Portal client and callback.
+In managed mode the normal `/account` bookmark opens the configured Identity account page, and `/account/register` opens its signup flow. Existing emailed Portal proofs and in-progress product interactions finish on their original origin. Signed-out staff can choose **Sign in with Onesa** or **Request administrator access** from `/admin`. Sign-in returns through the Portal client and callback to the requested workspace. Registration returns to the Portal approval page, where approved staff can start sign-in when ready.
 
 The callback verifies both token signatures with RS256, nonce, state, issuer, its own audience and the same subject. It resolves the signed stable Onesa user ID to an existing enabled Portal record and checks the provider's Portal-specific role against the local role. Only Identity's verified mapping may supply that UUID. A Portal session is bounded by the remaining signed grant, the original factor lifetime and a five-minute maximum. The API can serve an existing grant during issuer downtime and after an API restart. A cookie rotation cannot extend its deadline. Failed exchanges preserve the local Portal bookmark for retry. New authorization and sensitive actions requiring fresh provider MFA remain unavailable during an outage. For governance reviews and privacy operations, the user confirms each exact mutation through a fresh primary authentication and MFA challenge. The Identity Actions must support the operation-specific ACR and sign the OIDC nonce into the Portal access token's `https://onesa.eu/claims/operation_mfa_nonce` claim. Verify one complete governance confirmation in the target tenant before enabling managed login for operators. Sessions created before migration 021 require a fresh sign-in for these operations.
 
 For a new Portal administrator, Identity supplies an audience-specific signed `https://onesa.eu/claims/portal_staff_registration` approval. On first sign-in Portal requires the sole Portal `administrator` role, a signed verified email address, a stable Onesa UUID and MFA completed in the last five minutes. It creates the local staff record and session in one transaction. Existing email collisions, prior rejected applications, disabled staff and role changes require reconciliation. Subsequent sessions for centrally provisioned staff must use the bound issuer and subject. These records have no Portal password or local MFA credential and cannot start a legacy session after a rollback.
 
 Before returning approvals to the legacy database, reconcile all Identity changes since cutover, including suspensions, revocations, new accounts and grants. Verify the result against the current Identity audit history. Switching the flag restores routing only. Operators must synchronize the current account data separately.
-
 Onesa Account is the human identity service for Company Portal, AI Platform,
-Robot, Smart Farmer, Drone, Smart Logistics, Onesa Mobile, Smart Factory and
+Robot, Onesa Farmer, Drone, Onesa Logistics, Onesa Mobile, Onesa Factory and
 PasoFi. The shared sign-in page is `https://portal.onesa.eu/account`. The
 protocol issuer remains `https://portal.onesa.eu/api/v1/identity`, keeping
 the existing issuer and user identifiers stable. This describes the target
@@ -80,7 +79,7 @@ their original transaction. Public Docs remain public.
 Use the stable pair of issuer and subject as the identity key. Link an existing
 local identity using authenticated proof of both accounts or an operator-reviewed
 mapping with recorded ownership evidence. Preserve its original local user ID
-and foreign keys. An email match is insufficient. For Smart Farmer this includes
+and foreign keys. An email match is insufficient. For Onesa Farmer this includes
 historic farms, sole-owner access, authorship and device-bound offline data.
 A new farm invitation alone cannot restore the original identity.
 

@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {S3Client,PutObjectCommand,GetObjectCommand,ListObjectsV2Command,DeleteObjectCommand} from '@aws-sdk/client-s3';
 const MAX=64*1024*1024,PREFIX='.onesa-portal-backups/v1/';
-const RETENTION_DAYS = 7;
+// Matches the retention operated on the VM since November 2026 (90 days).
+const RETENTION_DAYS = 90;
 const MINIMUM_PORTAL_ARCHIVES = 3;
 const PORTAL_ARCHIVE = /^\.onesa-portal-backups\/v1\/[a-f0-9]{32}\.json$/;
 function olderPortalArchives(entries, currentObject, now) {

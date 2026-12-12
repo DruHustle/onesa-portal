@@ -1,5 +1,5 @@
 .section{display:grid;overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,6vw,88px);align-items:center;margin-block:48px 64px;scroll-margin-top:100px}
-.copy{min-width:0}.copy h2{font-size:clamp(2rem,4vw,3.6rem);line-height:1.08;max-width:16ch;text-wrap:balance}.copy>p:not(:first-child){color:var(--muted);max-width:52ch}.link{display:inline-flex;align-items:center;gap:24px;min-height:48px;font-weight:600}
+.copy{min-width:0}.copy h2{font-size:clamp(2rem,4vw,3.6rem);line-height:1.08;max-width:16ch;text-wrap:balance}.copy>p:not(:first-child){color:var(--muted);max-width:52ch}.link{display:inline-flex;align-items:center;gap:10px;min-height:48px;font-weight:600}
 .assembly{margin:0;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:20px;background:var(--paper)}
 .assembly picture{display:block}.assembly img{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover}
 .pillars{grid-column:1/-1;min-width:0}.pillars header{max-width:76ch;margin-bottom:28px}.pillars h3{font-size:clamp(1.6rem,3vw,2.4rem);line-height:1.15;margin-bottom:16px}.pillars p{color:var(--muted);line-height:1.7}

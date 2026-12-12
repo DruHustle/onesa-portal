@@ -1,9 +1,9 @@
-.footer { padding: 64px max(6vw, 24px) 20px; background: #081b32; color: #c2cfdf; border-block-start: 1px solid #ffffff26; }
+.footer { padding: 64px var(--onesa-inline, max(6vw, 24px)) 20px; background: #081b32; color: #c2cfdf; border-block-start: 1px solid #ffffff26; }
 .grid { display: grid; grid-template-columns: 1.6fr repeat(3, minmax(0, 1fr)); gap: clamp(24px, 4vw, 64px); padding-block-end: 48px; }
 .brand, .group { min-width: 0; }
 .brand > a:first-child { color: #fff; width: fit-content; min-height: 44px; }
 .tagline { max-width: 27ch; margin-block: 20px; font-size: 1rem; line-height: 1.6; }
-.contact { display: inline-flex; align-items: center; gap: 16px; min-height: 44px; color: #fff; font-weight: 600; font-size: .875rem; }
+.contact { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: #fff; font-weight: 600; font-size: .875rem; }
 .brand address { max-width: 34ch; margin-block-start: 20px; color: #a3b8cf; font-size: .8125rem; font-style: normal; line-height: 1.75; }
 .group h2 { margin: 6px 0 18px; color: #fff; font-size: .75rem; line-height: 1.6; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
 .group ul { list-style: none; padding: 0; margin: 0; }

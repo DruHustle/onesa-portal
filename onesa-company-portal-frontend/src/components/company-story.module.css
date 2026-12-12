@@ -28,11 +28,32 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
   gap: 48px;
+  align-items: start;
   border-top: 1px solid var(--line);
-  padding-top: 40px;
+  padding-top: 48px;
 }
 .leadership h3 {
-  margin-top: 0;
+  margin: 0 0 16px;
+  font-size: clamp(1.35rem, 2vw, 1.6rem);
+}
+.leadership > div:first-child > h2 {
+  margin: 0 0 8px;
+  font-size: clamp(1.75rem, 2.6vw, 2.25rem);
+}
+.leadership > div:first-child > :global(.eyebrow) {
+  margin: 0 0 8px;
+}
+.leadership > div:first-child > p:last-child {
+  margin: 0;
+}
+.story > section > a,
+.leadership a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.story > section > a {
+  margin-top: 8px;
 }
 .portrait {
   display: block;
