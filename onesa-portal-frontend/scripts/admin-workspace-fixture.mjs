@@ -90,7 +90,9 @@ export async function startAdminFixture({ port = 3358, managed = true, environme
     env: { PATH: process.env.PATH, NODE_ENV: "production", PUBLIC_ORIGIN: origin, BACKEND_URL: "http://127.0.0.1:" + api.address().port,
       ONESA_IDENTITY_PORTAL_LOGIN: managed ? "managed" : "local", ONESA_IDENTITY_ISSUER: "https://provider.example.invalid/",
       ONESA_IDENTITY_UI_ORIGIN: "https://identity.example.invalid", ACCESS_REGISTRATION_ENABLED: "false",
-      ...(environment ? { VERCEL_ENV: environment } : {}), NEXT_TELEMETRY_DISABLED: "1" },
+      ...(environment ? { VERCEL_ENV: environment } : {}),
+      // Portal-local staff administration exists only in the isolated loopback fixture.
+      ...(managed ? {} : { ENGINEERING_LEGACY_TEST_FIXTURE: "true" }), NEXT_TELEMETRY_DISABLED: "1" },
     stdio: ["ignore", "ignore", "inherit"],
   });
   const deadline = Date.now() + 30_000;

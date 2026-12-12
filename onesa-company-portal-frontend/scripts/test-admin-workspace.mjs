@@ -146,7 +146,7 @@ try {
   await managed.stop();
 }
 
-// Portal-local user administration keeps "Staff and access" as a section.
+// Portal-local user administration (isolated loopback fixture only) keeps "Staff and access" as a section.
 const local = await startAdminFixture({ port: 3369, managed: false });
 try {
   browser = await chromium.launch();
