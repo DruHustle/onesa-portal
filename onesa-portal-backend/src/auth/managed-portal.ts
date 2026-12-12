@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import * as oidc from "openid-client";
 import { createRemoteJWKSet, customFetch, jwtVerify } from "jose";
@@ -9,6 +10,7 @@ import { setSessionCookie } from "./session-cookie.js";
 import { env } from "../config/env.js";
 import { HttpError } from "../services/workflows.js";
 import { roles } from "../access/roles.js";
+import { sendSignInPage } from "./sign-in-page.js";
 
 const prefix = "/api/v1/auth/managed";
 const cookieName = "onesa_portal_login";
@@ -31,6 +33,12 @@ const denied = () =>
     "PORTAL_ACCESS",
     "An approved Portal role and recent MFA are required.",
   );
+const expired = () =>
+  new HttpError(
+    403,
+    "PORTAL_SIGN_IN_EXPIRED",
+    "This sign-in attempt expired. Start again from the Portal.",
+  );
 const legacyStaffCredentials = new Set([
   "login",
   "startMfaEnrollment",
@@ -45,8 +53,12 @@ const legacyStaffCredentials = new Set([
 export function legacyStaffCredentialOperation(id?: string) {
   return id !== undefined && legacyStaffCredentials.has(id);
 }
-export function managedPortalEnabled() {
+export function legacyPortalAuthenticationDisabled() {
   return process.env.ONESA_IDENTITY_PORTAL_LOGIN === "managed";
+}
+export function managedPortalEnabled() {
+  return legacyPortalAuthenticationDisabled() ||
+    process.env.ONESA_IDENTITY_PORTAL_LOGIN === "transition";
 }
 
 export function portalReturnPath(value: unknown) {
@@ -77,6 +89,11 @@ export function managedConfig() {
     throw Error(
       "Managed Portal login requires absolute HTTPS Portal and issuer origins",
     );
+  const secretFile = process.env.ONESA_IDENTITY_PORTAL_CLIENT_SECRET_FILE;
+  const secretValue = process.env.ONESA_IDENTITY_PORTAL_CLIENT_SECRET;
+  if (secretFile && secretValue)
+    throw Error("Configure one managed Portal client secret source");
+
   return {
     issuer,
     clientId: z
@@ -84,10 +101,12 @@ export function managedConfig() {
       .min(1)
       .max(200)
       .parse(process.env.ONESA_IDENTITY_PORTAL_CLIENT_ID),
-    secret: z
-      .string()
-      .min(32)
-      .parse(process.env.ONESA_IDENTITY_PORTAL_CLIENT_SECRET),
+    secret: z.string().min(32).parse(
+      secretFile ? readFileSync(secretFile, "utf8").trimEnd() : secretValue,
+    ),
+    tokenAuthMethod: z.enum(["client_secret_basic", "client_secret_post"])
+      .default("client_secret_basic")
+      .parse(process.env.ONESA_IDENTITY_PORTAL_TOKEN_AUTH_METHOD),
     audience: z
       .string()
       .min(1)
@@ -128,6 +147,34 @@ type Principal = {
 export interface PortalProvider {
   authorize(flow: Flow): Promise<string>;
   redeem(url: URL, flow: Flow): Promise<Principal>;
+}
+
+// Auth0 adds its own /userinfo endpoint to the audience whenever `openid` is
+// requested, so a Portal access token arrives as [Portal API, …/userinfo].
+// Provisioning still refuses a token that was also issued for another API.
+export function portalAudienceOnly(aud: unknown, audience: string) {
+  const list: unknown[] = Array.isArray(aud) ? aud : [aud];
+  return (
+    list.length <= 2 &&
+    list.includes(audience) &&
+    list.every((entry) => entry === audience || userinfoAudience(entry))
+  );
+}
+function userinfoAudience(value: unknown) {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      url.pathname === "/userinfo" &&
+      !url.search &&
+      !url.hash &&
+      !url.username &&
+      !url.password
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function portalClaims(
@@ -193,7 +240,9 @@ export function portalProvider(
             client_secret: config.secret,
             id_token_signed_response_alg: "RS256",
           },
-          oidc.ClientSecretBasic(config.secret),
+          config.tokenAuthMethod === "client_secret_post"
+            ? oidc.ClientSecretPost(config.secret)
+            : oidc.ClientSecretBasic(config.secret),
           {
             timeout: 5,
             execute: [oidc.enableNonRepudiationChecks],
@@ -281,7 +330,7 @@ export function portalProvider(
       const roleClaims = payload[ns + "roles"];
       if (
         payload[ns + "portal_staff_registration"] === true &&
-        payload.aud === config.audience &&
+        portalAudienceOnly(payload.aud, config.audience) &&
         Array.isArray(productClaims) &&
         productClaims.length === 1 &&
         Array.isArray(roleClaims) &&
@@ -413,143 +462,174 @@ export function registerManagedPortal(
       },
     );
   });
+  // The callback is only reached by a browser navigation from the identity
+  // provider: render its refusals as a page rather than API error JSON.
   app.get(
     prefix + "/callback",
     { schema: { hide: true }, logLevel: "silent" },
     async (req, reply) => {
-      const query = req.query as { state?: string };
-      if (typeof query.state !== "string" || query.state.length > 256)
-        throw denied();
-      const stepCookie = operationCookie(query.state);
-      const name = req.cookies[stepCookie] ? stepCookie : cookieName;
-      const cookie = req.cookies[name];
+      const step =
+        req.cookies[
+          operationCookie(
+            String((req.query as { state?: unknown }).state ?? ""),
+          )
+        ];
+      try {
+        return await callback(req, reply);
+      } catch (error) {
+        if (!(error instanceof HttpError)) throw error;
+        if (step || error.code === "STEP_UP_FAILED")
+          return sendSignInPage(reply, "verification");
+        const restart = prefix + "/start?next=%2Fadmin";
+        if (error.status === 503)
+          return sendSignInPage(reply, "retry", restart);
+        if (error.code === "PORTAL_SIGN_IN_EXPIRED")
+          return sendSignInPage(reply, "expired", restart);
+        if (error.status === 403)
+          return sendSignInPage(reply, "access", restart);
+        throw error;
+      }
+    },
+  );
+  async function callback(req: FastifyRequest, reply: FastifyReply) {
+    const query = req.query as { state?: string };
+    if (typeof query.state !== "string" || query.state.length > 256)
+      throw expired();
+    const stepCookie = operationCookie(query.state);
+    const name = req.cookies[stepCookie] ? stepCookie : cookieName;
+    const cookie = req.cookies[name];
+    if (
+      !cookie ||
+      !/^[0-9a-f]{64}$/.test(cookie) ||
+      typeof query.state !== "string"
+    )
+      throw expired();
+    const row = (
+      await db.query(
+        "DELETE FROM portal_login_transactions WHERE browser_hash=$1 AND state=$2 AND expires_at>now() RETURNING *",
+        [hash(cookie), query.state],
+      )
+    ).rows[0];
+    if (!row || Boolean(row.operation_challenge) !== (name === stepCookie))
+      throw expired();
+    reply.clearCookie(name, cookieOptions);
+    const operation = row.operation_challenge
+      ? (
+          await db.query(
+            `SELECT extract(epoch FROM started_at)::bigint AS started FROM portal_operation_challenges
+          WHERE challenge_hash=$1 AND expires_at>now() AND started_at IS NOT NULL AND verified_at IS NULL`,
+            [row.operation_challenge],
+          )
+        ).rows[0]
+      : null;
+    if (row.operation_challenge && !operation) throw failedProof();
+    let principal: Principal;
+    try {
+      const url = new URL(config.callback);
+      url.search = new URL(req.raw.url!, "https://portal.invalid").search;
+      principal = await client.redeem(url, {
+        state: row.state,
+        nonce: row.nonce,
+        verifier: decrypt(row.encrypted_verifier),
+        ...(operation ? { operationStartedAt: Number(operation.started) } : {}),
+      });
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 403) throw error;
+      if (operation) throw unavailable();
+      // The provider refused the grant (for example no approved Portal
+      // product): retrying the same account cannot succeed.
       if (
-        !cookie ||
-        !/^[0-9a-f]{64}$/.test(cookie) ||
-        typeof query.state !== "string"
+        new URL(req.raw.url!, "https://portal.invalid").searchParams.get(
+          "error",
+        ) === "access_denied"
       )
         throw denied();
-      const row = (
-        await db.query(
-          "DELETE FROM portal_login_transactions WHERE browser_hash=$1 AND state=$2 AND expires_at>now() RETURNING *",
-          [hash(cookie), query.state],
-        )
-      ).rows[0];
-      if (!row || Boolean(row.operation_challenge) !== (name === stepCookie))
-        throw denied();
-      reply.clearCookie(name, cookieOptions);
-      const operation = row.operation_challenge
-        ? (
-            await db.query(
-              `SELECT extract(epoch FROM started_at)::bigint AS started FROM portal_operation_challenges
-          WHERE challenge_hash=$1 AND expires_at>now() AND started_at IS NOT NULL AND verified_at IS NULL`,
-              [row.operation_challenge],
-            )
-          ).rows[0]
-        : null;
-      if (row.operation_challenge && !operation) throw failedProof();
-      let principal: Principal;
-      try {
-        const url = new URL(config.callback);
-        url.search = new URL(req.raw.url!, "https://portal.invalid").search;
-        principal = await client.redeem(url, {
-          state: row.state,
-          nonce: row.nonce,
-          verifier: decrypt(row.encrypted_verifier),
-          ...(operation
-            ? { operationStartedAt: Number(operation.started) }
-            : {}),
-        });
-      } catch (error) {
-        if (error instanceof HttpError && error.status === 403) throw error;
-        if (operation) throw unavailable();
-        // The retry target is a previously validated Portal path retained server-side.
-        return reply.redirect(
-          prefix + "/retry?next=" + encodeURIComponent(row.return_path),
-          303,
-        );
-      }
-      if (operation) {
-        await transaction(async (c) => {
-          const verified = await c.query(
-            `UPDATE portal_operation_challenges p
+      // The retry target is a previously validated Portal path retained server-side.
+      return reply.redirect(
+        prefix + "/retry?next=" + encodeURIComponent(row.return_path),
+        303,
+      );
+    }
+    if (operation) {
+      await transaction(async (c) => {
+        const verified = await c.query(
+          `UPDATE portal_operation_challenges p
               SET verified_at=now(), expires_at=least(p.expires_at,to_timestamp($6),now()+interval '90 seconds')
               FROM sessions s JOIN users u ON u.id=s.user_id
               WHERE p.challenge_hash=$1 AND p.session_hash=s.token_hash AND p.expires_at>now()
               AND p.verified_at IS NULL AND NOT u.disabled AND u.id=$2 AND s.managed_subject=$3
               AND s.managed_issuer=$4 AND s.managed_role=u.role AND u.role=ANY($5::text[])
               AND s.expires_at>now() AND s.managed_expires_at>now() AND to_timestamp($6)>now()`,
-            [
-              row.operation_challenge,
-              principal.id,
-              principal.subject,
-              config.issuer,
-              principal.roles,
-              principal.expires,
-            ],
-          );
-          if (!verified.rowCount) throw failedProof();
-        });
-        return reply.redirect("/admin/step-up-complete", 303);
-      }
-      const session = token(),
-        csrf = token();
-      await transaction(async (c) => {
-        if (principal.registrationEmail) {
-          const inserted = await c.query(
-            `INSERT INTO users(id,email,password_hash,role,managed_staff_issuer,managed_staff_subject)
+          [
+            row.operation_challenge,
+            principal.id,
+            principal.subject,
+            config.issuer,
+            principal.roles,
+            principal.expires,
+          ],
+        );
+        if (!verified.rowCount) throw failedProof();
+      });
+      return reply.redirect("/admin/step-up-complete", 303);
+    }
+    const session = token(),
+      csrf = token();
+    await transaction(async (c) => {
+      if (principal.registrationEmail) {
+        const inserted = await c.query(
+          `INSERT INTO users(id,email,password_hash,role,managed_staff_issuer,managed_staff_subject)
              SELECT $1,$2,'!managed:','administrator',$3,$4
              WHERE NOT EXISTS (SELECT 1 FROM users WHERE lower(email)=$2)
                AND NOT EXISTS (SELECT 1 FROM access_registrations WHERE email=$2 AND audience='admin' AND state='rejected')
              ON CONFLICT DO NOTHING RETURNING id`,
-            [
-              principal.id,
-              principal.registrationEmail,
-              config.issuer,
-              principal.subject,
-            ],
-          );
-          if (inserted.rowCount) {
-            await c.query(
-              "INSERT INTO audit(actor_id,action,request_id) VALUES($1,'auth.managed_staff_provisioned',$2)",
-              [principal.id, req.id],
-            );
-          }
-        }
-        const user = (
-          await c.query(
-            `SELECT role FROM users WHERE id=$1 AND NOT disabled AND
-             (managed_staff_issuer IS NULL OR (managed_staff_issuer=$2 AND managed_staff_subject=$3)) FOR SHARE`,
-            [principal.id, config.issuer, principal.subject],
-          )
-        ).rows[0];
-        if (
-          !user ||
-          !principal.roles.includes(user.role) ||
-          principal.expires <= Date.now() / 1000
-        )
-          throw denied();
-        await c.query(
-          "INSERT INTO sessions(token_hash,user_id,csrf,expires_at,managed_expires_at,managed_role,managed_subject,managed_issuer) VALUES($1,$2,$3,to_timestamp($4),to_timestamp($4),$5,$6,$7)",
           [
-            hash(session),
             principal.id,
-            csrf,
-            principal.expires,
-            user.role,
-            principal.subject,
+            principal.registrationEmail,
             config.issuer,
+            principal.subject,
           ],
         );
+        if (inserted.rowCount) {
+          await c.query(
+            "INSERT INTO audit(actor_id,action,request_id) VALUES($1,'auth.managed_staff_provisioned',$2)",
+            [principal.id, req.id],
+          );
+        }
+      }
+      const user = (
         await c.query(
-          "INSERT INTO audit(actor_id,action,request_id) VALUES($1,'auth.managed_login',$2)",
-          [principal.id, req.id],
-        );
-      });
-      setSessionCookie(reply, session, false, principal.mfaTime * 1000);
-      return reply.redirect(row.return_path, 303);
-    },
-  );
+          `SELECT role FROM users WHERE id=$1 AND NOT disabled AND
+             (managed_staff_issuer IS NULL OR (managed_staff_issuer=$2 AND managed_staff_subject=$3)) FOR SHARE`,
+          [principal.id, config.issuer, principal.subject],
+        )
+      ).rows[0];
+      if (
+        !user ||
+        !principal.roles.includes(user.role) ||
+        principal.expires <= Date.now() / 1000
+      )
+        throw denied();
+      await c.query(
+        "INSERT INTO sessions(token_hash,user_id,csrf,expires_at,managed_expires_at,managed_role,managed_subject,managed_issuer) VALUES($1,$2,$3,to_timestamp($4),to_timestamp($4),$5,$6,$7)",
+        [
+          hash(session),
+          principal.id,
+          csrf,
+          principal.expires,
+          user.role,
+          principal.subject,
+          config.issuer,
+        ],
+      );
+      await c.query(
+        "INSERT INTO audit(actor_id,action,request_id) VALUES($1,'auth.managed_login',$2)",
+        [principal.id, req.id],
+      );
+    });
+    setSessionCookie(reply, session, false, principal.mfaTime * 1000);
+    return reply.redirect(row.return_path, 303);
+  }
   app.get(
     prefix + "/retry",
     { schema: { hide: true }, logLevel: "silent" },
@@ -559,15 +639,7 @@ export function registerManagedPortal(
         prefix +
         "/start?next=" +
         encodeURIComponent(next).replaceAll("'", "%27");
-      return reply
-        .code(503)
-        .header("referrer-policy", "no-referrer")
-        .type("text/html; charset=utf-8")
-        .send(
-          '<!doctype html><html lang="en"><title>Onesa sign-in</title><main><h1>Sign-in could not finish</h1><a href="' +
-            target +
-            '">Retry sign-in to continue in Company Portal</a></main></html>',
-        );
+      return sendSignInPage(reply, "retry", target);
     },
   );
 }

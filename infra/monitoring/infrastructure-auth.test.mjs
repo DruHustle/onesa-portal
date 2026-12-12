@@ -73,7 +73,7 @@ test('all protected content requires a configured authenticated session', async 
     const response = await call(path);
     assert.equal(response.status, path.startsWith('/api/') ? 401 : 303, path);
     assert.equal(response.headers.get('cache-control'), 'private, no-store, max-age=0');
-    assert.doesNotMatch(await response.text(), /Runtime &amp; network|MONITORS|services/);
+    assert.doesNotMatch(await response.text(), /Runtime &amp; network|MONITORS|services|onesa-ao\.sentry\.io/);
   }
 });
 test('canonical origin is enforced even for an authentic session and public routes', async () => {

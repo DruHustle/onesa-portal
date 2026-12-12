@@ -17,9 +17,9 @@ export const mobileApps: readonly MobileApp[] = [
   {name: 'Onesa AI Platform', website: 'https://platform.onesa.eu/'},
   {name: 'Onesa Robot', website: 'https://robot.onesa.eu/'},
   {name: 'Onesa Drone', website: 'https://drone.onesa.eu/'},
-  {name: 'Smart Farmer'},
-  {name: 'Smart Logistics', website: 'https://logistics.onesa.eu/'},
-  {name: 'Smart Factory', website: 'https://factory.onesa.eu/'},
+  {name: 'Onesa Farmer', website: 'https://farmer.onesa.eu/'},
+  {name: 'Onesa Logistics', website: 'https://logistics.onesa.eu/'},
+  {name: 'Onesa Factory', website: 'https://factory.onesa.eu/'},
   {name: 'Onesa Mobile', website: 'https://mobile.onesa.eu/'},
   {name: 'PasoFi', parent: 'Onesa Mobile', website: 'https://pasofi.mobile.onesa.eu/'},
 ];

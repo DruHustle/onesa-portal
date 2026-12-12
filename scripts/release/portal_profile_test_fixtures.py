@@ -29,11 +29,24 @@ PREFIX = "onesa-portal-frontend/"
 # The standalone Admin entry and original routing proxy come from Portal 9e8c939a.
 # Portal 550e007e retains the original domain routing helper.
 # Catalog predecessor is the public blob at Portal 473d5b1b2b80.
-# Gallery sources precede the deferred canvas change, at Portal 2096ad1e42.
 # The historical dependency lock retains the exact public bytes from Portal 71813fd.
 # Keep the reviewed pre-OpenSSL runtime and minimatch wrapper bytes in historical
 # profile tests following the reviewed fixture import from Portal a8da9eb.
+# Gallery sources precede the deferred canvas change, at Portal 2096ad1e42.
+# The minimatch wrapper, provenance and regression inputs are preserved verbatim
+# from Portal a3bc02951d59e923237dc280ce8b4e92665530be, before the 11.0.8 update.
+# They support historical profile tests only; no dependency install uses them.
+# The historical runtime Dockerfile is preserved from Portal
+# 4919b0c77c13796a0ab76ed972653ba1cf4d2bad, before the Alpine OpenSSL correction.
+# The account layout is preserved from Portal 9be5a4df10b5f74deebbceaa3fc50edcd325a9f6,
+# before it imported the shared Portal base stylesheet.
+# The company story, home product teasers and drone teaser are preserved from Portal
+# cef1a98 (unchanged through main dc8a23c), before the 2026-12-11 copy-tone changes.
 REVIEWED_FILES = {
+    PREFIX + "src/app/account/layout.tsx": (392, "6d3d52502ce5744949ffb0f5b77cacd97b97ac61653bb507ca5df7ba8e046c42"),
+    PREFIX + "src/components/drone-product.tsx": (10205, "a65f90cc6eed9821a2dcf176c5dcac1684f9943a0066bd432811b94491b3a3cf"),
+    PREFIX + "src/components/home-products.tsx": (3524, "ebf6740d96487626839786a2e9655229396367271442ab04adca2006cbbce1bd"),
+    PREFIX + "src/components/company-story.tsx": (10275, "ac4a28450431214817639abab33969e36ce0cc8e12d97c1e5cbfc4e6ec7b92ad"),
     PREFIX + "Dockerfile": (1209, "e13d6a1e450723a6d8d6aa64c81504f7aebb4983d3fec01016e88ec6257c7f29"),
     PREFIX + "security/minimatch-callable/README.md": (1932, "017d22b9e2057a92eaea7fe84a7d683789b75aa00f3159d8dcb6f688fc5c0ab0"),
     PREFIX + "security/minimatch-callable/UPSTREAM.json": (898, "a905c16f12dd5291d69aa55053dbe1a18e8fd736a41907d51056a911cdf261d4"),
@@ -76,6 +89,10 @@ REVIEWED_FILES = {
     PREFIX + "src/lib/api/generated/schema.d.ts": (787032, "e84ad11bf072ba1c2aee94b70af9ea73e98d8dea426979d55e09479d23cf37f8"),
 }
 REVIEWED_BLOBS = {
+    PREFIX + "src/app/account/layout.tsx": "a100bf3bb57334566f27a56cde14dcb23e83130e",
+    PREFIX + "src/components/drone-product.tsx": "c6967aa00c5b6f14e916203830712963f7c18e1d",
+    PREFIX + "src/components/home-products.tsx": "ef144903193d88c5ec05f4ec8c0726bd3dbd3c39",
+    PREFIX + "src/components/company-story.tsx": "630e091fe2ab1ce865571d717ea9e7c2dd978935",
     PREFIX + "Dockerfile": "05ab6e96dbc18ec0f249344b8ee0008785de6776",
     PREFIX + "security/minimatch-callable/README.md": "3b2a81d413afc7566cac16bc8351ed0a0f946406",
     PREFIX + "security/minimatch-callable/UPSTREAM.json": "4751e20641ca7a8d1e589dc5e16f75e613f5c13f",
@@ -117,6 +134,23 @@ REVIEWED_BLOBS = {
     PREFIX + "src/features/account/api.ts": "7268598ce90253c1b4c350f2e9ac4c947e16edcf",  # gitleaks:allow -- Git blob ID of immutable public source fixture.
     PREFIX + "src/lib/api/generated/schema.d.ts": "1492ca47347c04ccb2d6b3fc439d2f09f3e40c75",
 }
+
+
+def reviewed_nvidia_lock():
+    """Return the exact pre-upgrade NVIDIA release dependency closure.
+
+    The current lockfile may change for an unrelated security update; historic
+    qualification fixtures must retain their reviewed original dependencies
+    without borrowing new production files or reading Git history.
+    """
+    path = FIXTURE_ROOT / "nvidia-reviewed-package-lock.fixture"
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        raise ValueError("LEGACY_TEST_FIXTURE_UNAVAILABLE") from exc
+    if hashlib.sha256(data).hexdigest() != "a14df9606964f633c89d4237cb99b182767f6dbd47adfde92835f2b0d96bd4f1":
+        raise ValueError("LEGACY_TEST_FIXTURE_BYTES_CHANGED")
+    return data
 
 
 def reviewed_frontend_bytes(name):
