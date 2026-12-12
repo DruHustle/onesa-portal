@@ -1,5 +1,15 @@
 # Changelog
 
+- Back up the private production Portal database that the API and worker use.
+  The backup connects over verify-full TLS on the database's internal network,
+  stores the encrypted archive off-instance and keeps archives for 90 days.
+  Restoring an archive needs PostgreSQL 18.7 or newer.
+
+- Show a clear Portal page when a staff sign-in has expired, needs another
+  attempt or lacks access, with a way to start again from the Portal. Use the
+  Onesa Farmer, Onesa Logistics and Onesa Factory names in account product lists
+  and Admin Infrastructure, and check PasoFi health at `api.pasofi.mobile.onesa.eu`.
+
 - Use Onesa Account for Portal staff and Engineering Docs sign-in and signup.
   A new member can verify their email and request Docs access without selecting
   another product. The owner reviews new access requests. Existing staff MFA,
