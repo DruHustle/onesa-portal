@@ -1254,8 +1254,14 @@ the same recovery tick. A nonblocking kernel lock prevents a concurrent observer
 from treating a running invocation as interrupted; process exit releases the lock.
 Changed, malformed, aliased or unresolved custody holds
 future probe creation, preserving the record for owner inspection.
-An interrupted invocation that never becomes visible stays held for explicit
-reconciliation; repeated absence is never recorded as successful cleanup.
+An interrupted invocation that never becomes visible stays held through a
+five-minute grace period; absence is never recorded as successful cleanup. After
+it, a definitive "No such container" for the exact name plus a successful empty
+owner-label listing archives the record as `dependency-probe.released-<owner>.json`
+and reports `dependency_probe_released_absent` for a recovery-only tick. Any
+daemon error, timeout, unexpected output, existing archive, or a recent or
+future-dated record keeps the hold. That tick runs three one-second Docker
+commands and no probe, so the budget below is unchanged.
 The inspection also requires the expected image, Node metrics command, read-only
 root and automatic-removal flag. Foreign names, changed identities, daemon errors
 and ambiguous cleanup never authorize removal. Normal exits retain Docker's
