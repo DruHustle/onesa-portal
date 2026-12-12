@@ -185,7 +185,7 @@ platform administrators. Those clients receive only their own entry in
 `onesa_applications` and `onesa_product_roles`, an MFA-backed `global_admin`
 claim and no workspace memberships. Each application enforces its own resource
 permissions. The registration and product-grant APIs retain their four-product
-vocabulary. Smart Factory remains a catalog entry.
+vocabulary. Onesa Factory remains a catalog entry.
 The existing `applications` response and legacy audience-bound three-product claims remain
 compatible; Mobile keeps its separately configured vocabulary and client boundaries.
 Future commissioning requires an independently reviewed client and its
@@ -338,7 +338,7 @@ access receives `onesa_product_roles.farmer = "user"`. Verified Portal staff can
 enter Farmer under their existing Portal approval. An explicit pending, rejected
 or revoked Farmer decision takes precedence for ordinary staff. Platform
 administrators retain the existing MFA requirement. Farmer receives only its own
-product assertion and resolves all farm memberships within Smart Farmer. With no
+product assertion and resolves all farm memberships within Onesa Farmer. With no
 membership, the user may create a farm or accept an invitation.
 A self-service account with the ordinary `member` role requests Farmer from
 `/account` using `POST /api/v1/account/products/farmer/request`. A Portal

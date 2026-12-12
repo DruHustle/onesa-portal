@@ -80,7 +80,7 @@ function MediaPicker({ initial }: { initial?: string }) {
         Find approved media
         <input value={query} onChange={(e) => setQuery(e.target.value)} />
       </label>
-      <p role="status">
+      <p role="status" className="admin-media-status">
         {loading
           ? "Loading approved images…"
           : error ||

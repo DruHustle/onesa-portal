@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { sharedSignInToken } from "@/lib/access-link";
 import styles from "./account.module.css";
+import { AccountBrand } from "./account-brand";
 
 export function ManagedAccountEntry({ accountUrl, children }: { accountUrl: string | null; children: ReactNode }) {
   const [confirmEmail, setConfirmEmail] = useState(false);
@@ -13,9 +14,10 @@ export function ManagedAccountEntry({ accountUrl, children }: { accountUrl: stri
   }, [accountUrl]);
   if (confirmEmail) return children;
   return <main className={styles.shell}>
+    <AccountBrand/>
     <section className={styles.card} aria-labelledby="account-title">
       <h1 id="account-title">Onesa Account</h1>
-      {accountUrl ? <a href={accountUrl} referrerPolicy="no-referrer">Continue with Onesa</a>
+      {accountUrl ? <a className="button" href={accountUrl} referrerPolicy="no-referrer">Continue with Onesa</a>
         : <p role="status">Onesa Account is temporarily unavailable. Try again later.</p>}
     </section>
   </main>;

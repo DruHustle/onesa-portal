@@ -14,7 +14,7 @@ import {NvidiaReferenceLibrary} from './nvidia-reference-library';
 
 const applicationDirections = {
   en: {
-    title: 'Apps powered by the Onesa AI Platform',
+    title: 'One engine, room for many ideas',
     introduction: 'The same intelligence engine can support different industries. Business and investment decision support, smart farming and application security are planned applications.',
     recommendations: 'Recommendations and decision support',
     recommendationsDescription: 'Travel planning, business feasibility and investment research. Help users compare options, explore scenarios and assess risks using relevant information, clearly stated assumptions and supporting sources.',
@@ -26,7 +26,7 @@ const applicationDirections = {
     farmingDescription: 'Help farmers choose suitable crops and plan cultivation step by step, from planting to harvest. Combine soil conditions, seasonal weather forecasts, water availability, production costs and market demand to support practical decisions.',
   },
   de: {
-    title: 'Apps auf Basis der Onesa AI Platform',
+    title: 'Eine Engine, Raum für viele Ideen',
     introduction: 'Dieselbe Intelligenz-Engine kann unterschiedliche Branchen unterstützen. Entscheidungshilfen für Unternehmen und Investitionen, intelligente Landwirtschaft und Anwendungssicherheit sind geplante Anwendungen.',
     recommendations: 'Empfehlungen und Entscheidungshilfen',
     recommendationsDescription: 'Reiseplanung, Machbarkeitsanalysen für Geschäftsideen und Investitionsrecherche. Optionen vergleichen, Szenarien untersuchen und Risiken anhand relevanter Informationen, klar benannter Annahmen und nachvollziehbarer Quellen einschätzen.',
@@ -95,7 +95,7 @@ export function ProductOverview({locale}:{locale:Locale}) {
           <p>{capability}</p>
         </div>)}
       </section>
-      {product.id==='ai'&&<section className={styles.workspace} aria-labelledby="ai-workspace-title"><div><p className="eyebrow">{locale==='de'?'IM PRODUKT':'INSIDE THE PRODUCT'}</p><h3 id="ai-workspace-title">{locale==='de'?'Ein Arbeitsbereich für Wissen und nächste Schritte.':'A workspace for knowledge and next steps.'}</h3><p>{locale==='de'?'Chat, Knowledge, Agents und Travel verbinden Gespräche mit eigenem Wissen und geführten Aufgaben. Die Produktdokumentation erklärt die verfügbaren Funktionen und ihre Grenzen.':'Chat, Knowledge, Agents and Travel connect conversations with your knowledge and guided tasks. The product documentation explains the available features and their boundaries.'}</p></div><ProductProof product="ai" locale={locale}/></section>}
+      {product.id==='ai'&&<section className={styles.workspace} aria-labelledby="ai-workspace-title"><div><p className="eyebrow">{locale==='de'?'IM PRODUKT':'INSIDE THE PRODUCT'}</p><h3 id="ai-workspace-title">{locale==='de'?'Wo aus Wissen der nächste Schritt wird.':'Where knowledge becomes the next step.'}</h3><p>{locale==='de'?'Chat, Knowledge, Agents und Travel verbinden Gespräche mit eigenem Wissen und geführten Aufgaben. Die Produktdokumentation erklärt die verfügbaren Funktionen und ihre Grenzen.':'Chat, Knowledge, Agents and Travel connect conversations with your knowledge and guided tasks. The product documentation explains the available features and their boundaries.'}</p></div><ProductProof product="ai" locale={locale}/></section>}
       {product.id==='robot'&&<section className={styles.workspace} aria-label={locale==='de'?'Die Simulator-Oberfläche':'Inside the simulator'}><div><p className="eyebrow">{locale==='de'?'SOFTWARE-SIMULATION':'SOFTWARE SIMULATION'}</p><h3>{locale==='de'?'Vorschlagen. Prüfen. Den Zustand verstehen.':'Propose. Review. Understand the state.'}</h3><p>{locale==='de'?'Die geschützte Oberfläche trennt Vorschlag, Bestätigung, simulierten Zustand und Stop. Eine Administratorberechtigung ist keine verbundene oder qualifizierte Hardware.':'The protected interface separates proposals, confirmation, simulated state and Stop. Administrator permission is distinct from connected or qualified hardware.'}</p></div><ProductProof product="robot" locale={locale}/></section>}
     </article>{product.id==='ai'&&<><ApplicationDirections locale={locale}/><IndustrialAI locale={locale}/></>}</Fragment>)}
   </section><DronePortfolio locale={locale}/><NvidiaReferenceLibrary locale={locale}/></>;

@@ -327,6 +327,9 @@ for (const width of [320, 390, 768, 1440])
       await page.setViewportSize({ width, height: 960 });
       await page.emulateMedia({ colorScheme: mode });
       await signIn(page, "editor");
+      // Below 960px the administration sections sit behind the "Sections" menu.
+      if (width < 960)
+        await page.getByRole("button", { name: /^Sections/ }).click();
       await page
         .getByRole("button", { name: "Content and publication", exact: true })
         .click();
