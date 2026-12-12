@@ -165,6 +165,9 @@ jobs:
     - name: Verify shared Onesa account and access management with isolated synthetic services
       run: npm run test:onesa-account && npm run test:infrastructure
       working-directory: onesa-company-portal-frontend
+    - name: Verify Company administration workspace with isolated synthetic services
+      run: npm run test:admin-workspace
+      working-directory: onesa-company-portal-frontend
     - name: Verify bounded public navigation with isolated synthetic services
       run: npm run test:public-loading && npm run test:drone-product
       working-directory: onesa-company-portal-frontend

@@ -203,7 +203,7 @@ function bindings(
     redirectUri,
   } of config.clients) {
     if (product === "pasofi") {
-      // The deployed Compose overlay reads the secret from this exact file, under PAMOFI_SECRETS_DIR.
+      // The PasoFi Compose overlay reads this exact filename from its configured secrets directory.
       files.pasofi_onesa_client_secret = clientSecret;
       environment("pasofi", {
         PASOFI_ONESA_ISSUER: config.issuer,

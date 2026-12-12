@@ -2,6 +2,7 @@ import {company} from '@/config/company';
 import {copy, type Locale} from '@/config/copy';
 import applications from '@/config/onesa-applications.json';
 import {ResponsiveLink as Link} from './responsive-link';
+import {OnesaWordmark} from './onesa-wordmark';
 import styles from './site-footer.module.css';
 
 export function SiteFooter({locale}: {locale: Locale}) {
@@ -10,7 +11,7 @@ export function SiteFooter({locale}: {locale: Locale}) {
   return <footer className={styles.footer}>
     <div className={styles.grid}>
       <div className={styles.brand}>
-        <Link href={`/${locale}`} className="wordmark">onesa<span>UG</span></Link>
+        <OnesaWordmark as={Link} href={`/${locale}`}/>
         <p className={styles.tagline}>{t.footer}</p>
         <Link className={styles.contact} href={`/${locale}/contact`}>{t.talk} <span aria-hidden="true">↗</span></Link>
         <address>{de ? company.address.replace(', Germany', ', Deutschland') : company.address}</address>
@@ -46,7 +47,7 @@ export function SiteFooter({locale}: {locale: Locale}) {
         <Link href={`/${locale}/privacy`}>{de ? 'Datenschutz' : 'Privacy'}</Link>
         <Link href={`/${locale}/cookies`}>Cookies</Link>
         <Link href={`/${locale}/accessibility`}>{de ? 'Barrierefreiheit' : 'Accessibility'}</Link>
-        <Link href="/admin">Administration</Link>
+        <Link href="/intranet">Onesa Intranet</Link>
       </nav>
     </div>
   </footer>;

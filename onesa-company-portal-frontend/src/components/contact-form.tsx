@@ -199,22 +199,28 @@ export function ContactForm({
           <input name="consent" type="checkbox" required />
           {t.consent}
         </label>
-        <Link href={`/${locale}/privacy`}>
-          {de ? "Datenschutzhinweise lesen" : "Read privacy information"}
-        </Link>
-        <button className="button" disabled={pending}>
-          {pending ? t.sending : t.send}
-        </button>
+        <div className="form-actions">
+          <Link href={`/${locale}/privacy`}>
+            {de ? "Datenschutzhinweise lesen" : "Read privacy information"}
+          </Link>
+          <button className="button" disabled={pending}>
+            {pending ? t.sending : t.send}
+          </button>
+        </div>
       </fieldset>
-      <div id="contact-feedback" role={saved ? "status" : "alert"}>
+      <div
+        id="contact-feedback"
+        role={saved ? "status" : "alert"}
+        className={`form-feedback${message ? (saved ? " is-success" : " is-error") : ""}`}
+      >
         <p>{message}</p>
         {reference && saved && (
           <p>
             {de ? "Referenz" : "Reference"}: <strong>{reference}</strong>
             <br />
             {de
-              ? "Dies bestätigt die Speicherung, nicht die E-Mail-Zustellung."
-              : "This confirms that your enquiry was saved, not that an email was delivered."}
+              ? "Bitte bewahren Sie diese Referenz auf. Sie bestätigt den Eingang Ihrer Anfrage, nicht die Zustellung einer E-Mail."
+              : "Please keep this reference. It confirms that we received your enquiry, not that an email was delivered."}
           </p>
         )}
       </div>

@@ -36,7 +36,7 @@ function account(admin = false) {
   return { id: accountId, email: "synthetic-member@example.test", name: "Synthetic Onesa Member", globalAdmin: admin, owner: admin, portalAccess: admin, emailVerified: true, mfaEnrolled: true };
 }
 function catalog(connected = ["ai", "drone", "robot"]) {
-  return Object.entries({ai: "Onesa AI Platform", drone: "Onesa Drone", robot: "Onesa Robot", farmer: "Smart Farmer", logistics: "Smart Logistics", factory: "Smart Factory", pasofi: "Pasofi", mobile: "Onesa Mobile"})
+  return Object.entries({ai: "Onesa AI Platform", drone: "Onesa Drone", robot: "Onesa Robot", farmer: "Onesa Farmer", logistics: "Onesa Logistics", factory: "Onesa Factory", pasofi: "Pasofi", mobile: "Onesa Mobile"})
     .map(([product, name]) => ({product, name, connected: connected.includes(product)}));
 }
 function session(admin = false) {
@@ -82,6 +82,7 @@ const api = http.createServer(async (req, res) => {
       if (input.code !== "123456") return fail(401, "MFA_REQUIRED", "Enter your authenticator or recovery code.");
       state.staffProofVerified = true; return send(200, {user: {id:accountId, role:"owner"}, csrf});
     }
+    if (path === "/api/v1/account/me" && state.accountsDisabled) return fail(503, "IDENTITY_UNAVAILABLE", "Service unavailable");
     if (path === "/api/v1/account/me") return state.session ? send(200, state.session) : fail(401, "UNAUTHENTICATED", "Sign in required");
     if (path === "/api/v1/account/register") return send(202, { ok: true });
     if (path === "/api/v1/account/confirm") {
@@ -187,8 +188,18 @@ async function isolated({ language = "en", width = 320, ...fixture }, work) {
     assert.deepEqual(stateErrors, [], "Synthetic API assertion failed");
   } finally { await context.close(); fixtures.delete(key); }
 }
+// Optional review evidence: ONESA_TEST_SCREENSHOT_DIR=/absolute/dir saves each laid-out state.
+let screenshotIndex = 0;
 async function layout(page, a11y = true) {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const screenshots = process.env.ONESA_TEST_SCREENSHOT_DIR;
+  if (screenshots) {
+    assert(screenshots.startsWith("/"), "Screenshot directory must be absolute");
+    const { pathname } = new URL(page.url()), width = page.viewportSize()?.width ?? 0;
+    const scheme = await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    const name = String(++screenshotIndex).padStart(3, "0") + pathname.replace(/[^a-z0-9]+/gi, "-") + "-" + width + "-" + scheme + ".png";
+    await page.screenshot({ path: screenshots + "/" + name, fullPage: true, animations: "disabled" });
+  }
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "Horizontal overflow");
   if (a11y) {
     const audit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
@@ -295,7 +306,7 @@ try {
         await expect(product("Onesa AI Platform").getByRole("link", { name: t.open })).toHaveAttribute("href", "https://ai.example.test/");
         await expect(product("Onesa Drone").getByRole("button", { name: t.pending, exact: true })).toBeDisabled();
         await expect(product("Onesa Robot")).toContainText(t.denied);
-        for (const future of ["Smart Farmer", "Smart Logistics", "Smart Factory", "Pasofi", "Onesa Mobile"]) {
+        for (const future of ["Onesa Farmer", "Onesa Logistics", "Onesa Factory", "Pasofi", "Onesa Mobile"]) {
           await expect(product(future)).toContainText(language === "de" ? "Noch nicht verbunden" : "Not connected");
           await expect(product(future).getByRole("link")).toHaveCount(0);
           await expect(product(future).getByRole("button")).toHaveCount(0);
@@ -748,6 +759,33 @@ try {
         assert.equal(state.writes[0].input.token, proof); receipts.push({ engine, flow: "fragment-safe-explicit-password-reset", language });
       });
     }
+    // Production keeps shared Portal accounts disabled (503): Onesa Identity owns
+    // passwords, and deletion requests go to the privacy contact by email.
+    await isolated({ accountsDisabled: true }, async (page, state) => {
+      await page.goto(origin + "/account/security");
+      await expect(page.getByRole("status")).toContainText("Forgot password?");
+      await expect(page.getByRole("link", { name: "Open your Onesa account", exact: true })).toHaveAttribute("href", "/account");
+      await expect(page.getByRole("button")).toHaveCount(0);
+      await expect(page.getByText("Service unavailable")).toHaveCount(0);
+      await layout(page);
+      await page.goto(origin + "/account/delete");
+      await expect(page.getByRole("status")).toContainText("Online deletion requests are not available right now.");
+      await expect(page.getByRole("status").getByRole("link")).toHaveAttribute("href", /^mailto:/);
+      await expect(page.getByRole("link", { name: "Sign in with Onesa to make a request" })).toHaveCount(0);
+      await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
+      await layout(page);
+      assert.equal(state.writes.length, 0); receipts.push({ engine, flow: "shared-accounts-disabled-recovery-and-deletion" });
+    });
+    await isolated({}, async (page) => {
+      await page.goto(origin + "/account/delete");
+      await expect(page.getByRole("link", { name: "Sign in with Onesa to make a request" })).toHaveAttribute("href", "/account?next=%2Faccount%2Fdelete");
+      await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
+      await layout(page);
+      await page.goto(origin + "/engineering");
+      await expect(page.getByRole("link", { name: "Open Internal Documents", exact: true })).toHaveAttribute("href", "https://docs.internal.onesa.eu/");
+      await layout(page);
+      receipts.push({ engine, flow: "signed-out-deletion-and-internal-documents-entry" });
+    });
     await isolated({}, async (page, state) => {
       const path = "/account/sign-in/synthetic_product_return";
       await page.goto(origin + path);
