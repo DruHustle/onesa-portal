@@ -95,7 +95,9 @@ alias, and must serve exactly `/etc/onesa/production-databases/portal/server.crt
 (read-only) as its TLS certificate. The read-only client joins only that network,
 trusts only that certificate and takes one repeatable-read snapshot. Any drift
 before or after the encrypted upload keeps the previous success receipt. Off-instance
-archives are kept for 90 days.
+archives are kept for 90 days. The live server (PostgreSQL 18.7) stores `pg_attver`
+column options that a stock 18.6 server refuses, so restore archives with the live
+server's pinned image or a newer release.
 
 The operations monitor's read-only dependency probe joins the same
 `onesa-portal-database-production` network whenever the production worker is
