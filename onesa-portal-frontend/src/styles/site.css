@@ -17,6 +17,8 @@
 .section-head p:not(.eyebrow) { margin: .25rem 0 0; color: var(--onesa-muted); font-size: var(--onesa-text-lg); max-width: 56ch; }
 .section-head h2 { max-width: 22ch; }
 .two-columns { gap: clamp(2.5rem, 1rem + 5vw, 6rem); }
+/* Let each column shrink to the viewport instead of growing to its widest content (320 px reflow at 200% text). */
+.two-columns > * { min-width: 0; }
 .two-columns h2 { margin-top: 0; }
 .two-columns p { max-width: 60ch; }
 .eyebrow { color: var(--onesa-accent); margin: 0 0 .75rem; }
@@ -210,7 +212,7 @@ a.capability:hover { text-decoration: none; border-color: var(--onesa-accent); b
   color: var(--onesa-text);
 }
 .check input[type="checkbox"] { margin-top: .125rem; }
-.contact-form .check { padding: 1rem; border: 1px solid var(--onesa-divider); border-radius: var(--onesa-radius-md); background: var(--onesa-surface); margin-bottom: 1rem; }
+.contact-form .check { padding: 1rem; border: 1px solid var(--onesa-divider); border-radius: var(--onesa-radius-md); background: var(--onesa-surface); margin-bottom: 1rem; overflow-wrap: anywhere; hyphens: auto; hyphenate-limit-chars: 12 5 5; }
 .form-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 1.5rem; margin-top: 1.5rem; }
 .form-actions .button { margin: 0 !important; }
 .form-actions > a { font-size: var(--onesa-text-sm); color: var(--onesa-accent); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
