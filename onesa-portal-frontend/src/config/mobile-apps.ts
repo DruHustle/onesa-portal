@@ -2,7 +2,9 @@ type IosDownload = {channel: 'App Store' | 'TestFlight'; url: `https://${string}
 type AndroidDownload = {channel: 'Google Play' | 'APK'; url: `https://${string}`};
 
 export type MobileApp = {
+  // Both stores use this name. Keep a different web product name in the registry.
   name: string;
+  productName?: string;
   website?: string;
   parent?: string;
   ios?: IosDownload;
@@ -21,5 +23,5 @@ export const mobileApps: readonly MobileApp[] = [
   {name: 'Onesa Logistics', website: 'https://logistics.onesa.eu/'},
   {name: 'Onesa Factory', website: 'https://factory.onesa.eu/'},
   {name: 'Onesa Mobile', website: 'https://mobile.onesa.eu/'},
-  {name: 'PasoFi', parent: 'Onesa Mobile', website: 'https://pasofi.mobile.onesa.eu/'},
+  {name: 'Onesa PasoFi', productName: 'PasoFi', parent: 'Onesa Mobile', website: 'https://pasofi.mobile.onesa.eu/'},
 ];

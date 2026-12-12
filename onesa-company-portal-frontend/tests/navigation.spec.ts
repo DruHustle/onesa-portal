@@ -30,7 +30,7 @@ test('products page lists all eight mobile release statuses without invented sto
     const directory = page.locator('#mobile-apps');
     await expect(directory.locator('li')).toHaveCount(8);
     for (const product of ['Onesa AI Platform', 'Onesa Robot', 'Onesa Drone', 'Onesa Farmer',
-      'Onesa Logistics', 'Onesa Factory', 'Onesa Mobile', 'PasoFi']) {
+      'Onesa Logistics', 'Onesa Factory', 'Onesa Mobile', 'Onesa PasoFi']) {
       const row = directory.locator('li').filter({has: page.getByRole('heading', {name: product, exact: true})});
       await expect(row).toHaveCount(1);
       await expect(row).toContainText('iOS');

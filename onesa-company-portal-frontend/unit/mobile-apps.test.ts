@@ -10,7 +10,7 @@ const products = registry.filter(item => item.group === "product");
 
 test("every registered product appears in the web/mobile availability directory", () => {
   assert.equal(products.length, 8, "The canonical catalog must list exactly eight products");
-  const byName = new Map(mobileApps.map(app => [app.name, app]));
+  const byName = new Map(mobileApps.map(app => [app.productName ?? app.name, app]));
   assert.equal(byName.size, mobileApps.length, "Duplicate labels hide a product");
   assert.deepEqual([...byName.keys()].sort(), products.map(item => item.label).sort());
   for (const product of products) {
@@ -19,6 +19,16 @@ test("every registered product appears in the web/mobile availability directory"
       `Website destination for ${product.id} differs from the canonical registry`);
   }
   assert.equal(byName.get("PasoFi")?.parent, "Onesa Mobile");
+});
+
+test("iOS and Android use the same Onesa listing names while the web registry keeps PasoFi", () => {
+  const titles = mobileApps.map(app => app.name);
+  assert.deepEqual(titles.sort(), [
+    "Onesa AI Platform", "Onesa Drone", "Onesa Factory", "Onesa Farmer", "Onesa Logistics",
+    "Onesa Mobile", "Onesa PasoFi", "Onesa Robot",
+  ]);
+  assert.equal(mobileApps.find(app => app.name === "Onesa PasoFi")?.productName, "PasoFi");
+  assert.equal(products.find(product => product.id === "pasofi")?.label, "PasoFi");
 });
 
 test("only verified HTTPS native destinations can be advertised", () => {
