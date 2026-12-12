@@ -29,8 +29,8 @@ test('products page lists all eight mobile release statuses without invented sto
     await page.goto(`/${locale}/products`);
     const directory = page.locator('#mobile-apps');
     await expect(directory.locator('li')).toHaveCount(8);
-    for (const product of ['Onesa AI Platform', 'Onesa Robot', 'Onesa Drone', 'Smart Farmer',
-      'Smart Logistics', 'Smart Factory', 'Onesa Mobile', 'PasoFi']) {
+    for (const product of ['Onesa AI Platform', 'Onesa Robot', 'Onesa Drone', 'Onesa Farmer',
+      'Onesa Logistics', 'Onesa Factory', 'Onesa Mobile', 'PasoFi']) {
       const row = directory.locator('li').filter({has: page.getByRole('heading', {name: product, exact: true})});
       await expect(row).toHaveCount(1);
       await expect(row).toContainText('iOS');
@@ -38,7 +38,7 @@ test('products page lists all eight mobile release statuses without invented sto
       await expect(row).toContainText(locale === 'de' ? 'Noch nicht verfügbar' : 'Not yet available');
       await expect(row.locator('a[aria-label*="App Store"], a[aria-label*="Google Play"]')).toHaveCount(0);
     }
-    await expect(directory.getByRole('heading', {name: 'Smart Farmer'}).locator('a')).toHaveCount(0);
+    await expect(directory.getByRole('heading', {name: 'Onesa Farmer'}).locator('a')).toHaveAttribute('href', 'https://farmer.onesa.eu/');
   }
 });
 
