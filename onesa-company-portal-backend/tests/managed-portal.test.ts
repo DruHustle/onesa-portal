@@ -2,16 +2,26 @@ import "./local-environment.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { calculatePKCECodeChallenge } from "openid-client";
 
-test("managed Portal callback verifies the signed grant and keeps an existing editorial account during issuer downtime", async () => {
+test("managed Portal callback verifies the signed grant and keeps an existing editorial account during issuer downtime", async (t) => {
   if (!process.env.TEST_DATABASE_URL)
     throw Error("Isolated loopback test database required");
   const origin = "https://portal.example.test",
     issuer = "https://identity.example.test/",
     audience = "https://portal-api.example.test",
-    clientId = "portal-web";
+    clientId = "portal-web",
+    clientSecret = randomUUID();
+  const directory = mkdtempSync(join(tmpdir(), "portal-token-test-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const secretFile = join(directory, "client-secret");
+  writeFileSync(secretFile, clientSecret + "\n", { mode: 0o600 });
+  delete process.env.ONESA_IDENTITY_PORTAL_TOKEN_AUTH_METHOD;
+  delete process.env.ONESA_IDENTITY_PORTAL_CLIENT_SECRET;
   Object.assign(process.env, {
     DATABASE_URL: process.env.TEST_DATABASE_URL,
     PUBLIC_ORIGIN: origin,
@@ -21,11 +31,13 @@ test("managed Portal callback verifies the signed grant and keeps an existing ed
     ONESA_IDENTITY_ISSUER: issuer,
     ONESA_IDENTITY_PORTAL_AUDIENCE: audience,
     ONESA_IDENTITY_PORTAL_CLIENT_ID: clientId,
-    ONESA_IDENTITY_PORTAL_CLIENT_SECRET: randomUUID(),
+    ONESA_IDENTITY_PORTAL_CLIENT_SECRET_FILE: secretFile,
   });
   const { buildApp } = await import("../src/app.js");
   const { managedConfig, portalProvider, portalReturnPath } =
     await import("../src/auth/managed-portal.js");
+  assert.equal(managedConfig().tokenAuthMethod, "client_secret_basic");
+  process.env.ONESA_IDENTITY_PORTAL_TOKEN_AUTH_METHOD = "client_secret_post";
   const { db } = await import("../src/services/db.js");
   const { migrate } = await import("../src/services/migrate.js");
   const { hash } = await import("../src/auth/crypto.js");
@@ -41,7 +53,7 @@ test("managed Portal callback verifies the signed grant and keeps an existing ed
   };
   let nonce = "",
     challenge = "",
-    aud = audience,
+    aud: string | string[] = audience,
     offline = false,
     factorAge = 0,
     scope = "portal",
@@ -53,7 +65,7 @@ test("managed Portal callback verifies the signed grant and keeps an existing ed
     registrationApproved = false,
     verifiedEmail = false,
     email = "staff-" + randomUUID() + "@example.invalid";
-  const sign = (claims: Record<string, unknown>, resource: string) =>
+  const sign = (claims: Record<string, unknown>, resource: string | string[]) =>
     new SignJWT(claims)
       .setProtectedHeader({ alg: "RS256", kid: "test" })
       .setIssuer(issuer)
@@ -84,6 +96,8 @@ test("managed Portal callback verifies the signed grant and keeps an existing ed
       case "/oauth/token": {
         const form = new URLSearchParams(String(init?.body));
         assert.equal(form.get("code"), "single-use-test-code");
+        assert.equal(form.get("client_id"), clientId);
+        assert.equal(form.get("client_secret"), clientSecret);
         assert.equal(
           await calculatePKCECodeChallenge(form.get("code_verifier")!),
           challenge,
@@ -156,7 +170,11 @@ test("managed Portal callback verifies the signed grant and keeps an existing ed
       [userId, userId + "@example.invalid"],
     );
     const transaction = await start();
-    assert.equal((await app.inject({ url: transaction.url })).statusCode, 403);
+    const cookieless = await app.inject({ url: transaction.url });
+    assert.equal(cookieless.statusCode, 403);
+    assert.match(cookieless.headers["content-type"] as string, /^text\/html/);
+    assert.ok(cookieless.body.includes("This sign-in has expired"));
+    assert.ok(cookieless.body.includes(prefix + "/start?next=%2Fadmin"));
     const signed = await app.inject(transaction);
     assert.equal(
       signed.headers.location,
@@ -164,6 +182,17 @@ test("managed Portal callback verifies the signed grant and keeps an existing ed
       signed.body + " " + signed.headers.location,
     );
     assert.equal((await app.inject(transaction)).statusCode, 403);
+    const refused = await start();
+    const refusedUrl = new URL(refused.url, origin);
+    refusedUrl.searchParams.delete("code");
+    refusedUrl.searchParams.set("error", "access_denied");
+    const providerDenied = await app.inject({
+      url: refusedUrl.pathname + refusedUrl.search,
+      headers: refused.headers,
+    });
+    assert.equal(providerDenied.statusCode, 403, providerDenied.body);
+    assert.ok(providerDenied.body.includes("Company Portal access required"));
+    assert.ok(!providerDenied.cookies.some((c) => c.name === "onesa_session"));
     const cookie = cookies(signed);
     offline = true;
     const me = await app.inject({
@@ -352,6 +381,7 @@ test("managed Portal callback verifies the signed grant and keeps an existing ed
       if (invalid === "grant") role = "viewer";
       const rejected = await app.inject(callback);
       assert.equal(rejected.statusCode, 403, invalid + " " + rejected.body);
+      assert.ok(rejected.body.includes("Verification did not complete"));
       factorAge = 0;
       authenticationAge = 0;
       signedSubject = subject;
@@ -463,7 +493,13 @@ test("managed Portal callback verifies the signed grant and keeps an existing ed
     email = userId + "@example.invalid";
     assert.equal((await app.inject(await start())).statusCode, 403);
     email = newStaffEmail;
+    // Auth0 issues [API, /userinfo] when openid is requested. A token that also
+    // names another API is never enough to create a staff record.
+    aud = [audience, "https://other-api.example.test"];
+    assert.equal((await app.inject(await start())).statusCode, 403);
+    aud = [audience, "https://tenant.example.test/userinfo"];
     const firstStaffSignIn = await app.inject(await start());
+    aud = audience;
     assert.equal(firstStaffSignIn.headers.location, target);
     const who = await app.inject({
       url: "/api/v1/auth/me",
@@ -506,6 +542,40 @@ test("managed Portal callback verifies the signed grant and keeps an existing ed
       [signedUser],
     );
     assert.equal((await app.inject(await start())).statusCode, 403);
+
+    const existingOwner = randomUUID();
+    const legacyToken = randomUUID() + randomUUID();
+    await db.query(
+      "INSERT INTO users(id,email,password_hash,role) VALUES ($1,$2,'unused','owner')",
+      [existingOwner, existingOwner + "@example.invalid"],
+    );
+    await db.query(
+      "INSERT INTO sessions(token_hash,user_id,csrf,expires_at) VALUES($1,$2,$3,now()+interval '1 minute')",
+      [hash(legacyToken), existingOwner, randomUUID()],
+    );
+    const existingSession = {
+      url: "/api/v1/auth/me",
+      headers: { cookie: "onesa_session=" + legacyToken },
+    };
+    assert.equal((await app.inject(existingSession)).statusCode, 401);
+
+    process.env.ONESA_IDENTITY_PORTAL_LOGIN = "transition";
+    try {
+      const transition = await buildApp({
+        logging: false,
+        managedPortalProvider: provider,
+      });
+      try {
+        assert.equal((await transition.inject(existingSession)).statusCode, 200);
+        const managedStart = await transition.inject({ url: prefix + "/start?next=%2Fadmin" });
+        assert.equal(managedStart.statusCode, 303);
+        assert.equal(new URL(managedStart.headers.location!).searchParams.get("code_challenge_method"), "S256");
+      } finally {
+        await transition.close();
+      }
+    } finally {
+      process.env.ONESA_IDENTITY_PORTAL_LOGIN = "managed";
+    }
 
     assert.equal(portalReturnPath("//other.example/"), "/admin");
   } finally {
