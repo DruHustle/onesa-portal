@@ -33,6 +33,12 @@ TRANSPORT_FAILURE_SECONDS = 120
 TRANSPORT_FAILURE_SAMPLES = 3
 SCANNER_FALLBACK_SECONDS = 4
 PROBE_CLEANUP_COMMAND_SECONDS = 1
+# A killed `docker run` can still be registered by the daemon a little later, so
+# brief absence never releases custody. Well past that window (slow image loads
+# on the shared VM took under a minute), a probe that is definitively absent by
+# exact name and by owner label is released and its record archived. A create
+# that lands even later never starts: `docker run` starts it from the killed CLI.
+PROBE_ABSENCE_GRACE_SECONDS = 5 * 60
 PROBE_OWNER_LABEL = "org.onesa.operations-metrics-probe"
 PROBE_INSPECT_FORMAT = (
     '{"id":{{json .Id}},"name":{{json .Name}},'
@@ -541,6 +547,68 @@ def clear_dependency_probe(value):
     sync_dependency_probe_directory()
 
 
+def dependency_probe_age(now=None):
+    """Seconds since the retained marker was written, or None if not provable."""
+    try:
+        info = dependency_probe_marker().lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode):
+        return None
+    age = (time.time() if now is None else now) - info.st_mtime
+    # A marker from the future (clock change) is never treated as old.
+    return age if math.isfinite(age) and age >= 0 else None
+
+
+def dependency_probe_definitively_absent(name, owner):
+    """True only when Docker positively reports no container for this probe.
+
+    Both the exact name and the owner label must be absent, and each answer must
+    be a well-formed reply from a reachable daemon. Timeouts, daemon errors and
+    any unexpected output leave custody held.
+    """
+    if not (isinstance(owner, str) and re.fullmatch(r"[a-f0-9]{32}", owner)
+            and name == "onesa-metrics-" + owner):
+        return False
+    try:
+        inspected = subprocess.run(
+            ["docker", "inspect", "--type=container", "--format", "{{.Id}}", name],
+            capture_output=True, timeout=PROBE_CLEANUP_COMMAND_SECONDS, check=False,
+        )
+        if not (
+            inspected.returncode == 1
+            and inspected.stdout.strip() in {b"", b"[]"}
+            # Docker 29 reports the daemon's answer; older CLIs used the short form.
+            and inspected.stderr.strip() in {
+                ("Error response from daemon: No such container: " + name).encode(),
+                ("Error: No such container: " + name).encode(),
+                ("Error: No such object: " + name).encode(),
+            }
+        ):
+            return False
+        labelled = subprocess.run(
+            ["docker", "ps", "--all", "--quiet", "--no-trunc",
+             "--filter", "label=" + PROBE_OWNER_LABEL + "=" + owner],
+            capture_output=True, timeout=PROBE_CLEANUP_COMMAND_SECONDS, check=False,
+        )
+        return (labelled.returncode == 0 and labelled.stdout.strip() == b""
+                and labelled.stderr.strip() == b"")
+    except (ValueError, TypeError, OSError, subprocess.SubprocessError):
+        return False
+
+
+def release_absent_dependency_probe(value):
+    """Archive (never delete) a marker whose probe is definitively absent."""
+    if read_dependency_probe() != value:
+        raise ProbeCleanupFailed("Metric probe custody changed")
+    marker = dependency_probe_marker()
+    archive = STATE / ("dependency-probe.released-" + value["owner"] + ".json")
+    # link() refuses to overwrite, so an earlier archive is never replaced.
+    os.link(marker, archive, follow_symlinks=False)
+    marker.unlink()
+    sync_dependency_probe_directory()
+
+
 def cleanup_dependency_probe(name, owner, image, command):
     """Remove only this invocation's positively identified disposable probe.
 
@@ -677,7 +745,16 @@ def sample_dependencies_locked(config, network=()):
             if not cleanup_dependency_probe(
                 pending["name"], pending["owner"], pending["image"], pending["command"],
             ):
-                raise ProbeCleanupFailed("Pending metric probe cleanup unresolved")
+                age = dependency_probe_age()
+                if not (
+                    age is not None and age >= PROBE_ABSENCE_GRACE_SECONDS
+                    and dependency_probe_definitively_absent(pending["name"], pending["owner"])
+                ):
+                    raise ProbeCleanupFailed("Pending metric probe cleanup unresolved")
+                release_absent_dependency_probe(pending)
+                return {"database_available": False, "scanner_ready": False,
+                        "dependency_probe_recovery_only": True,
+                        "dependency_probe_released_absent": True}
             clear_dependency_probe(pending)
             # Keep recovery's I/O separate from a new probe's deadline budget.
             return {"database_available": False, "scanner_ready": False,
