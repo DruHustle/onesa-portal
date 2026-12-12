@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import "@/styles/onesa-portal-base.css";
 export const metadata: Metadata = {
   title: { absolute: "Engineering Docs sign-in | Onesa Portal" },
   robots: { index: false, follow: false },

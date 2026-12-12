@@ -15,6 +15,21 @@ const roots=[
  {name:'Portal frontend',folder:'.',nodes:{'node_modules/picomatch':'v4'}}
 ];
 function gitBlob(data){return createHash('sha1').update('blob '+data.length+'\0').update(data).digest('hex')}
+// Report only validated public advisory identifiers and package names, not raw npm output.
+export function auditFindingSummary(report){
+ const vulnerabilities=report?.vulnerabilities;
+ if(!vulnerabilities||typeof vulnerabilities!=='object'||Array.isArray(vulnerabilities))return 'no structured advisory details';
+ const findings=[];
+ for(const [name,entry] of Object.entries(vulnerabilities)){
+  if(!/^(?:@[a-z0-9][a-z0-9._-]{0,100}\/)?[a-z0-9][a-z0-9._-]{0,100}$/.test(name)||!Array.isArray(entry?.via))continue;
+  for(const item of entry.via){
+   if(!item||typeof item!=='object')continue;
+   const match=typeof item.url==='string'&&/^https:\/\/github\.com\/advisories\/(GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})$/i.exec(item.url);
+   findings.push(name+':'+(match?match[1]:'unrecognized-advisory-id'));
+  }
+ }
+ return [...new Set(findings)].sort().slice(0,30).join(', ')||'no structured advisory details';
+}
 export function traceAudit(report){
  if(!report||typeof report!=='object'||report.error||!report.vulnerabilities||typeof report.vulnerabilities!=='object'||Array.isArray(report.vulnerabilities))throw Error('Missing complete npm advisory report');
  const vulnerabilities=report.vulnerabilities,names=Object.keys(vulnerabilities);
@@ -51,7 +66,8 @@ function audit(cfg){
  const run=spawnSync('npm',['audit','--json','--package-lock-only','--audit-level=low','--prefix',cfg.folder],{cwd:source,encoding:'utf8',timeout:120000,maxBuffer:4194304});
  if(run.error||![0,1].includes(run.status))throw Error(cfg.name+': npm audit incomplete');
  let report;try{report=JSON.parse(run.stdout)}catch{throw Error(cfg.name+': invalid npm audit JSON')}
- const classification=traceAudit(report);
+ let classification;
+ try{classification=traceAudit(report)}catch(e){throw Error(cfg.name+': '+e.message+'; direct findings: '+auditFindingSummary(report))}
  if(classification.kind==='clear'){if(run.status!==0)throw Error(cfg.name+': audit failed with no findings');console.log(cfg.name+': standard audit passed');return}
  if(run.status!==1)throw Error(cfg.name+': inconsistent audit exit');
  for(const node of classification.nodes)if(!Object.hasOwn(cfg.nodes,node))throw Error(cfg.name+': unverified installed advisory path');

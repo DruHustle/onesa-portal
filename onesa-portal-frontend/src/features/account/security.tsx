@@ -15,6 +15,8 @@ const copy = {
     changed: "Your Onesa password has changed. Your existing sessions have ended. Sign in again with the new password.",
     sent: "If this address has an active Onesa account, a password reset link will arrive by email. Your MFA and product approvals are retained.",
     failed: "Password recovery could not be completed.",
+    offline: "Your Onesa password is managed on the Onesa sign-in page. Open your Onesa account and choose “Forgot password?” when you sign in.",
+    open: "Open your Onesa account",
   },
   de: {
     title: "Passwort und Sicherheit", manage: "Verwalten Sie das Passwort für alle Ihre Onesa-Produkte.",
@@ -27,6 +29,8 @@ const copy = {
     changed: "Ihr Onesa-Passwort wurde geändert. Ihre bisherigen Sitzungen wurden beendet. Melden Sie sich mit dem neuen Passwort an.",
     sent: "Wenn diese Adresse zu einem aktiven Onesa-Konto gehört, erhalten Sie einen Link zur Passwortwiederherstellung per E-Mail. Ihr Authenticator und Ihre Produktfreigaben bleiben erhalten.",
     failed: "Die Passwortwiederherstellung konnte nicht abgeschlossen werden.",
+    offline: "Ihr Onesa-Passwort wird auf der Onesa-Anmeldeseite verwaltet. Öffnen Sie Ihr Onesa-Konto und wählen Sie bei der Anmeldung „Passwort vergessen?“.",
+    open: "Ihr Onesa-Konto öffnen",
   },
 };
 export function AccountSecurity({legacyAdmin = false}: {legacyAdmin?: boolean}) {
@@ -36,6 +40,8 @@ export function AccountSecurity({legacyAdmin = false}: {legacyAdmin?: boolean}) 
   function chooseLanguage(value: "en" | "de") { setLanguage(value); try { localStorage.setItem("onesa.account.language", value); } catch { /* storage is optional */ } }
   const [session, setSession] = useState<AccountSession | null>(null), [link, setLink] = useState<string | null>(null), [loading, setLoading] = useState(true);
   const [legacyReset, setLegacyReset] = useState(false);
+  // 503: shared Portal accounts are disabled; Onesa Identity owns passwords.
+  const [offline, setOffline] = useState(false);
   const [busy, setBusy] = useState(false), [done, setDone] = useState(false), [notice, setNotice] = useState(""), [error, setError] = useState(false);
   const pending = useRef(false);
   useEffect(() => {
@@ -43,7 +49,7 @@ export function AccountSecurity({legacyAdmin = false}: {legacyAdmin?: boolean}) 
     receive(); window.addEventListener("hashchange", receive);
     let active = true;
     if (legacyAdmin) { setLoading(false); return () => window.removeEventListener("hashchange", receive); }
-    accountRequest<AccountSession>("/api/v1/account/me").then(value => { if (active) setSession(value); }).catch(reason => { if (active && !(reason instanceof AccountError && reason.status === 401)) { setError(true); setNotice(reason instanceof Error ? reason.message : copy.en.checkError); } }).finally(() => { if (active) setLoading(false); });
+    accountRequest<AccountSession>("/api/v1/account/me").then(value => { if (active) setSession(value); }).catch(reason => { if (!active || (reason instanceof AccountError && reason.status === 401)) return; if (reason instanceof AccountError && reason.status === 503) setOffline(true); else { setError(true); setNotice(reason instanceof Error ? reason.message : copy.en.checkError); } }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; window.removeEventListener("hashchange", receive); };
   }, [legacyAdmin]);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -61,13 +67,13 @@ export function AccountSecurity({legacyAdmin = false}: {legacyAdmin?: boolean}) 
     } catch (reason) { setError(true); setNotice(reason instanceof Error ? reason.message : t.failed); }
     finally { pending.current = false; setBusy(false); }
   }
-  return <main className={styles.shell} lang={language}><header className={styles.header}><a className={styles.brand} href="/account">onesa<span>ACCOUNT</span></a><label><span className={styles.srOnly}>Language / Sprache</span><select aria-label="Language / Sprache" value={language} onChange={event => chooseLanguage(event.target.value as "en" | "de")}><option value="en">English</option><option value="de">Deutsch</option></select></label></header><section className={styles.card}><h1>{t.title}</h1><p className={styles.muted}>{session ? t.manage : link ? t.reset : t.recover}</p>
-    {loading ? <p role="status">{t.checking}</p> : !done && <form onSubmit={submit} aria-busy={busy}><fieldset disabled={busy}>
+  return <main className={styles.shell} lang={language}><header className={styles.header}><a className={styles.brand} href="/account">onesa<span>ACCOUNT</span></a><label><span className={styles.srOnly}>Language / Sprache</span><select aria-label="Language / Sprache" value={language} onChange={event => chooseLanguage(event.target.value as "en" | "de")}><option value="en">English</option><option value="de">Deutsch</option></select></label></header><section className={styles.card}><h1>{t.title}</h1>{!offline && <p className={styles.muted}>{session ? t.manage : link ? t.reset : t.recover}</p>}
+    {loading ? <p role="status">{t.checking}</p> : offline && !link ? <><p className={styles.notice} role="status">{t.offline}</p><a className={`button ${styles.action}`} href="/account">{t.open}</a></> : !done && <form onSubmit={submit} aria-busy={busy}><fieldset disabled={busy}>
       {link || session || legacyReset ? <>{legacyReset && !link && <label>Recovery token from email<input name="token" required autoComplete="off"/></label>}{session && !link && <label>{t.current}<input name="currentPassword" type="password" autoComplete="current-password" required maxLength={256}/></label>}<label>{t.password}<input name="password" type="password" autoComplete="new-password" required minLength={14} maxLength={256}/></label><label>{t.confirmation}<input name="confirmation" type="password" autoComplete="new-password" required minLength={14} maxLength={256}/></label>{session?.account.mfaEnrolled && !link && <label>{t.code}<input name="code" autoComplete="one-time-code" required minLength={6} maxLength={64}/></label>}</> : <label>{t.email}<input name="email" type="email" autoComplete="email" required maxLength={254}/></label>}
       <button className="button">{busy ? t.wait : link || session || legacyReset ? t.change : t.send}</button>
     </fieldset></form>}
     {legacyAdmin && !link && !session && !done && <button className={styles.action} type="button" onClick={() => {setLegacyReset(!legacyReset); setNotice("");}}>{legacyReset ? "Request a recovery email" : "Use your recovery token"}</button>}
     {notice && <p className={styles.notice} role={error ? "alert" : "status"}>{notice}</p>}
-    <nav className={styles.support} aria-label={t.nav}><a href={legacyAdmin ? "/account?next=/admin" : "/account"}>{t.back}</a>{session && !session.account.mfaEnrolled && <a href="/account/setup-authenticator">{t.setup}</a>}</nav>
+    <nav className={styles.support} aria-label={t.nav}>{!(offline && !link) && <a href={legacyAdmin ? "/account?next=/admin" : "/account"}>{t.back}</a>}{session && !session.account.mfaEnrolled && <a href="/account/setup-authenticator">{t.setup}</a>}</nav>
   </section></main>;
 }
