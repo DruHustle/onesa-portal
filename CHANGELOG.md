@@ -350,6 +350,28 @@
   certification or live platform URL is advertised. Publication and hosted
   acceptance remain separate from this source change.
 
+## 2026-12-11 — Company site design, copy and readable UG live on onesa.eu
+
+- Company frontend `058684a13a353e07cb055da70b69b0afa29d9236`, Vercel
+  `dpl_Da5brVG1abL2CcVNctxSVEiXBppi`, serves onesa.eu and www.onesa.eu. It replaces
+  `dpl_2bL2zArBZyUpWDQYwwg2in5v3XGv` (`58c87dd2288c6935a3b20e53090351e2e6b988ce`),
+  which remains the rollback target. It brings the site design system (#509), the
+  administration workspace and shared lockup (#508), the Intranet landing (#512)
+  and the EN/DE headlines, shorter home teasers and readable UG (#513).
+  portal.onesa.eu keeps its separately released VM frontend from the same source.
+- Exact-main verify `48753600978` and hygiene `48753601021` passed. The owner
+  directed this release from main. Hosted staging qualification did not run because
+  the staging branch has diverged from main; no backend, database, worker or
+  credential changed.
+- Read-only live checks in Chromium and WebKit, light and dark, at 1440 px and at
+  320 px with 200% text: 60 of 64 views pass. The new copy, the verbatim P-101
+  robot notice and the 13.3×10.8 px header and footer UG are present. A sweep of
+  every EN/DE site page found that German /contact and both /partnerships pages
+  overflow by up to 69 px at 320 px with 200% text. The two-column grid grows to
+  fit the enquiry form's consent label, whose longest word cannot wrap. A prepared
+  source correction lets two-column items shrink and the consent label wrap; it is
+  not yet deployed.
+
 ## 2026-10-28 — Operations notification grouping prepared
 
 - Keep the initial outage alert immediate. Group newly affected services/rules using
