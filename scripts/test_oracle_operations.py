@@ -705,6 +705,23 @@ class BackendMonitoring(unittest.TestCase):
         self.assertEqual(monitor.database_network(attached), ("--network", "onesa-portal-database-production"))
         for worker in ({}, {"NetworkSettings": {"Networks": {"bridge": {}}}}, {"NetworkSettings": None}):
             self.assertEqual(monitor.database_network(worker), ())
+        ca = {"Type": "bind", "Source": "/etc/onesa/production-databases/portal/server.crt",
+              "Destination": "/run/onesa/portal-db-ca.crt", "RW": False}
+        attached = {**attached, "Mounts": [
+            {"Type": "volume", "Source": "/var/lib/docker/volumes/socket/_data",
+             "Destination": "/run/onesa-scanner", "RW": False}, ca]}
+        self.assertEqual(monitor.database_network(attached), (
+            "--network", "onesa-portal-database-production",
+            "-v", "/etc/onesa/production-databases/portal/server.crt:/run/onesa/portal-db-ca.crt:ro",
+        ))
+        # Only the worker's own read-only CA bind mount under /etc/onesa is reused.
+        for unsafe in ({**ca, "RW": True}, {**ca, "Type": "volume"}, {**ca, "Source": "/root/server.crt"},
+                       {**ca, "Source": "/etc/onesa/../shadow"}, {**ca, "Destination": "/run/other.crt"},
+                       {**ca, "Source": "/etc/onesa/a.crt:/etc/passwd"}):
+            self.assertEqual(
+                monitor.database_network({**attached, "Mounts": [unsafe]}),
+                ("--network", "onesa-portal-database-production"),
+            )
         commands = []
 
         def acquire(command, timeout):
@@ -723,6 +740,7 @@ class BackendMonitoring(unittest.TestCase):
             )
         command = commands[0]
         self.assertEqual(command[command.index("--network") + 1], "onesa-portal-database-production")
+        self.assertIn("/etc/onesa/production-databases/portal/server.crt:/run/onesa/portal-db-ca.crt:ro", command)
         self.assertLess(command.index("--network"), command.index("--entrypoint"))
         self.assertEqual(command.count("--network"), 1)
         self.assertEqual(command[command.index("--entrypoint") + 2:], ["synthetic-image", "metrics.mjs"])

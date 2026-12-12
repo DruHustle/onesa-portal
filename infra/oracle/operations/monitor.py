@@ -629,13 +629,32 @@ def run_dependency_probe(command, *, timeout):
 # Since 22 November 2026 the production Portal database is a private container
 # on this internal network; the production worker and API are attached to it.
 PORTAL_DATABASE_NETWORK = "onesa-portal-database-production"
+# verify-full TLS trusts this read-only server certificate inside the worker.
+PORTAL_DATABASE_CA = "/run/onesa/portal-db-ca.crt"
+
+
+def database_ca_mount(worker):
+    """The worker's own read-only CA bind mount, when it has exactly that one."""
+    for mount in worker.get("Mounts") or []:
+        if (
+            isinstance(mount, dict)
+            and mount.get("Type") == "bind"
+            and mount.get("Destination") == PORTAL_DATABASE_CA
+            and mount.get("RW") is False
+            and isinstance(mount.get("Source"), str)
+            and re.fullmatch(r"/etc/onesa/[A-Za-z0-9._/-]+", mount["Source"])
+            and "/../" not in mount["Source"] + "/"
+            and "/./" not in mount["Source"] + "/"
+        ):
+            return ("-v", mount["Source"] + ":" + PORTAL_DATABASE_CA + ":ro")
+    return ()
 
 
 def database_network(worker):
     """Give the read-only probe the worker's database route, and nothing more."""
     networks = (worker.get("NetworkSettings") or {}).get("Networks") or {}
     if isinstance(networks, dict) and PORTAL_DATABASE_NETWORK in networks:
-        return ("--network", PORTAL_DATABASE_NETWORK)
+        return ("--network", PORTAL_DATABASE_NETWORK, *database_ca_mount(worker))
     return ()
 
 
