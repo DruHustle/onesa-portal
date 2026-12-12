@@ -69,7 +69,7 @@ maintenance/fencing, and coordinated API/worker/backup configuration through the
 protected procedure. Never promote an external copy because a connection timed out.
 Other products' databases are unchanged. See [the focused tests](BUILD_AND_TEST.md#private-postgresql-target-preparation).
 
-The Oracle supplementary Portal transport keeps the newly read-back encrypted archive and at least two distinct prior Portal archive keys before pruning older snapshots. It applies the existing seven-day filter only to archives outside that minimum, so monthly runs can retain recovery points from prior months. This rule does not configure provider lifecycle expiration or establish recovery validation of retained objects.
+The Oracle supplementary Portal transport keeps the newly read-back encrypted archive and at least two distinct prior Portal archive keys before pruning older snapshots. It applies the 90-day retention filter only to archives outside that minimum, so older recovery points remain whenever recent runs are missing. This rule does not configure provider lifecycle expiration or establish recovery validation of retained objects.
 
 ## Production database attachment
 
@@ -86,6 +86,20 @@ worker (staging keeps exactly one network). Its production schema migration join
 only `onesa-portal-database-production` and trusts the same read-only CA mount,
 unless the pinned database custody supplies the CA itself. Installing an updated
 recipe or adapter on the VM still follows the protected procedure.
+
+The scheduled backup (`infra/oracle/operations/backup.py`) follows the same
+attachment when no target profile is enrolled. Both production runtime files must
+name `portal-postgres-production` with role `onesa_portal_api`, `sslmode=verify-full`
+and `sslrootcert=/run/onesa/portal-db-ca.crt`. The running
+`onesa-portal-postgres-production` container must be digest-pinned, unpublished,
+attached only to the internal `onesa-portal-database-production` network with that
+alias, and must serve exactly `/etc/onesa/production-databases/portal/server.crt`
+(read-only) as its TLS certificate. The read-only client joins only that network,
+trusts only that certificate and takes one repeatable-read snapshot. Any drift
+before or after the encrypted upload keeps the previous success receipt. Off-instance
+archives are kept for 90 days. The live server (PostgreSQL 18.7) stores `pg_attver`
+column options that a stock 18.6 server refuses, so restore archives with the live
+server's pinned image or a newer release.
 
 The operations monitor's read-only dependency probe joins the same
 `onesa-portal-database-production` network whenever the production worker is
