@@ -1,3 +1,4 @@
+import {showcase,categoryOf} from './showcase.mjs';
 import type {MetadataRoute} from 'next';
 import {companyPageUrl,companyLanguages} from './site-origin.mjs';
 import {companySections,publicContentPath} from './public-content-url.mjs';
@@ -9,7 +10,7 @@ export function companySitemap(origin:string|undefined,releaseReady:boolean,publ
   if(!releaseReady||!origin)return [];
   const site=new URL(origin);
   if(site.protocol!=='https:'||site.origin!==origin)return [];
-  const sections=['',...companySections.map(section=>`/${section}`),'/products/onesa-drone'];
+  const sections=['',...companySections.map(section=>`/${section}`),'/products/onesa-drone',...showcase.map(item=>'/'+categoryOf(item)+'/'+item.slug)];
   // No guessed lastmod: add dates only when verified page revisions are available.
   const pages:MetadataRoute.Sitemap = (['en','de'] as const).flatMap(locale=>sections.map(section=>({
     url:companyPageUrl(origin,locale,section),
