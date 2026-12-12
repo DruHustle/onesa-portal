@@ -89,7 +89,7 @@ class WorkflowBoundaryTests(unittest.TestCase):
         ]:
             self.assertIn(guard, job)
         self.assertIn("uses: ./.github/workflows/release-staging.yml", job)
-        self.assertNotIn("secrets: inherit", job)
+        self.assertNotIn("secrets:", job)
         callee = (ROOT / ".github/workflows/release-staging.yml").read_text()
         used = set(re.findall(r"secrets\.(STAGING_[A-Z0-9_]+)", callee))
         passed = set(re.findall(r"^      (STAGING_[A-Z0-9_]+):", job, re.MULTILINE))
@@ -110,26 +110,23 @@ class WorkflowBoundaryTests(unittest.TestCase):
                 self.assertIn("inputs.target == 'production'", condition)
         self.assertIn("workflow_call:", callee)
 
-    def test_staging_uses_separate_credentials(self):
+    def test_portal_oracle_handoff_never_issues_hosted_acceptance(self):
         text = (ROOT / ".github/workflows/release-staging.yml").read_text()
-        self.assertIn("secrets.STAGING_RENDER_API_KEY", text)
-        self.assertIn("secrets.STAGING_VERCEL_TOKEN", text)
-        self.assertNotRegex(
-            text,
-            r"secrets\.(RENDER_API_KEY|VERCEL_TOKEN|VERCEL_PROJECT_ID|VERCEL_AUTOMATION_BYPASS_SECRET)\b",
-        )
-        repository_job, environment_job = text.split("  staging-environment:\n", 1)
-        self.assertNotRegex(repository_job, r"(?m)^\s*environment:")
-        self.assertIn("github.event.repository.private == true", repository_job)
-        self.assertIn("github.event.repository.private == false", environment_job)
-        self.assertIn("vars.STAGING_SECRET_SCOPE == 'environment'", environment_job)
-        self.assertIn("environment: Staging", environment_job)
-        self.assertIn("steps: *staging_steps", environment_job)
-        # The single shared step sequence is selected once; private Free has no environment dependency.
-        references = re.findall(r"secrets\.([A-Z_]+)", text)
-        self.assertTrue(references)
-        self.assertTrue(all(name.startswith("STAGING_") for name in references))
-        self.assertNotIn("secrets.VERCEL_PROJECT_ID", text)
+        jobs = yaml.safe_load(text)["jobs"]
+        steps = jobs["staging"]["steps"]
+        self.assertEqual(jobs["staging-environment"]["steps"], steps)
+        self.assertEqual(jobs["staging-environment"]["environment"], "Staging")
+        self.assertNotRegex(text, r"\$\{\{\s*secrets\.")
+        self.assertNotIn("deploy_render.py", text)
+        self.assertNotIn("fixture_lifecycle.py", text)
+        self.assertNotIn("staging-verification", text)
+        self.assertIn("scripts/release/evidence.py portal-oracle-handoff", steps[1]["run"])
+        self.assertEqual(steps[2]["with"]["name"], "portal-oracle-source-handoff")
+        self.assertIn("https://portal-api-staging.onesa.eu", steps[3]["run"])
+        self.assertIn("exit 1", steps[3]["run"])
+        self.assertNotIn("if", steps[3])
+        self.assertIn("47253767151", text)
+        self.assertIn("RENDER_ACCESS", text)
 
     def test_staging_scope_selects_one_trusted_job_and_private_fallback(self):
         text = (ROOT / ".github/workflows/release-staging.yml").read_text()
@@ -223,8 +220,8 @@ for (const privateRepo of [true, false]) {
         ):
             self.assertIn(constraint, " ".join(text.split()))
         self.assertLess(
-            text.index("scripts/release/evidence.py stage-preflight"),
-            text.index("secrets.STAGING_"),
+            text.index("scripts/release/evidence.py portal-oracle-handoff"),
+            text.index("name: portal-oracle-source-handoff"),
         )
         self.assertNotIn("pull_request_target", text)
         self.assertIn("cancel-in-progress: false", text)

@@ -9,6 +9,15 @@ function request(host,path,extra={}){return new Promise((resolve,reject)=>{const
 const cases=[['portal.onesa.eu','/',307,'https://portal.onesa.eu/intranet'],['onesa.eu','/intranet',307,'https://portal.onesa.eu/intranet'],['onesa.eu','/privacy-policy',308,'/en/privacy'],['onesa.eu','/admin/users',307,'https://portal.onesa.eu/admin/users'],['portal.onesa.eu','/en/contact',307,'https://onesa.eu/en/contact'],['unknown.invalid','/',421],['onesa.eu','/api/v1/auth/me',403],['portal.onesa.eu','/api/v1/auth/me',503],['portal.onesa.eu','/access/register?audience=admin',307,'/account/register?next=/admin']];
 for(const [host,path,status,location] of cases){const response=await request(host,path);assert.equal(response.status,status,`${host}${path}`);if(location)assert.equal(response.headers.location,location);console.log(`PASS ${host}${path} → ${status}`);}
 
+const intranet=await request('portal.onesa.eu','/intranet');
+assert.equal(intranet.status,200);
+const intranetHtml=intranet.body.toString();
+assert.match(intranetHtml, /Onesa Intranet/);
+assert.match(intranetHtml, /href="\/admin"/);
+assert.ok(intranetHtml.includes('https://docs.internal.onesa.eu/'));
+assert.ok(intranetHtml.includes('https://account.onesa.eu/account#access-intranet'));
+assert.match(intranetHtml, /name="robots" content="noindex, nofollow"/);
+
 for (const path of ['/account', '/account/register', '/account/register?next=%2Fengineering']) {
   const company = await request('onesa.eu', path);
   assert.equal(company.status, 307, path);

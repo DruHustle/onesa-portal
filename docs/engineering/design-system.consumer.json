@@ -9,9 +9,9 @@
   "guide": "https://docs.internal.onesa.eu/docs/architecture/ONESA_DESIGN_SYSTEM",
   "adoption": "Review the versioned owner artifact, verify SHA256, copy into this repository, test affected consumers, promote dev → staging → main. No sibling imports or mutable runtime dependency.",
   "applications": {
-    "version": "1.1.2",
+    "version": "1.1.3",
     "source": "onesa-portal-frontend/src/config/onesa-applications.json",
-    "sha256": "e4ce109960f2134078dca0893bf58b0822e41a9020100891dc7ba9178a2b098d",
+    "sha256": "b38000d4618b558c5163bea886beb9301b43990f261ddc1bec43d28ba6352af3",
     "local_artifacts": [
       "onesa-portal-frontend/src/config/onesa-applications.json"
     ]

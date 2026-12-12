@@ -11,7 +11,7 @@ export function CompanyStory({ locale }: { locale: Locale }) {
       <section>
         <p className="eyebrow">ONESA UG</p>
         <h2>
-          {de ? "Warum wir Onesa entwickeln" : "Why we are building Onesa"}
+          {de ? "Was uns antreibt" : "What drives us"}
         </h2>
         <p>
           {de
@@ -31,7 +31,7 @@ export function CompanyStory({ locale }: { locale: Locale }) {
       </section>
       <section>
         <h2>
-          {de ? "Woran wir heute arbeiten" : "What we are working on today"}
+          {de ? "Heute auf unserer Werkbank" : "On our workbench today"}
         </h2>
         <p>
           {de
@@ -201,8 +201,8 @@ export function PlatformApproach({ locale }: { locale: Locale }) {
       </Link>
       <h2 className={styles.capabilitiesTitle}>
         {de
-          ? "Die technischen Arbeitsbereiche"
-          : "Our engineering capabilities"}
+          ? "Das Handwerk hinter jedem Produkt"
+          : "The craft behind every product"}
       </h2>
     </section>
   );

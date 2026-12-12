@@ -20,7 +20,7 @@ test('shared product navigation uses the pinned applications artifact and curren
   const applications=JSON.parse(bytes);
   assert.equal(createHash('sha256').update(bytes).digest('hex'),manifest.applications.sha256);
   assert.equal(applications.version,manifest.applications.version);
-  assert.equal(applications.version,'1.1.2');
+  assert.equal(applications.version,'1.1.3');
   const byId = new Map(applications.applications.map(product => [product.id, product]));
   assert.deepEqual([...byId.keys()].sort(), ['ai','company','docs','drone','engineering','factory','farmer','logistics','mobile','pasofi','portal','robot']);
   assert.equal(byId.get('engineering').href,'');
