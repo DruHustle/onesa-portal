@@ -42,7 +42,13 @@ PREFIX = "onesa-portal-frontend/"
 # before it imported the shared Portal base stylesheet.
 # The company story, home product teasers and drone teaser are preserved from Portal
 # cef1a98 (unchanged through main dc8a23c), before the 2026-12-11 copy-tone changes.
+# Catalog, link and icon metadata from Portal 972aa171 before the Onesa AI label update.
 REVIEWED_FILES = {
+    PREFIX + "public/brand/icons/v1/sources.json": (7113, "20a2216e9f4b6f0fcb3e67a1e5fd28757435de7d5a19c0a02eb4481504367179"),
+    PREFIX + "scripts/public-shell-ready.mjs": (2667, "bd84fdafa98f8f0e59c7955475c58b75d21ad2eef3378a7a80244fde4f12e4c5"),
+    PREFIX + "scripts/test-public-loading.mjs": (21724, "4a6f3f0f4d0dbdb9f24661152d48a555f078907886cd936d8fc4d1fc8b48fbad"),
+    PREFIX + "src/config/enquiry-topics.ts": (2082, "ae1e84a441a79ebbbb4d225684733e6a2ad9256047f009f69cc9baa68c8ff1dd"),
+    PREFIX + "src/config/products.ts": (4574, "598d187624bc37f4d754e09b426c229a67b6e9c10b24a8aef24a391c57057ee5"),
     PREFIX + "src/app/account/layout.tsx": (392, "6d3d52502ce5744949ffb0f5b77cacd97b97ac61653bb507ca5df7ba8e046c42"),
     PREFIX + "src/components/drone-product.tsx": (10205, "a65f90cc6eed9821a2dcf176c5dcac1684f9943a0066bd432811b94491b3a3cf"),
     PREFIX + "src/components/home-products.tsx": (3524, "ebf6740d96487626839786a2e9655229396367271442ab04adca2006cbbce1bd"),
@@ -89,6 +95,11 @@ REVIEWED_FILES = {
     PREFIX + "src/lib/api/generated/schema.d.ts": (787032, "e84ad11bf072ba1c2aee94b70af9ea73e98d8dea426979d55e09479d23cf37f8"),
 }
 REVIEWED_BLOBS = {
+    PREFIX + "public/brand/icons/v1/sources.json": "f5ca8b26096a0c7625da99724089668d23fff9d8",
+    PREFIX + "scripts/public-shell-ready.mjs": "00fc038a4b682598049659af5ddacc98b32102da",
+    PREFIX + "scripts/test-public-loading.mjs": "f8eda70b3f5d8e4e9c55e1ccb96985c9102eeaf7",
+    PREFIX + "src/config/enquiry-topics.ts": "3e13ec09ef5818febeace3de7da8d907c1315ec6",
+    PREFIX + "src/config/products.ts": "a19e577c374eecffcea0e068d08a0be9d9e02ec5",
     PREFIX + "src/app/account/layout.tsx": "a100bf3bb57334566f27a56cde14dcb23e83130e",
     PREFIX + "src/components/drone-product.tsx": "c6967aa00c5b6f14e916203830712963f7c18e1d",
     PREFIX + "src/components/home-products.tsx": "ef144903193d88c5ec05f4ec8c0726bd3dbd3c39",
