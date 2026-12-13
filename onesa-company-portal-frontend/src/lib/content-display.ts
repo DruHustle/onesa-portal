@@ -36,3 +36,14 @@ export function contentEyebrow(kind: string, category: string | undefined, local
   const labels = kindLabels[kind] ?? ['Onesa', 'Onesa'];
   return locale === 'de' ? labels[1] : labels[0];
 }
+
+/** Which figures follow each block: a figure keyed past the last block follows the last block, so an edited body never drops one. */
+export function slotPlacement(blockCount: number, keys: number[]): Map<number, number[]> {
+  const placement = new Map<number, number[]>();
+  if (blockCount < 1) return placement;
+  for (const key of [...keys].filter(Number.isInteger).sort((a, b) => a - b)) {
+    const after = Math.min(Math.max(key, 0), blockCount - 1);
+    placement.set(after, [...(placement.get(after) ?? []), key]);
+  }
+  return placement;
+}
