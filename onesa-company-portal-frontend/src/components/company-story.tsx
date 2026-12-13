@@ -35,8 +35,8 @@ export function CompanyStory({ locale }: { locale: Locale }) {
         </h2>
         <p>
           {de
-            ? "Unser Hauptprodukt ist die Onesa AI Platform. Sie verbindet Gespräche, eigenes Wissen und geführte Abläufe. Die Software befindet sich in der Entwicklung; verfügbare Funktionen werden im geschützten Arbeitsbereich und in der Produktdokumentation beschrieben."
-            : "Our primary product is Onesa AI Platform, connecting conversations, your knowledge and guided workflows. The software is under development; the protected workspace and product documentation describe its available functions."}
+            ? "Unser Hauptprodukt ist Onesa AI. Die Anwendung verbindet Gespräche, eigenes Wissen und geführte Abläufe. Die Software befindet sich in der Entwicklung; verfügbare Funktionen werden im geschützten Arbeitsbereich und in der Produktdokumentation beschrieben."
+            : "Our primary product is Onesa AI, connecting conversations, your knowledge and guided workflows. The software is under development; the protected workspace and product documentation describe its available functions."}
         </p>
         <p>
           {de
@@ -144,7 +144,7 @@ export function PlatformApproach({ locale }: { locale: Locale }) {
       ];
   return (
     <section className={styles.approach} aria-labelledby="platform-approach">
-      <p className="eyebrow">ONESA AI PLATFORM</p>
+      <p className="eyebrow">ONESA AI</p>
       <h2 id="platform-approach">
         {de
           ? "Vom Kontext zum nächsten Schritt"

@@ -11,7 +11,7 @@ import { error } from "../api/contracts.js";
 // below can produce an available/unavailable result.
 export const serviceRegistry = [
   { id: "portal", name: "Company Portal", hosting: "Vercel frontend · Oracle API", url: "https://portal.onesa.eu", health: "https://portal.onesa.eu/api/v1/health", dependencies: ["Portal PostgreSQL", "private file storage", "email", "scanner"] },
-  { id: "ai", name: "Onesa AI Platform", hosting: "Vercel frontend · Oracle API", url: "https://platform.onesa.eu", health: "https://platform.onesa.eu/health", dependencies: ["Portal identity", "PostgreSQL/pgvector", "configured inference provider"] },
+  { id: "ai", name: "Onesa AI", hosting: "Vercel frontend · Oracle API", url: "https://platform.onesa.eu", health: "https://platform.onesa.eu/health", dependencies: ["Portal identity", "PostgreSQL/pgvector", "configured inference provider"] },
   { id: "robot", name: "Onesa Robot", hosting: "Vercel frontend · Oracle simulator API · Turso event journal", url: "https://robot.onesa.eu", health: "https://robot.onesa.eu/api/v1/ready", dependencies: ["Portal identity", "Robot API", "supervised device bridge"] },
   { id: "farmer", name: "Onesa Farmer", hosting: "Cloudflare Tunnel · Oracle ARM64 maintenance service", url: "https://farmer.onesa.eu", health: "https://farmer.onesa.eu/health", dependencies: ["Portal identity", "Farmer PostgreSQL", "field gateways"] },
   { id: "drone", name: "Onesa Drone", hosting: "Vercel static frontend · Oracle simulation API via Cloudflare Tunnel", url: "https://drone.onesa.eu", health: "https://drone-api.onesa.eu/api/v1/ready", dependencies: ["Portal identity", "Drone database", "supported aircraft interface"] },
