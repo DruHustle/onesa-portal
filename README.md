@@ -36,7 +36,7 @@ authenticator setup. Discovery creates no session and does not replace an existi
 factor. On a new empty database, the bootstrap owner enrolls and verifies MFA in the
 UI; bootstrap does not activate or print an unverified secret.
 
-Onesa UG is the company. Its products are Onesa AI Platform (Applications and
+Onesa UG is the company. Its products are Onesa AI (Applications and
 Industrial AI), Onesa Robotics / Physical AI, and Onesa Drone. The drone product
 has a simulation-only development implementation for delivery planning, fleet
 coordination and recorded telemetry; public hosted acceptance remains a separate
@@ -45,6 +45,12 @@ aircraft or flight footage. The isolated Industrial Investigation
 software demonstration uses synthetic data; ordinary AI production keeps Industrial
 disabled. Wider factory integrations and physical robotics remain development
 directions, distinct from demonstrated functionality.
+
+The Portal navigation catalog uses version 1.1.4. For products using the
+[four-link catalog](docs/engineering/compatibility/1.0.1/onesa-applications.json),
+the 1.0.1 compatibility edition changes only the label for Onesa AI. Its SHA-256
+is `7ab244f0071d302aa89707fc069052ed64ddd0bcce08c41748f65c7c2d22c13b`.
+The product ID, its position and all four destinations stay the same.
 
 The current source adds an English/German NVIDIA reference gallery to the product
 index and Drone product page. Three locally served SimReady derivatives—a conveyor,

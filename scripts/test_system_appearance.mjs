@@ -15,20 +15,34 @@ test('shared foundation has an explicit pinned owner/version/digest',()=>{
   assert.match(css,/@media \(prefers-color-scheme: dark\)/);
   assert.match(css,/color-scheme: light;/);assert.match(css,/color-scheme: dark;/);
 });
-test('shared product navigation uses the pinned applications artifact and current Robot name',async()=>{
+test('shared product navigation uses the pinned applications artifact and current AI and Robot names',async()=>{
   const bytes=await readFile(new URL(manifest.applications.local_artifacts[0],root));
   const applications=JSON.parse(bytes);
   assert.equal(createHash('sha256').update(bytes).digest('hex'),manifest.applications.sha256);
   assert.equal(applications.version,manifest.applications.version);
-  assert.equal(applications.version,'1.1.3');
+  assert.equal(applications.version,'1.1.4');
   const byId = new Map(applications.applications.map(product => [product.id, product]));
   assert.deepEqual([...byId.keys()].sort(), ['ai','company','docs','drone','engineering','factory','farmer','logistics','mobile','pasofi','portal','robot']);
+  assert.equal(byId.get('ai').label,'Onesa AI');
+  assert.equal(byId.get('ai').href,'https://platform.onesa.eu');
   assert.equal(byId.get('engineering').href,'');
   assert.equal(byId.get('engineering').canonicalHref,'https://docs.internal.onesa.eu');
   assert.equal(byId.get('engineering').label,'Internal Documents');
   assert.equal(byId.get('docs').href,'https://docs.onesa.eu');
   assert.equal(byId.get('portal').href,'https://portal.onesa.eu/admin');
   assert.equal(applications.applications.find(product=>product.id==='robot').label,'Onesa Robot');
+});
+test('the four-link catalog keeps the published 1.0.1 order and destinations',async()=>{
+  const bytes=await readFile(new URL('docs/engineering/compatibility/1.0.1/onesa-applications.json',root));
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),
+    '7ab244f0071d302aa89707fc069052ed64ddd0bcce08c41748f65c7c2d22c13b');
+  const catalog=JSON.parse(bytes);
+  assert.equal(catalog.version,'1.0.1');
+  assert.deepEqual(catalog.applications.map(({id,href})=>[id,href]),[
+    ['company','https://onesa.eu'],['ai','https://platform.onesa.eu'],
+    ['robot','https://robot.onesa.eu'],['docs','https://docs.onesa.eu']
+  ]);
+  assert.equal(catalog.applications[1].label,'Onesa AI');
 });
 test('initial and live appearance require no boot script, timer or persisted override',async()=>{
   for(const path of ['onesa-portal-frontend/src/lib/day-night-boot.ts','onesa-portal-frontend/src/components/automatic-day-night.tsx'])await assert.rejects(access(new URL(path,root)));
@@ -58,6 +72,7 @@ test('versioned identity assets are square, self-contained and distinct across p
   assert.equal(createHash('sha256').update(await readFile(new URL('onesa-portal-frontend/public/brand/onesa-orbit.png',root))).digest('hex'),sources.sourceSha256);
   const icons=[];
   for(const product of sources.products){
+    if(product.id==='ai')assert.equal(product.title,'Onesa AI');
     if(product.id==='robot')assert.equal(product.title,'Onesa Robot');
     for(const file of product.files){
       const bytes=await readFile(new URL(directory+file.name,root));

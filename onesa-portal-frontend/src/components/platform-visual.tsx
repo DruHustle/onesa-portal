@@ -6,7 +6,7 @@ export function PlatformVisual({locale}:{locale:Locale}) {
   const de=locale==='de';
   return <figure className={styles.figure} aria-label={de?'Illustration der Plattform-Funktionen':'Illustration of platform capabilities'}>
     <div className={styles.workspace} aria-hidden="true">
-      <div className={styles.bar}><strong>onesa<span>AI Platform</span></strong><span className={styles.dot}/></div>
+      <div className={styles.bar}><strong>onesa<span>AI</span></strong><span className={styles.dot}/></div>
       <div className={styles.body}>
         <div className={styles.sidebar}><span className={styles.selected}>Chat</span><span>Knowledge</span><span>Agents</span><span>Travel</span></div>
         <div className={styles.conversation}>

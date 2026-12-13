@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
+import {copy, locales} from "../src/config/copy.ts";
+import {enquiryTopics} from "../src/config/enquiry-topics.ts";
+import {products as catalogue} from "../src/config/products.ts";
 import {mobileApps} from "../src/config/mobile-apps.ts";
 
 type RegistryItem = {id: string; group: string; label: string; href: string};
@@ -19,6 +22,19 @@ test("every registered product appears in the web/mobile availability directory"
       `Website destination for ${product.id} differs from the canonical registry`);
   }
   assert.equal(byName.get("PasoFi")?.parent, "Onesa Mobile");
+});
+
+test("Onesa AI keeps its website, enquiry topic and document links in both languages", () => {
+  const ai = products.find(item => item.id === "ai");
+  assert.equal(ai?.label, "Onesa AI");
+  assert.equal(ai.href, "https://platform.onesa.eu");
+  for (const locale of locales) {
+    const product = catalogue[locale].find(item => item.id === "ai");
+    assert.equal(product?.name, ai.label);
+    assert.equal(product.docs, "https://docs.onesa.eu/docs/public/ai-platform");
+    assert.equal(copy[locale].productTitle, ai.label);
+    assert.equal(enquiryTopics["ai-platform"][locale], ai.label);
+  }
 });
 
 test("only verified HTTPS native destinations can be advertised", () => {
