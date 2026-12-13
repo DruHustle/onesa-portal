@@ -44,7 +44,7 @@ export function NvidiaReferenceLibrary({locale}: {locale: Locale}) {
     <div className={styles.heading}><p className="eyebrow">{de ? 'SIMULATIONSUMGEBUNGEN' : 'SIMULATION ENVIRONMENTS'}</p><h2 id="nvidia-environments-title">{de ? 'Tauchen Sie in die Simulation ein.' : 'Step inside the simulation.'}</h2><p>{de ? 'NVIDIA-Referenzmodelle für digitale Zwillinge und die Planung von Robotik- und Drohnenszenarien. Wählen Sie ein Objekt und erkunden Sie seine Form.' : 'NVIDIA reference models for digital twins and for planning robot and drone scenarios. Select an object and explore its shape.'}</p></div>
     <div className={styles.layout}>
       <div className={styles.choices} role="group" aria-label={de ? 'Referenzmodell auswählen' : 'Choose a reference model'}>{catalog.assets.map((item, itemIndex) => <button type="button" key={item.id} aria-pressed={index === itemIndex} onClick={() => {if (index !== itemIndex) {setIndex(itemIndex); setAngle(0); setState('loading');}}}>
-        <img src={`/models/nvidia/${item.thumbnail.path}`} width="640" height="480" alt="" loading="lazy" decoding="async"/>
+        <img src={`/models/nvidia/${item.thumbnail.path}`} width="640" height="480" alt={de ? `3D-Vorschau: ${germanNames[itemIndex]}` : `3D preview of ${item.name}`} aria-hidden="true" loading="lazy" decoding="async"/>
         <span>{de ? germanNames[itemIndex] : item.name}<small>{(item.glb.byteLength / 1000000).toFixed(1)} MB · NVIDIA</small></span>
       </button>)}</div>
       <figure className={styles.figure}>
