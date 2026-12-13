@@ -8,6 +8,25 @@ MODULES = Path(__file__).with_name("modules")
 
 
 class ModuleManifestTests(unittest.TestCase):
+    def test_shim_does_not_pull_the_docker_engine(self):
+        # The upstream containerd project also builds a Nix snapshotter.
+        # Its Docker dependency is outside the shim and its selected tests.
+        directory = MODULES / "containerd-shim-runc-v2"
+        for filename in ("go.mod", "go.sum"):
+            with self.subTest(filename=filename):
+                tokens = (directory / filename).read_text().split()
+                self.assertNotIn("github.com/docker/docker", tokens)
+                self.assertNotIn("github.com/pdtpartners/nix-snapshotter", tokens)
+                self.assertIn("github.com/docker/go-units", tokens)
+
+    def test_k3s_otel_modules_resolve_together(self):
+        manifest = (MODULES / "k3s" / "go.mod").read_text()
+        versions = dict(re.findall(r"(?m)^\t(\S+) (v\S+)", manifest))
+        root = "go.opentelemetry.io/otel"
+        for suffix in ("", "/trace", "/metric", "/log"):
+            with self.subTest(module=root + suffix):
+                self.assertEqual(versions[root + suffix], versions[root + "/sdk"])
+
     def test_runtime_dependencies_and_checksums_are_retained(self):
         # Dependabot may tidy a module without the upstream Go source. A valid
         # module header alone cannot rebuild the component with -mod=readonly.
