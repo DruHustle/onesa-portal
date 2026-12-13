@@ -1,3 +1,4 @@
+import {careers,careersStatus} from '../src/lib/careers.ts';
 import {test,afterEach} from 'node:test';
 import assert from 'node:assert/strict';
 import {surface,routeDestination,applicationOrigin,stagingOrigin} from '../src/lib/domains.ts';
@@ -117,4 +118,20 @@ test('The Company Portal overview belongs to the Intranet without changing the P
  assert.equal(routeDestination('https://portal.onesa.eu','/'),'https://portal.onesa.eu/intranet');
  assert.equal(routeDestination('https://portal.onesa.eu',overview),null);
  assert.equal(routeDestination('https://onesa.eu',overview),`https://portal.onesa.eu${overview}`);
+});
+
+test('Careers guides remain useful without listings and distinguish unavailable feeds',()=>{
+ const pages=companySitemap('https://onesa.eu',true).map(item=>item.url);
+ for(const locale of ['en','de'] as const){
+  const guide=careers[locale];
+  assert.match(guide.description,/Heidelberg|Onesa UG/);
+  assert.match(guide.instructions,/PDF/);
+  assert.match(careersStatus(locale,0,false),locale==='en'?/no open positions/:/keine Stellen ausgeschrieben/);
+  assert.notEqual(careersStatus(locale,undefined,false),careersStatus(locale,0,false));
+  assert.notEqual(careersStatus(locale,0,true),careersStatus(locale,0,false));
+  assert.notEqual(careersStatus(locale,4,false),careersStatus(locale,0,false));
+  for(const path of ['careers','products','privacy','contact']){
+   assert.ok(pages.includes(`https://onesa.eu/${locale}/${path}`));
+  }
+ }
 });
