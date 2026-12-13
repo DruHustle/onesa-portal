@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { contentEyebrow, inlineSegments } from "../src/lib/content-display.ts";
+import { contentEyebrow, inlineSegments, slotPlacement } from "../src/lib/content-display.ts";
 
 test("CMS links render only for https and site-relative destinations", () => {
   assert.deepEqual(inlineSegments("See [the event page](https://websummit.com/web-summit-2026/)."), [
@@ -33,4 +33,10 @@ test("the eyebrow shows the category, or a translated section name instead of a 
   assert.equal(contentEyebrow("article", undefined, "de"), "Neuigkeiten");
   assert.equal(contentEyebrow("research", "", "de"), "Forschung");
   assert.equal(contentEyebrow("unknown", "", "en"), "Onesa");
+});
+
+test("figures keep their place and never disappear when a body gets shorter", () => {
+  assert.deepEqual([...slotPlacement(4, [0, 1, 2, 3])], [[0, [0]], [1, [1]], [2, [2]], [3, [3]]]);
+  assert.deepEqual([...slotPlacement(2, [3, 0, 1])], [[0, [0]], [1, [1, 3]]]);
+  assert.deepEqual([...slotPlacement(0, [0])], []);
 });

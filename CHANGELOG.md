@@ -1,5 +1,13 @@
 # Changelog
 
+- Present news articles as visual stories in English and German. Each article
+  has a cover image, key facts and figures between its paragraphs: a simulated
+  compressor signal, an annotated equipment panel, keyword versus semantic
+  search, the 48-question retrieval benchmark and Onesa's research plans. Pages
+  show reading progress, related articles with images and link sharing. Simulated
+  data and illustrations are labelled on screen, and news cards show images in
+  both languages.
+
 - Back up the private production Portal database that the API and worker use.
   The backup connects over verify-full TLS on the database's internal network,
   stores the encrypted archive off-instance and keeps archives for 90 days.
