@@ -21,7 +21,7 @@ The callback verifies both token signatures with RS256, nonce, state, issuer, it
 For a new Portal administrator, Identity supplies an audience-specific signed `https://onesa.eu/claims/portal_staff_registration` approval. On first sign-in Portal requires the sole Portal `administrator` role, a signed verified email address, a stable Onesa UUID and MFA completed in the last five minutes. It creates the local staff record and session in one transaction. Existing email collisions, prior rejected applications, disabled staff and role changes require reconciliation. Subsequent sessions for centrally provisioned staff must use the bound issuer and subject. These records have no Portal password or local MFA credential and cannot start a legacy session after a rollback.
 
 Before returning approvals to the legacy database, reconcile all Identity changes since cutover, including suspensions, revocations, new accounts and grants. Verify the result against the current Identity audit history. Switching the flag restores routing only. Operators must synchronize the current account data separately.
-Onesa Account is the human identity service for Company Portal, AI Platform,
+Onesa Account is the human identity service for Company Portal, Onesa AI,
 Robot, Onesa Farmer, Drone, Onesa Logistics, Onesa Mobile, Onesa Factory and
 PasoFi. The shared sign-in page is `https://portal.onesa.eu/account`. The
 protocol issuer remains `https://portal.onesa.eu/api/v1/identity`, keeping

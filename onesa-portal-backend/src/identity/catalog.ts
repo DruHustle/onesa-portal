@@ -15,7 +15,7 @@ export const catalogProducts = [
   "engineering",
 ] as const;
 const names: Record<(typeof catalogProducts)[number], string> = {
-  ai: "Onesa AI Platform",
+  ai: "Onesa AI",
   drone: "Onesa Drone",
   robot: "Onesa Robot",
   farmer: "Onesa Farmer",

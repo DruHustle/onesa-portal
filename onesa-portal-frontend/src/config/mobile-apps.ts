@@ -14,7 +14,7 @@ export type MobileApp = {
 // List every product even before native store submission. A missing verified
 // store destination must remain a non-clickable "Not yet available" badge.
 export const mobileApps: readonly MobileApp[] = [
-  {name: 'Onesa AI Platform', website: 'https://platform.onesa.eu/'},
+  {name: 'Onesa AI', website: 'https://platform.onesa.eu/'},
   {name: 'Onesa Robot', website: 'https://robot.onesa.eu/'},
   {name: 'Onesa Drone', website: 'https://drone.onesa.eu/'},
   {name: 'Onesa Farmer', website: 'https://farmer.onesa.eu/'},
