@@ -401,10 +401,10 @@ from `/health/ready`, which checks startup, database and real-time service readi
 Robot uses its operator readiness endpoint at `/api/v1/ready`.
 A Robot journal recovery failure produces an unavailable observation even while
 the process responds to liveness checks. Simulation readiness does not certify
-physical operation. AI Platform must pass both process health and inference readiness
+physical operation. Onesa AI must pass both process health and inference readiness
 at `/ready` before the dashboard reports availability. The Mobile prelaunch API and the PasoFi public
 gateway each have their own liveness endpoint. Availability at these endpoints
-applies only to the responding API or gateway. Successful AI Platform and Logistics
+applies only to the responding API or gateway. Successful Onesa AI and Logistics
 responses can provide their own backend Git SHA in the revision field. Other
 services and unavailable observations retain a null revision. The collector writes a mode0600
 snapshot atomically; HTML success responses do not establish API health. Private
