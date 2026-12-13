@@ -1,5 +1,7 @@
 name: Notify IndexNow after public deployment
 on:
+  pull_request:
+    paths: ['.github/workflows/indexnow.yml']
   deployment_status:
   workflow_dispatch:
 permissions: {}
@@ -7,22 +9,26 @@ jobs:
   notify:
     if: >-
       (github.event.repository.private == false || vars.ONESA_PRIVATE_HOSTED_VALIDATION_ENABLED == 'true') &&
-      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'deployment_status' && github.event.deployment_status.state == 'success' &&
       github.event.deployment.environment == 'production'))
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Check public ownership and send canonical sitemap URLs
+      - name: Verify public ownership and sitemap before notifying IndexNow
         shell: python
         run: |
-          import json, re, urllib.request, xml.etree.ElementTree as ET
+          import json, os, re, urllib.request, xml.etree.ElementTree as ET
           host = "onesa.eu"
           proof_file = "d9ed2fbb62224916f37189add244b60d.txt"
           key = proof_file.removesuffix(".txt")
           root = "https://" + host + "/"
+          # Identify this client to the public site's browser integrity checks.
+          agent = "OnesaIndexNow/1.0 (+https://onesa.eu/en/contact)"
           def read(path):
-              with urllib.request.urlopen(root + path, timeout=20) as response:
+              request = urllib.request.Request(root + path, headers={"User-Agent": agent})
+              with urllib.request.urlopen(request, timeout=20) as response:
                   if response.url != root + path or response.status != 200:
                       raise RuntimeError("Unexpected redirect or status")
                   return response.read(2000000)
@@ -34,8 +40,11 @@ jobs:
           pattern = re.escape(root) + r"(?:(?:en|de)(?:/(?:about|products|technology|industries|research|partnerships|careers|news|contact|impressum|privacy|cookies|accessibility)(?:/[a-z0-9-]+)?)?)?"
           if not 1 <= len(urls) <= 10000 or any(not re.fullmatch(pattern, u) for u in urls):
               raise RuntimeError("Invalid public sitemap scope")
+          if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
+              print("Verified public ownership and", len(urls), "URLs without submission")
+              raise SystemExit(0)
           payload = json.dumps(dict(host=host, key=key, keyLocation=root+proof_file, urlList=urls)).encode()
-          req = urllib.request.Request("https://api.indexnow.org/indexnow", data=payload, headers={"Content-Type":"application/json"})
+          req = urllib.request.Request("https://api.indexnow.org/indexnow", data=payload, headers={"Content-Type":"application/json", "User-Agent":agent})
           with urllib.request.urlopen(req, timeout=20) as res:
               if res.status not in (200,202):
                   raise RuntimeError("Unexpected IndexNow status")
