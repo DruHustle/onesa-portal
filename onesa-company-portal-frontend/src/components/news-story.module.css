@@ -242,3 +242,12 @@
   .scenarios, .split { grid-template-columns: minmax(0, 1fr); }
   .choices button { flex: 1 1 auto; }
 }
+/* Phones, including 320 px at 200% text: fixed padding that does not grow with the text, and long words may break. */
+@media (max-width: 480px) {
+  .panel, .card { padding: 20px 16px; overflow-wrap: anywhere; }
+  .device, .bubble, .scenario, .split > div, .measures li, .tiles div, .flowGroup, .flowGroup li { padding: 14px; }
+  .choices button, .iconChoices button, .share button, .share a { min-width: 0; }
+  .timeline { padding-left: 28px; }
+  .timeline li::before { left: -28px; }
+  .timeline::before { left: 7px; }
+}
