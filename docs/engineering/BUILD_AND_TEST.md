@@ -91,6 +91,21 @@ the prior gate until the replacement application authentication is deployed.
 
 ## ARM64 runtime candidate build
 
+The Go files in `infra/oracle/runtime_builds/modules` are overlays for the
+corresponding upstream sources. Running `go mod tidy` in those empty source
+directories can erase the requirements. Apply changes inside the verified
+upstream tree and check the packages and tests named in `sources.lock.json`
+with `go list -mod=readonly -deps -test` and the component's build tags.
+Check the K3s wrapper separately with its own tags. For the containerd shim,
+retain the dependencies of the Linux ARM64 shim and the selected OCI and
+image tests. Verify that `go list -m all` excludes `github.com/docker/docker`.
+K3s has a separate dependency graph and still uses Docker utility packages.
+
+The checked-in development overlays can differ from the reviewed release.
+The release recipe rejects that mismatch. Requalify the module, executable,
+payload and wrapper hashes together in the pinned ARM64 environment before
+using changed dependencies for a release.
+
 `infra/oracle/runtime_builds/build.py` rebuilds a pinned, containerd-only K3s
 candidate in an unprivileged Linux ARM64 Docker builder. The lock binds upstream
 archives, module locks, compiler packages, runtime payload and expected executable
