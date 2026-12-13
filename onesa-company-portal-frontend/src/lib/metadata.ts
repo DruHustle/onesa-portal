@@ -77,6 +77,24 @@ export function companyMetadata({locale, path = '', title, description, translat
 }
 
 export function sectionTitle(locale: Locale, section: string): string {
+  if (section === 'products') {
+    return locale === 'en'
+      ? 'Products for AI, Robotics and Mobile Connectivity'
+      : 'Produkte für KI, Robotik und mobile Vernetzung';
+  }
+  if (locale === 'en' && section === 'about') return 'About Our Software, AI and Robotics Team';
+  if (locale === 'en' && section === 'contact') return 'Contact Our Software and AI Team in Heidelberg';
+  const topics:Record<string,[string,string]>={
+    news:['Industrial AI, Robotics and Company News','Aktuelles zu Industrie-KI, Robotik und Onesa'],
+    technology:['Industrial Software, AI and Robotics Technology','Technologie für Industriesoftware, KI und Robotik'],
+    research:['Applied Research in AI and Robotics','Angewandte Forschung zu KI und Robotik'],
+    partnerships:['Industrial Technology Partnerships','Partnerschaften für Industrie und Technologie'],
+    industries:['Industries and Software Applications','Branchen und Anwendungen für Software'],
+    careers:['Careers in Software, AI and Robotics','Karriere in Software, KI und Robotik'],
+    about:['About Onesa','Unser Team für Software und KI in Heidelberg'],
+    contact:['Contact Onesa','Kontakt zum Onesa-Team in Heidelberg'],
+  };
+  if(Object.hasOwn(topics,section))return topics[section][locale==='en'?0:1];
   const legal: Record<string, string> = {
     impressum: locale === 'en' ? 'Legal Notice' : 'Impressum',
     privacy: locale === 'en' ? 'Privacy information' : 'Datenschutzhinweise',
@@ -97,11 +115,11 @@ export function sectionDescription(locale: Locale, section: string): string {
     industries: locale === 'en'
       ? 'Where Onesa UG’s technology can make a difference: enterprise, industry, manufacturing, travel, e-commerce and financial technology.'
       : 'Wo die Technologie von Onesa UG etwas bewegen kann: Unternehmen, Industrie, Produktion, Reisen, E-Commerce und Finanztechnologie.',
-    research: locale === 'en' ? 'Curiosity, put to work: research and innovation at Onesa UG.' : 'Neugier mit Wirkung: Forschung und Innovation bei Onesa UG.',
+    research: locale === 'en' ? 'Explore how Onesa tests industrial AI, multilingual document retrieval and robotics prototypes, with practical examples from our engineering work.' : 'Neugier mit Wirkung: Forschung und Innovation bei Onesa UG.',
     partnerships: locale === 'en' ? 'Great work is rarely done alone. Partner with Onesa UG on software, AI and digital platforms.' : 'Großes gelingt selten allein. Werden Sie Partner von Onesa UG für Software, KI und digitale Plattformen.',
-    careers: locale === 'en' ? 'Help shape what comes next. Explore careers at Onesa UG.' : 'Gestalten Sie mit, was als Nächstes kommt: Karriere bei Onesa UG.',
-    news: locale === 'en' ? 'Ideas in motion: news and insights from Onesa UG.' : 'Ideen in Bewegung: Neuigkeiten und Einblicke von Onesa UG.',
-    contact: locale === 'en' ? 'Got a challenge in mind? Talk to Onesa UG about software, AI and digital platforms.' : 'Eine Herausforderung im Kopf? Sprechen Sie mit Onesa UG über Software, KI und digitale Plattformen.',
+    careers: locale === 'en' ? 'Explore opportunities at Onesa UG in Heidelberg and learn how to apply to work on industrial software, artificial intelligence and robotics.' : 'Gestalten Sie mit, was als Nächstes kommt: Karriere bei Onesa UG.',
+    news: locale === 'en' ? 'Read engineering notes from Heidelberg on factory monitoring, German-English document search and Onesa’s participation in NVIDIA Inception.' : 'Neuigkeiten aus Heidelberg über die Entwicklung von Smart Factory, die deutsch-englische Dokumentensuche und Onesa bei NVIDIA Inception.',
+    contact: locale === 'en' ? 'Contact Onesa UG in Heidelberg about a software project, AI integration or partnership. Tell our team what you need and what you want to achieve.' : 'Kontaktieren Sie Onesa UG in Heidelberg zu Softwareentwicklung, industrieller KI und Robotik. Beschreiben Sie Ihr Projekt oder Ihre Idee für eine Zusammenarbeit.',
   };
   return descriptions[section] || `${sectionTitle(locale, section)} — Onesa UG. ${t.footer}`;
 }
