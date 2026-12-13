@@ -63,6 +63,11 @@
 @media (max-width: 760px) {
   .facts ul { grid-template-columns: minmax(0, 1fr); }
 }
+@media (max-width: 480px) {
+  .kicker, .hero, .facts, .end, .related { overflow-wrap: anywhere; }
+  .kicker > * { min-width: 0; }
+  .facts li { padding: 16px; }
+}
 
 /* Figures rise into place as they scroll in, only where the browser drives it natively. */
 @media (prefers-reduced-motion: no-preference) {
