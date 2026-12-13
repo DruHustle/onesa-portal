@@ -1,3 +1,4 @@
+import {productDescription} from '../src/lib/product-description.ts';
 import {careers,careersStatus} from '../src/lib/careers.ts';
 import {test,afterEach} from 'node:test';
 import assert from 'node:assert/strict';
@@ -118,4 +119,17 @@ test('Careers guides remain useful without listings and distinguish unavailable 
    assert.ok(pages.includes(`https://onesa.eu/${locale}/${path}`));
   }
  }
+});
+
+test('Product overview snippets stay localized and preserve complete editorial descriptions', () => {
+  for (const locale of ['en', 'de'] as const) {
+    const description = productDescription(locale);
+    assert.ok(description.length >= 120 && description.length <= 160);
+    assert.match(description, locale === 'de' ? /Fabriküberwachung/ : /factory monitoring/);
+    for (const invalid of [null, '  ', 'Products', 'x'.repeat(161)]) {
+      assert.equal(productDescription(locale, invalid), description);
+    }
+    const custom = 'Onesa '.repeat(24).trim();
+    assert.equal(productDescription(locale, ' ' + custom + ' '), custom);
+  }
 });
