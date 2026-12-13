@@ -46,6 +46,22 @@
       "sha256": "ac95538b6b86d671e896ee1097af96cd1c6248082e23b5f1eeacf3d950d7b604",
       "source": "Owner-supplied portrait, 2026-10-20",
       "role": "About leadership portrait; resized WebP without retouching"
+    },
+    {
+      "path": "/images/onesa-inception-1024.webp",
+      "source": "/onesa-inception.png (owner-supplied NVIDIA Inception banner)",
+      "width": 1024,
+      "height": 341,
+      "sha256": "2d8c16f7c6c3829bd5c6c9dbaa4f324076307de3d4a495c7badeddad7360af32",
+      "role": "News article cover and card image; cwebp quality 86 WebP of the banner, proportional resize only"
+    },
+    {
+      "path": "/images/onesa-inception-2048.webp",
+      "source": "/onesa-inception.png (owner-supplied NVIDIA Inception banner)",
+      "width": 2048,
+      "height": 682,
+      "sha256": "e3190ee75c267323d8e14debf748bae6d6b4c7e36cc31693d5ec775dc5c74000",
+      "role": "News article cover and card image; cwebp quality 86 WebP of the banner, proportional resize only"
     }
   ],
   "processing": "Owner-supplied originals preserved byte-for-byte. Version1.0.0 source-traced product icons, SVG/16-32-64 ICO/180PNG, are generated with the existing browser renderer; see /brand/icons/v1/sources.json.",
