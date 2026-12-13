@@ -5,6 +5,7 @@ import {PublicDocumentImage} from './public-document-image';
 import {EditorialImage} from './editorial-image';
 import styles from './content-card.module.css';
 import {publicDate} from '@/lib/public-date';
+import {contentEyebrow} from '@/lib/content-display';
 import type {operations} from '@/lib/api/generated/schema';
 type Item=operations['listPublishedContent']['responses'][200]['content']['application/json']['items'][number];
 export function ContentCard({item,locale}:{item:Item;locale:string}) {
@@ -16,7 +17,7 @@ export function ContentCard({item,locale}:{item:Item;locale:string}) {
     {!item.metadata.imageId&&item.kind==='article'&&locale==='en'&&<NewsCover slug={item.slug}/> }
     {!item.metadata.imageId&&storyImage&&<EditorialImage subject="travel" locale={locale==='de'?'de':'en'}/>}
     <div className={styles.copy}>
-    <p className="eyebrow">{item.metadata.category||item.kind}</p>
+    <p className="eyebrow">{contentEyebrow(item.kind,item.metadata.category,locale)}</p>
     <h2><Link href={href}>{item.title}</Link></h2><p>{item.summary}</p>
     {item.kind==='article'&&<p className="article-meta">{item.metadata.author||'Onesa'} · {locale==='de'?'Aktualisiert':'Updated'} <time dateTime={item.updated_at}>{publicDate(item.updated_at,locale)}</time> · {minutes} {locale==='de'?'Min. Lesezeit':'min read'}</p>}
     <Link className="text-link" href={href}>{locale==='de'?'Weiterlesen':'Read more'} →</Link>
