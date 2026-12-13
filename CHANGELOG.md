@@ -359,6 +359,23 @@
   certification or live platform URL is advertised. Publication and hosted
   acceptance remain separate from this source change.
 
+## 2026-12-13 — Visual news articles live on onesa.eu
+
+- Company frontend `fe7d0309b08cdde8cb66c0b85d00322e31e7ae6a` (#536), Vercel
+  `dpl_92FRWWKPD7Rm1ABbpZg5Paw1tKw2`, serves onesa.eu and www.onesa.eu. It replaces
+  `dpl_CqmJpwNHgL2d2waySynvzhcsoZZp` (`e99566b`), which remains the rollback target.
+  It brings the EN/DE visual news articles (#535 and #534, with the article
+  structured data helper from #523) and the 320 px reflow correction from #520.
+  Product pages are unchanged. No backend, database, worker or credential changed.
+- The deployment was built for production without domains and then promoted. The
+  app answers only on its configured hosts, so the same tree was checked first as a
+  local production build against the production API, including 320 px at 200% text.
+- Live after promotion: all six article URLs, both news lists, home, /de/contact,
+  /en/partnerships, a product page, robots.txt and sitemap.xml return 200 without
+  the preview banner. Articles carry their figures and Article structured data, the
+  interactive figures work under the production CSP with no console errors, and
+  cover and card images load.
+
 ## 2026-12-11 — Company site design, copy and readable UG live on onesa.eu
 
 - Company frontend `058684a13a353e07cb055da70b69b0afa29d9236`, Vercel
