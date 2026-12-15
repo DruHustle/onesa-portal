@@ -218,3 +218,30 @@ export const inceptionCopy: Record<StoryLocale, InceptionCopy> = {
     ]},
   },
 };
+
+export const publicImageId = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+/** Only published media IDs and dedicated story covers belong in sharing cards. */
+export function articlePreview(item: {
+  slug: string; title: string; metadata: {imageId?: string; imageAlt?: string};
+}, locale: StoryLocale, origin: string) {
+  const {imageId, imageAlt} = item.metadata;
+  let key: string, alt: string;
+  if (imageId && publicImageId.test(imageId) && !(item.slug === inceptionSlug && imageId === inceptionImageId)) {
+    key = imageId;
+    alt = imageAlt?.trim() || item.title;
+  } else if (item.slug === inceptionSlug && (!imageId || imageId === inceptionImageId)) {
+    key = 'inception';
+    alt = imageAlt?.trim() || inceptionCopy[locale].cover.alt;
+  } else if (item.slug === factorySlug) {
+    key = 'factory';
+    alt = factoryCopy[locale].cover.alt;
+  } else if (item.slug === 'onesa-web-summit-2026') {
+    key = 'lisbon';
+    alt = locale === 'de' ? 'Uferpromenade in Lissabon' : 'Lisbon waterfront';
+  } else {
+    return undefined;
+  }
+  return {url: new URL('/social/articles/' + key + '.jpg', origin).href,
+    alt, type: 'image/jpeg', width: 1200, height: 630};
+}

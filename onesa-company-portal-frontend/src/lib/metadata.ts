@@ -36,18 +36,20 @@ export const portalSocialImage = {
   alt: 'ONESA wordmark',
 };
 
-export function companyMetadata({locale, path = '', title, description, translated = true, article = false}: {
+export function companyMetadata({locale, path = '', title, description, translated = true, article = false, preview}: {
   locale: Locale;
   path?: string;
   title?: string;
   description?: string;
   translated?: boolean;
   article?: boolean;
+  preview?: typeof socialImage;
 }): Metadata {
   if (locale === 'en' && !path && !title && !description) return homepageMetadata();
   const origin = companyOrigin();
   const url = companyPageUrl(origin, locale, path);
   const resolvedTitle = title ? `${title} | Onesa UG` : `Onesa UG — ${copy[locale].footer}`;
+  const image = article && preview ? preview : socialImage;
   const resolvedDescription = description || copy[locale].intro;
   return {
     metadataBase: null,
@@ -65,13 +67,13 @@ export function companyMetadata({locale, path = '', title, description, translat
       url,
       locale: locale === 'de' ? 'de_DE' : 'en_US',
       ...(translated ? {alternateLocale: [locale === 'de' ? 'en_US' : 'de_DE']} : {}),
-      images: [socialImage],
+      images: [image],
     },
     twitter: {
       card: 'summary_large_image',
       title: resolvedTitle,
       description: resolvedDescription,
-      images: [socialImage],
+      images: [image],
     },
   };
 }

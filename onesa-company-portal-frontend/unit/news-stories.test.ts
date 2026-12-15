@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { factoryCopy, inceptionCopy, readingMinutes, searchCopy, storyImages } from "../src/lib/news-stories.ts";
+import { articlePreview, inceptionImageId, inceptionSlug, factorySlug, searchSlug, factoryCopy, inceptionCopy, readingMinutes, searchCopy, storyImages } from "../src/lib/news-stories.ts";
 import { existsSync } from "node:fs";
 
 /** The same shape in both languages: every list has the same length and every text is filled in. */
@@ -43,4 +43,23 @@ test("reading time rounds up and never shows zero minutes", () => {
   assert.equal(readingMinutes(""), 1);
   assert.equal(readingMinutes("word ".repeat(225)), 1);
   assert.equal(readingMinutes("word ".repeat(226)), 2);
+});
+
+test('shared news uses public media first and keeps the default when there is no image', () => {
+  const origin = 'https://onesa.eu';
+  const id = 'efd5b937-dcd1-4c4b-b349-ffcc55b53d43';
+  const article = {slug: 'new-story', title: 'Onesa', metadata: {}};
+  for (const locale of ['en', 'de'] as const) {
+    const preview = (slug: string, imageId?: string) =>
+      articlePreview({...article, slug, metadata: {imageId, imageAlt: '  Cover  '}}, locale, origin);
+    assert.equal(preview(inceptionSlug, inceptionImageId)?.url, origin + '/social/articles/inception.jpg');
+    assert.equal(preview(inceptionSlug, id)?.url, origin + '/social/articles/' + id + '.jpg');
+    assert.equal(preview(factorySlug)?.alt, factoryCopy[locale].cover.alt);
+    assert.equal(preview('onesa-web-summit-2026')?.url, origin + '/social/articles/lisbon.jpg');
+    assert.equal(preview(article.slug, id)?.alt, 'Cover');
+    assert.equal(preview(article.slug), undefined);
+    assert.equal(preview(searchSlug), undefined);
+    assert.equal(preview(article.slug, 'https://example.com/x.png'), undefined);
+    assert.equal(preview(article.slug, '../../admin'), undefined);
+  }
 });
