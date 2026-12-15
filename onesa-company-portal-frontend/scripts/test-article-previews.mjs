@@ -45,7 +45,8 @@ try {
       const page = await fetch(local+'/'+locale+'/news/'+slug,{headers:{'user-agent':'facebookexternalhit/1.1'}});
       assert.equal(page.status,200);
       const head = (await page.text()).split('</head>')[0];
-      const path = key ? '/social/articles/'+key+'.jpg' : '/social/onesa-social-card.png';
+      const folder = key === id ? 'articles' : 'covers';
+      const path = key ? '/social/'+folder+'/'+key+'.jpg' : '/social/onesa-social-card.png';
       for (const tag of ['og:image','twitter:image']) {
         assert.equal(head.split('"'+tag+'" content="').length,2);
         assert.ok(head.includes('"'+tag+'" content="https://onesa.eu'+path+'"'),tag+' '+slug);

@@ -1,14 +1,7 @@
 import '@/lib/server/tls-trust';
-import {readFile} from 'node:fs/promises';
 import sharp from 'sharp';
 import {publicImageId} from '@/lib/news-stories';
 import {socialImage} from '@/lib/metadata';
-
-const covers = new Map([
-  ['factory', () => readFile(process.cwd() + '/public/images/industry-industrial-960.webp')],
-  ['inception', () => readFile(process.cwd() + '/public/images/onesa-inception-2048.webp')],
-  ['lisbon', () => readFile(process.cwd() + '/public/images/industry-travel-960.webp')],
-]);
 
 async function publicImage(id: string, signal: AbortSignal) {
   const backend = process.env.BACKEND_URL || 'http://127.0.0.1:8300';
@@ -42,19 +35,18 @@ export async function GET(request: Request, {params}: {params: Promise<{file: st
   const {file} = await params;
   if (!file.endsWith('.jpg')) return new Response(null, {status: 404});
   const key = file.slice(0, -4);
-  const cover = covers.get(key);
-  if (!cover && !publicImageId.test(key)) return new Response(null, {status: 404});
+  if (!publicImageId.test(key)) return new Response(null, {status: 404});
   try {
-    const input = cover ? await cover() : await publicImage(key, request.signal);
+    const input = await publicImage(key, request.signal);
     const image = sharp(input, {limitInputPixels: 32_000_000});
     const {format} = await image.metadata();
     if (!['png', 'jpeg', 'webp'].includes(format)) throw new Error('Unsupported format');
     const jpeg = await image.autoOrient().resize(1200, 630, {
-      fit: key === 'inception' || !cover ? 'contain' : 'cover', background: '#ffffff',
+      fit: 'contain', background: '#ffffff',
     }).flatten({background: '#ffffff'}).jpeg({quality: 88}).toBuffer();
     return new Response(new Uint8Array(jpeg), {headers: {
       'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': cover ? 'public, max-age=3600' : 'no-store',
+      'Cache-Control': 'no-store',
     }});
   } catch {
     return Response.redirect(socialImage.url, 302);

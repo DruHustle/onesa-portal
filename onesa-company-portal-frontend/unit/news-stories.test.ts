@@ -52,10 +52,10 @@ test('shared news uses public media first and keeps the default when there is no
   for (const locale of ['en', 'de'] as const) {
     const preview = (slug: string, imageId?: string) =>
       articlePreview({...article, slug, metadata: {imageId, imageAlt: '  Cover  '}}, locale, origin);
-    assert.equal(preview(inceptionSlug, inceptionImageId)?.url, origin + '/social/articles/inception.jpg');
+    assert.equal(preview(inceptionSlug, inceptionImageId)?.url, origin + '/social/covers/inception.jpg');
     assert.equal(preview(inceptionSlug, id)?.url, origin + '/social/articles/' + id + '.jpg');
     assert.equal(preview(factorySlug)?.alt, factoryCopy[locale].cover.alt);
-    assert.equal(preview('onesa-web-summit-2026')?.url, origin + '/social/articles/lisbon.jpg');
+    assert.equal(preview('onesa-web-summit-2026')?.url, origin + '/social/covers/lisbon.jpg');
     assert.equal(preview(article.slug, id)?.alt, 'Cover');
     assert.equal(preview(article.slug), undefined);
     assert.equal(preview(searchSlug), undefined);

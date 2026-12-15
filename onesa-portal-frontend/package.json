@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "node --env-file-if-exists=../.env node_modules/next/dist/bin/next dev --hostname 127.0.0.1 -p ${FRONTEND_PORT:-3300}",
+    "prebuild": "node scripts/build-article-covers.mjs",
     "build": "node scripts/check-billing-bundle.mjs && node scripts/validate-nvidia-assets.mjs && next build --webpack",
     "start": "node --env-file-if-exists=../.env ../scripts/start-frontend.mjs",
     "typecheck": "tsc --noEmit",

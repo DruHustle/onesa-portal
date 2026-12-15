@@ -242,6 +242,7 @@ export function articlePreview(item: {
   } else {
     return undefined;
   }
-  return {url: new URL('/social/articles/' + key + '.jpg', origin).href,
+  const folder = publicImageId.test(key) ? 'articles' : 'covers';
+  return {url: new URL(`/social/${folder}/${key}.jpg`, origin).href,
     alt, type: 'image/jpeg', width: 1200, height: 630};
 }
