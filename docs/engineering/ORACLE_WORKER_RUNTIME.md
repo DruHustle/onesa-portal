@@ -31,14 +31,19 @@ inspected container ID. A private, durable intent precedes Docker; interrupted o
 ambiguous cleanup retains it and holds new probes across timer ticks. A recovery
 tick only reconciles that recorded invocation before ordinary sampling resumes.
 An absent name cannot resolve a create request that may still be registering in
-the daemon, so absence is never recorded as successful cleanup. After a
-five-minute grace period from the intent's write, the observer releases a probe
-that never became visible only when Docker definitively answers "No such
-container" for its exact name and a successful owner-label listing is empty.
-It moves the intent to `dependency-probe.released-<owner>.json` (never replaced
-or deleted), reports `dependency_probe_released_absent` for that recovery tick
-and resumes sampling on the next. Daemon errors, timeouts, unexpected output,
-a recent or future-dated intent and an existing archive keep the hold.
+the daemon, so absence is never recorded as successful cleanup. The observer
+releases a probe that never became visible only after Docker has definitively
+answered "No such container" for its exact name, with an empty owner-label
+listing, on ticks spanning ten minutes. The first such answer's time is written
+atomically to `dependency-probe.absence.json`, bound to the intent's owner. A
+later tick at least ten minutes on that gets the same answers writes a private
+event, `dependency-probe.released-<owner>.json` (never replaced), with the intent
+and its times. It then removes the intent, reports
+`dependency_probe_released_absent` for that recovery tick and resumes sampling
+on the next. A container that registers meanwhile is still removed only by its
+exact ID, and a sighting restarts the window. Daemon errors, timeouts and
+unexpected output keep the hold without moving the window; a future-dated
+intent keeps it too.
 A kernel lock prevents overlapping observers from reconciling a probe that is
 still running. An ambiguous result remains an unsuccessful private observation.
 Application containers and historical probe leftovers are outside this cleanup scope. Normal automatic

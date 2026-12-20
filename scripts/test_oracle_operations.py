@@ -595,6 +595,8 @@ class DependencyProbeCleanup(unittest.TestCase):
                 if visible:
                     return self.result(row=current)
                 return self.result(code=1, error=("Error: No such object: " + command[-1]).encode())
+            if command[:2] == ["docker", "ps"]:
+                return self.result()
             self.assertEqual(command, ["docker", "rm", "--force", self.identifier])
             recovered = True
             return self.result(out=self.identifier.encode())
@@ -605,13 +607,17 @@ class DependencyProbeCleanup(unittest.TestCase):
             self.assertIsNotNone(pending)
             self.assertTrue(monitor.sample_dependencies({"image": self.image})["dependency_probe_cleanup_failed"])
             self.assertEqual(monitor.read_dependency_probe(), pending)
+            self.assertTrue(monitor.dependency_probe_absence_marker().exists())
             visible = True
             self.assertTrue(monitor.sample_dependencies({"image": self.image})["dependency_probe_recovery_only"])
             self.assertIsNone(monitor.read_dependency_probe())
-            self.assertEqual([command[1] for command in calls], ["run", "inspect", "inspect", "inspect", "rm"])
+            self.assertFalse(monitor.dependency_probe_absence_marker().exists())
+            self.assertEqual([command[1] for command in calls],
+                             ["run", "inspect", "inspect", "inspect", "ps", "inspect", "rm"])
             self.assertEqual(monitor.sample_dependencies({"image": self.image}), DEPENDENCY_SUCCESS)
         self.assertEqual(calls[-1][1], "run")
         self.assertNotEqual(calls[-1][4], calls[0][4])
+        self.assertEqual(list(monitor.STATE.glob("dependency-probe.released-*")), [])
 
     def test_fifo_pending_marker_is_refused_without_blocking_or_docker(self):
         path = monitor.dependency_probe_marker()
@@ -678,11 +684,15 @@ class DependencyProbeCleanup(unittest.TestCase):
             self.assertTrue(monitor.sample_dependencies({"image": self.image})["dependency_probe_recovery_only"])
             acquire.assert_not_called()
 
+    WINDOW = monitor.PROBE_ABSENCE_WINDOW_SECONDS
+    # Whole seconds keep recorded ISO times exact, so window edges are not flaky.
+    BASE = float(int(time.time()))
+
     def retain_pending(self, age):
         pending = {"schema_version": 1, "name": self.name, "owner": self.owner,
                    "image": self.image, "command": self.command}
         monitor.retain_dependency_probe(pending)
-        moment = time.time() - age
+        moment = self.BASE - age
         os.utime(monitor.dependency_probe_marker(), (moment, moment))
         return pending
 
@@ -690,14 +700,20 @@ class DependencyProbeCleanup(unittest.TestCase):
         return self.result(code=1, out=b"\n", error=(
             "Error response from daemon: No such container: " + (name or self.name)).encode())
 
-    def docker(self, *, inspect=None, labelled=None, calls=None):
+    def docker(self, *, row=None, inspect=None, labelled=None, calls=None):
         """Docker 29 replies: nothing is registered unless a case says otherwise."""
         def execute(command, *, timeout, **_kwargs):
             if calls is not None:
                 calls.append(command)
             self.assertEqual(timeout, monitor.PROBE_CLEANUP_COMMAND_SECONDS)
             if command[:2] == ["docker", "inspect"] and monitor.PROBE_INSPECT_FORMAT in command:
-                return self.absent()
+                self.assertEqual(command[-1], self.name)
+                return self.result(row=row) if row is not None else self.absent()
+            if command[:2] == ["docker", "rm"]:
+                # Removal only ever names the exact ID read from the cleanup inspection.
+                self.assertIsNotNone(row)
+                self.assertEqual(command, ["docker", "rm", "--force", row["id"]])
+                return self.result(out=row["id"].encode())
             if command[:2] == ["docker", "inspect"]:
                 self.assertEqual(command, ["docker", "inspect", "--type=container",
                                            "--format", "{{.Id}}", self.name])
@@ -713,79 +729,195 @@ class DependencyProbeCleanup(unittest.TestCase):
             return response
         return execute
 
-    def archived(self):
+    def tick(self, offset, **responses):
+        """One recovery tick at BASE + offset; it never starts a probe."""
+        calls = []
+        with patch.object(monitor.time, "time", return_value=self.BASE + offset), \
+             patch.object(monitor.subprocess, "run", side_effect=self.docker(calls=calls, **responses)), \
+             patch.object(monitor, "run") as acquire:
+            result = monitor.sample_dependencies({"image": self.image})
+            acquire.assert_not_called()
+        return result, [c[1] for c in calls]
+
+    def absence(self):
+        path = monitor.dependency_probe_absence_marker()
+        return json.loads(path.read_bytes()) if path.exists() else None
+
+    def released(self):
         return sorted(p.name for p in monitor.STATE.glob("dependency-probe.released-*"))
 
-    def test_definitively_absent_probe_is_released_after_the_grace_period(self):
-        pending = self.retain_pending(monitor.PROBE_ABSENCE_GRACE_SECONDS + 1)
-        original = monitor.dependency_probe_marker().read_bytes()
-        calls = []
-        with patch.object(monitor.subprocess, "run", side_effect=self.docker(calls=calls)), \
-             patch.object(monitor, "run") as acquire:
-            self.assertEqual(monitor.sample_dependencies({"image": self.image}), {
-                "database_available": False, "scanner_ready": False,
-                "dependency_probe_recovery_only": True, "dependency_probe_released_absent": True,
-            })
-            acquire.assert_not_called()
-        self.assertEqual([c[1] for c in calls], ["inspect", "inspect", "ps"])
-        self.assertNotIn("rm", [c[1] for c in calls])
+    def assert_held(self, result):
+        self.assertEqual(result, {"database_available": False, "scanner_ready": False,
+                                  "dependency_probe_cleanup_failed": True})
+
+    def test_absence_shorter_than_the_window_keeps_the_hold(self):
+        # Even a record stuck for days waits a full window from its first absence.
+        for age in (60, 8 * 86400):
+            with self.subTest(age=age):
+                pending = self.retain_pending(age)
+                result, calls = self.tick(0)
+                self.assert_held(result)
+                self.assertEqual(calls, ["inspect", "inspect", "ps"])
+                self.assertEqual(self.absence(), {"schema_version": 1, "owner": self.owner,
+                                                  "first_absent_at": monitor.utc_moment(self.BASE)})
+                path = monitor.dependency_probe_absence_marker()
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                recorded = path.read_bytes()
+                for offset in (60, self.WINDOW - 1):
+                    result, calls = self.tick(offset)
+                    self.assert_held(result)
+                    self.assertEqual(calls, ["inspect", "inspect", "ps"])
+                    self.assertEqual(path.read_bytes(), recorded, "Later ticks never move the first absence")
+                self.assertEqual(monitor.read_dependency_probe(), pending)
+                self.assertEqual(self.released(), [])
+                monitor.dependency_probe_marker().unlink()
+                path.unlink()
+
+    def test_absence_across_the_window_clears_custody_and_records_a_private_event(self):
+        self.assertGreaterEqual(self.WINDOW, 10 * 60, "Release needs absence across ten minutes")
+        pending = self.retain_pending(8 * 86400)
+        self.assert_held(self.tick(0)[0])
+        result, calls = self.tick(self.WINDOW)
+        self.assertEqual(result, {
+            "database_available": False, "scanner_ready": False,
+            "dependency_probe_recovery_only": True, "dependency_probe_released_absent": True,
+        })
+        self.assertEqual(calls, ["inspect", "inspect", "ps"])
         self.assertIsNone(monitor.read_dependency_probe())
-        archive = monitor.STATE / ("dependency-probe.released-" + pending["owner"] + ".json")
-        self.assertEqual(archive.read_bytes(), original)
-        self.assertEqual(archive.stat().st_mode & 0o777, 0o600)
+        self.assertIsNone(self.absence())
+        event_path = monitor.STATE / ("dependency-probe.released-" + self.owner + ".json")
+        self.assertEqual(self.released(), [event_path.name])
+        self.assertEqual(event_path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(json.loads(event_path.read_bytes()), {
+            "event": "dependency_probe_released_absent", "schema_version": 1,
+            "record": pending,
+            "record_written_at": monitor.utc_moment(self.BASE - 8 * 86400),
+            "first_absent_at": monitor.utc_moment(self.BASE),
+            "released_at": monitor.utc_moment(self.BASE + self.WINDOW),
+            "absence_window_seconds": self.WINDOW,
+        })
+        self.assertEqual(sorted(p.name for p in monitor.STATE.iterdir() if p.suffix == ".tmp"), [])
         with patch.object(monitor, "run", return_value=json.dumps(DEPENDENCY_SUCCESS).encode()) as acquire:
             self.assertEqual(monitor.sample_dependencies({"image": self.image}), DEPENDENCY_SUCCESS)
             self.assertEqual(acquire.call_count, 1)
-        self.assertEqual(self.archived(), [archive.name])
+        self.assertEqual(self.released(), [event_path.name])
 
-    def test_recent_or_future_dated_absence_keeps_custody(self):
-        for age in (0, monitor.PROBE_ABSENCE_GRACE_SECONDS - 30, -3600):
-            with self.subTest(age=age):
-                pending = self.retain_pending(age)
-                calls = []
-                with patch.object(monitor.subprocess, "run", side_effect=self.docker(calls=calls)), \
-                     patch.object(monitor, "run") as acquire:
-                    self.assertTrue(monitor.sample_dependencies(
-                        {"image": self.image})["dependency_probe_cleanup_failed"])
-                    acquire.assert_not_called()
-                self.assertEqual([c[1] for c in calls], ["inspect"])
+    def test_container_that_appears_during_the_window_is_removed_only_by_exact_id(self):
+        row = {**self.row, "id": "e" * 64}
+        self.retain_pending(60)
+        self.assert_held(self.tick(0)[0])
+        result, calls = self.tick(120, row=row)
+        self.assertEqual(result, {"database_available": False, "scanner_ready": False,
+                                  "dependency_probe_recovery_only": True})
+        self.assertEqual(calls, ["inspect", "rm"])
+        self.assertIsNone(monitor.read_dependency_probe())
+        self.assertIsNone(self.absence())
+        self.assertEqual(self.released(), [])
+
+    def test_sighting_that_is_not_removable_restarts_the_window_without_removal(self):
+        # The name registers with an identity cleanup refuses; nothing is removed
+        # and the earlier absence no longer counts towards release.
+        foreign = {**self.row, "auto_remove": False}
+        present = self.result(out=(self.identifier + "\n").encode())
+        pending = self.retain_pending(60)
+        self.assert_held(self.tick(0)[0])
+        for offset in (120, self.WINDOW, self.WINDOW + 60):
+            result, calls = self.tick(offset, row=foreign, inspect=present)
+            self.assert_held(result)
+            self.assertEqual(calls, ["inspect", "inspect"])
+            self.assertIsNone(self.absence())
+        result, calls = self.tick(self.WINDOW + 120)
+        self.assert_held(result)
+        self.assertEqual(self.absence()["first_absent_at"], monitor.utc_moment(self.BASE + self.WINDOW + 120))
+        self.assert_held(self.tick(2 * self.WINDOW + 119)[0])
+        self.assertEqual(self.tick(2 * self.WINDOW + 120)[0]["dependency_probe_released_absent"], True)
+        self.assertIsNone(monitor.read_dependency_probe())
+        self.assertEqual(json.loads((monitor.STATE / self.released()[0]).read_bytes())["record"], pending)
+
+    def test_future_dated_record_keeps_the_hold_without_absence_queries(self):
+        pending = self.retain_pending(-3600)
+        result, calls = self.tick(0)
+        self.assert_held(result)
+        self.assertEqual(calls, ["inspect"])
+        self.assertIsNone(self.absence())
+        self.assertEqual(monitor.read_dependency_probe(), pending)
+
+    def test_invalid_absence_time_restarts_the_window(self):
+        def write(raw, mode=0o600):
+            descriptor = os.open(monitor.dependency_probe_absence_marker(),
+                                 os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(raw)
+            os.chmod(monitor.dependency_probe_absence_marker(), mode)
+
+        def stamp(offset, **changes):
+            return json.dumps({"schema_version": 1, "owner": self.owner,
+                               "first_absent_at": monitor.utc_moment(self.BASE + offset), **changes}).encode()
+
+        cases = {
+            "malformed": lambda: write(b"not-json"),
+            "foreign owner": lambda: write(stamp(-self.WINDOW - 60, owner="c" * 32)),
+            "before the record": lambda: write(stamp(-2 * self.WINDOW)),
+            "future": lambda: write(stamp(3600)),
+            "naive time": lambda: write(stamp(0, first_absent_at="2026-12-20T00:00:00")),
+            "extra field": lambda: write(stamp(-self.WINDOW - 60, observations=99)),
+            "shared mode": lambda: write(stamp(-self.WINDOW - 60), 0o644),
+            "symlink": lambda: monitor.dependency_probe_absence_marker().symlink_to(
+                monitor.STATE / "elsewhere.json"),
+        }
+        (monitor.STATE / "elsewhere.json").write_bytes(stamp(-self.WINDOW - 60))
+        for case, prepare in cases.items():
+            with self.subTest(case=case):
+                pending = self.retain_pending(self.WINDOW + 120)
+                prepare()
+                self.assert_held(self.tick(0)[0])
+                self.assertEqual(self.absence(), {"schema_version": 1, "owner": self.owner,
+                                                  "first_absent_at": monitor.utc_moment(self.BASE)})
+                self.assertFalse(monitor.dependency_probe_absence_marker().is_symlink())
                 self.assertEqual(monitor.read_dependency_probe(), pending)
-                self.assertEqual(self.archived(), [])
+                self.assertEqual(self.released(), [])
                 monitor.dependency_probe_marker().unlink()
+                monitor.dependency_probe_absence_marker().unlink()
 
     def test_ambiguous_docker_answers_keep_custody(self):
         identifier = ("c" * 64 + "\n").encode()
-        cases = {
+        unknown = {
             "daemon unreachable": {"inspect": self.result(code=1, error=(
                 b"Cannot connect to the Docker daemon at unix:///var/run/docker.sock."))},
             "permission denied": {"inspect": self.result(code=1, error=b"permission denied")},
             "another name": {"inspect": self.absent("onesa-metrics-" + "d" * 32)},
-            "present by name": {"inspect": self.result(out=identifier)},
             "unexpected inspect output": {"inspect": self.result(code=1, out=b"[{}]", error=(
                 "Error response from daemon: No such container: " + self.name).encode())},
             "inspect timeout": {"inspect": subprocess.TimeoutExpired(["docker"], 1)},
             "inspect os error": {"inspect": OSError("private-provider-detail")},
-            "present by label": {"labelled": self.result(out=identifier)},
             "label daemon error": {"labelled": self.result(code=1, error=b"Cannot connect")},
             "label warning": {"labelled": self.result(error=b"WARNING: unexpected")},
             "label timeout": {"labelled": subprocess.TimeoutExpired(["docker"], 1)},
         }
-        for case, responses in cases.items():
+        present = {
+            "present by name": {"inspect": self.result(out=identifier)},
+            "present by label": {"labelled": self.result(out=identifier)},
+        }
+        for case, responses in {**unknown, **present}.items():
             with self.subTest(case=case):
-                pending = self.retain_pending(monitor.PROBE_ABSENCE_GRACE_SECONDS + 60)
-                with patch.object(monitor.subprocess, "run", side_effect=self.docker(**responses)), \
-                     patch.object(monitor, "run") as acquire:
-                    self.assertEqual(monitor.sample_dependencies({"image": self.image}), {
-                        "database_available": False, "scanner_ready": False,
-                        "dependency_probe_cleanup_failed": True,
-                    })
-                    acquire.assert_not_called()
+                # The window has already passed: only this tick's answer decides.
+                pending = self.retain_pending(self.WINDOW + 120)
+                monitor.retain_dependency_probe_absence(pending, self.BASE - self.WINDOW - 60)
+                recorded = monitor.dependency_probe_absence_marker().read_bytes()
+                self.assert_held(self.tick(0, **responses)[0])
                 self.assertEqual(monitor.read_dependency_probe(), pending)
-                self.assertEqual(self.archived(), [])
+                self.assertEqual(self.released(), [])
+                if case in present:
+                    self.assertIsNone(self.absence(), "A sighting restarts the window")
+                else:
+                    self.assertEqual(monitor.dependency_probe_absence_marker().read_bytes(), recorded,
+                                     "An unknown answer neither releases nor moves the window")
+                    monitor.dependency_probe_absence_marker().unlink()
                 monitor.dependency_probe_marker().unlink()
 
     def test_concurrent_lock_holder_prevents_release(self):
-        pending = self.retain_pending(monitor.PROBE_ABSENCE_GRACE_SECONDS + 60)
+        pending = self.retain_pending(self.WINDOW + 120)
+        monitor.retain_dependency_probe_absence(pending, self.BASE - self.WINDOW - 60)
         with monitor.dependency_probe_lock(), \
              patch.object(monitor.subprocess, "run") as execute, \
              patch.object(monitor, "run") as acquire:
@@ -796,16 +928,99 @@ class DependencyProbeCleanup(unittest.TestCase):
             execute.assert_not_called()
             acquire.assert_not_called()
         self.assertEqual(monitor.read_dependency_probe(), pending)
-        self.assertEqual(self.archived(), [])
+        self.assertIsNotNone(self.absence())
+        self.assertEqual(self.released(), [])
 
-    def test_existing_archive_is_never_replaced(self):
-        pending = self.retain_pending(monitor.PROBE_ABSENCE_GRACE_SECONDS + 60)
-        archive = monitor.STATE / ("dependency-probe.released-" + pending["owner"] + ".json")
-        archive.write_bytes(b"earlier-record")
-        with patch.object(monitor.subprocess, "run", side_effect=self.docker()):
-            self.assertTrue(monitor.sample_dependencies({"image": self.image})["dependency_probe_cleanup_failed"])
-        self.assertEqual(archive.read_bytes(), b"earlier-record")
-        self.assertEqual(monitor.read_dependency_probe(), pending)
+    def test_existing_event_is_never_replaced(self):
+        event_path = monitor.STATE / ("dependency-probe.released-" + self.owner + ".json")
+        other = {"event": "dependency_probe_released_absent", "record": {"owner": "c" * 32}}
+        for case, raw, mode in (
+            ("unreadable", b"earlier-record", 0o644),
+            ("another record", json.dumps(other).encode(), 0o600),
+        ):
+            with self.subTest(case=case):
+                pending = self.retain_pending(self.WINDOW + 120)
+                monitor.retain_dependency_probe_absence(pending, self.BASE - self.WINDOW - 60)
+                event_path.write_bytes(raw)
+                event_path.chmod(mode)
+                self.assert_held(self.tick(0)[0])
+                self.assertEqual(event_path.read_bytes(), raw)
+                self.assertEqual(monitor.read_dependency_probe(), pending)
+                self.assertEqual([p.name for p in monitor.STATE.iterdir() if p.suffix == ".tmp"], [])
+                for path in (event_path, monitor.dependency_probe_marker(),
+                             monitor.dependency_probe_absence_marker()):
+                    path.unlink()
+
+    def test_interrupted_release_is_completed_from_its_own_event(self):
+        pending = self.retain_pending(self.WINDOW + 120)
+        monitor.retain_dependency_probe_absence(pending, self.BASE - self.WINDOW - 60)
+        event_path = monitor.STATE / ("dependency-probe.released-" + self.owner + ".json")
+        earlier = json.dumps({"event": "dependency_probe_released_absent", "schema_version": 1,
+                              "record": pending, "released_at": "earlier"}).encode()
+        descriptor = os.open(event_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(earlier)
+        result, calls = self.tick(0)
+        self.assertTrue(result["dependency_probe_released_absent"])
+        self.assertEqual(event_path.read_bytes(), earlier, "The earlier event is kept as written")
+        self.assertIsNone(monitor.read_dependency_probe())
+        self.assertIsNone(self.absence())
+
+    def test_absence_ticks_stay_within_the_service_deadline(self):
+        """A recovery tick replaces the probe path; it never adds to the 60 s budget."""
+        # The failed-probe path the documented worst case (57 of 60 s) already
+        # includes, derived from exercised I/O: both clients time out and each is
+        # removed by exact ID.
+        timeouts = []
+        rows = {}
+
+        def acquire(command, *, timeout):
+            timeouts.append(timeout)
+            name = command[command.index("--name") + 1]
+            owner = command[command.index("--label") + 1].split("=", 1)[1]
+            fallback = ["--scanner-only"] if command[-1] == "--scanner-only" else []
+            rows[name] = {**self.row, "name": "/" + name, "owner": owner,
+                          "command": ["metrics.mjs", *fallback]}
+            raise subprocess.TimeoutExpired(command, timeout)
+
+        def cleanup(command, *, timeout, **_kwargs):
+            timeouts.append(timeout)
+            if command[1] == "inspect":
+                return self.result(row=rows[command[-1]])
+            return self.result(out=self.identifier.encode())
+
+        with patch.object(monitor, "run", side_effect=acquire), \
+             patch.object(monitor.subprocess, "run", side_effect=cleanup):
+            self.assertEqual(monitor.sample_dependencies({"image": self.image}),
+                             {"database_available": False, "scanner_ready": False})
+        probe_path = sum(timeouts)
+        self.assertEqual(probe_path, 20 + monitor.SCANNER_FALLBACK_SECONDS
+                         + 4 * monitor.PROBE_CLEANUP_COMMAND_SECONDS)
+
+        # Every recovery phase, with each Docker answer arriving at its full
+        # one-second limit: first absence, inside the window, release, and a
+        # daemon that times out.
+        self.retain_pending(60)
+        recovery = []
+        for offset, responses in (
+            (0, {}), (60, {}),
+            (120, {"labelled": subprocess.TimeoutExpired(["docker"], 1)}),
+            (self.WINDOW, {}),
+        ):
+            calls = []
+            with patch.object(monitor.time, "time", return_value=self.BASE + offset), \
+                 patch.object(monitor.subprocess, "run",
+                              side_effect=self.docker(calls=calls, **responses)), \
+                 patch.object(monitor, "run") as probe:
+                monitor.sample_dependencies({"image": self.image})
+                probe.assert_not_called()
+            recovery.append(len(calls) * monitor.PROBE_CLEANUP_COMMAND_SECONDS)
+        self.assertIsNone(monitor.read_dependency_probe())
+        self.assertEqual(max(recovery), 3 * monitor.PROBE_CLEANUP_COMMAND_SECONDS)
+        self.assertLess(max(recovery), probe_path)
+        service = configparser.ConfigParser()
+        service.read(Path(monitor.__file__).parent / "onesa-portal-monitor.service")
+        self.assertEqual(service.getfloat("Service", "TimeoutStartSec"), 60)
 
 
 class BackendMonitoring(unittest.TestCase):
