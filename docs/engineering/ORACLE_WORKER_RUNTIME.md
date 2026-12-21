@@ -31,8 +31,19 @@ inspected container ID. A private, durable intent precedes Docker; interrupted o
 ambiguous cleanup retains it and holds new probes across timer ticks. A recovery
 tick only reconciles that recorded invocation before ordinary sampling resumes.
 An absent name cannot resolve a create request that may still be registering in
-the daemon. If the probe never becomes visible, its intent remains held for
-explicit reconciliation; repeated absence does not report successful cleanup.
+the daemon, so absence is never recorded as successful cleanup. The observer
+releases a probe that never became visible only after Docker has definitively
+answered "No such container" for its exact name, with an empty owner-label
+listing, on ticks spanning ten minutes. The first such answer's time is written
+atomically to `dependency-probe.absence.json`, bound to the intent's owner. A
+later tick at least ten minutes on that gets the same answers writes a private
+event, `dependency-probe.released-<owner>.json` (never replaced), with the intent
+and its times. It then removes the intent, reports
+`dependency_probe_released_absent` for that recovery tick and resumes sampling
+on the next. A container that registers meanwhile is still removed only by its
+exact ID, and a sighting restarts the window. Daemon errors, timeouts and
+unexpected output keep the hold without moving the window; a future-dated
+intent keeps it too.
 A kernel lock prevents overlapping observers from reconciling a probe that is
 still running. An ambiguous result remains an unsuccessful private observation.
 Application containers and historical probe leftovers are outside this cleanup scope. Normal automatic
