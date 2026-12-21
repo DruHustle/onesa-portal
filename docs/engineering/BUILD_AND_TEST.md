@@ -1261,7 +1261,8 @@ observation. Every disposable client has a fresh invocation name and ownership
 label. A failed or timed-out Docker client must positively identify and remove its
 own exact container ID before starting the fallback; an automatic-removal race is
 accepted only for that already inspected ID. An absent name does not prove that an
-interrupted create request cannot appear later, so it retains unresolved custody.
+interrupted create request cannot appear later, so it retains unresolved custody
+until absence has been seen across the bounded window described below.
 The private pending-probe record is exclusively created and flushed before Docker
 runs, and cleared durably after completion. A later timer tick reconciles only
 that retained invocation after interruption; it does not start another probe in
@@ -1269,8 +1270,24 @@ the same recovery tick. A nonblocking kernel lock prevents a concurrent observer
 from treating a running invocation as interrupted; process exit releases the lock.
 Changed, malformed, aliased or unresolved custody holds
 future probe creation, preserving the record for owner inspection.
-An interrupted invocation that never becomes visible stays held for explicit
-reconciliation; repeated absence is never recorded as successful cleanup.
+An interrupted invocation that never becomes visible stays held until its absence
+has been seen on timer ticks spanning ten minutes; absence is never recorded as
+successful cleanup. Definitive absence means a "No such container" answer for the
+exact name plus a successful, empty owner-label listing. The first tick that sees
+it writes that time atomically to `dependency-probe.absence.json`, bound to the
+record's owner. A tick at least ten minutes later (and so at least ten minutes
+after the record was written) that sees it again writes a private release event,
+`dependency-probe.released-<owner>.json`, with the record and its times. It then
+removes the record and reports `dependency_probe_released_absent` for a
+recovery-only tick, and the next tick probes normally. A container that registers
+during the window is still removed only by its inspected exact ID; a name or label
+sighting that cleanup does not remove restarts the window. Daemon errors, timeouts
+and unexpected output hold custody without moving the window. A missing, foreign,
+malformed or impossible absence time restarts it, and a future-dated record keeps
+the hold. An existing event file is never replaced; one for this exact record
+completes an interrupted release. Each such tick runs at most three one-second
+Docker commands and no probe, less than the failed-probe path, so the budget below
+is unchanged.
 The inspection also requires the expected image, Node metrics command, read-only
 root and automatic-removal flag. Foreign names, changed identities, daemon errors
 and ambiguous cleanup never authorize removal. Normal exits retain Docker's
