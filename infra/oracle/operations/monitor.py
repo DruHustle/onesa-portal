@@ -33,6 +33,14 @@ TRANSPORT_FAILURE_SECONDS = 120
 TRANSPORT_FAILURE_SAMPLES = 3
 SCANNER_FALLBACK_SECONDS = 4
 PROBE_CLEANUP_COMMAND_SECONDS = 1
+# A killed `docker run` can still be registered by the daemon a little later, so
+# one absent answer never releases custody. Absence by exact name and owner label
+# must be seen on repeated ticks spanning this window, counted from the first
+# definitive absence (always after the record was written). Slow image loads on
+# the shared VM took under a minute. A create that lands even later never starts,
+# because only the killed CLI would start it, so it stays visible as Created and
+# is removed through the exact-ID path rather than vanishing unseen.
+PROBE_ABSENCE_WINDOW_SECONDS = 10 * 60
 PROBE_OWNER_LABEL = "org.onesa.operations-metrics-probe"
 PROBE_INSPECT_FORMAT = (
     '{"id":{{json .Id}},"name":{{json .Name}},'
@@ -497,8 +505,8 @@ def validate_dependency_probe(value):
     return value
 
 
-def read_dependency_probe():
-    path = dependency_probe_marker()
+def read_private_probe_record(path):
+    """Bytes of a private, regular, single-link record of at most 4 KiB, or None."""
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
@@ -512,7 +520,12 @@ def read_dependency_probe():
         raw = stream.read(4097)
     if len(raw) > 4096:
         raise ProbeCleanupFailed("Metric probe record too large")
-    return validate_dependency_probe(json.loads(raw))
+    return raw
+
+
+def read_dependency_probe():
+    raw = read_private_probe_record(dependency_probe_marker())
+    return None if raw is None else validate_dependency_probe(json.loads(raw))
 
 
 def sync_dependency_probe_directory():
@@ -539,6 +552,166 @@ def clear_dependency_probe(value):
         raise ProbeCleanupFailed("Metric probe custody changed")
     dependency_probe_marker().unlink()
     sync_dependency_probe_directory()
+
+
+def utc_moment(seconds):
+    return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).isoformat()
+
+
+def dependency_probe_absence_marker():
+    return dependency_probe_marker().with_name("dependency-probe.absence.json")
+
+
+def read_dependency_probe_absence(pending, written_at, now):
+    """When this exact record's probe was first seen definitively absent, or None.
+
+    The time is bound to the record's random owner. A missing, foreign, malformed
+    or impossible value (before the record was written, or in the future) returns
+    None, which restarts the window: it can only lengthen the hold.
+    """
+    try:
+        raw = read_private_probe_record(dependency_probe_absence_marker())
+        value = None if raw is None else json.loads(raw)
+    except (ValueError, OSError):
+        return None
+    if not (
+        isinstance(value, dict)
+        and set(value) == {"schema_version", "owner", "first_absent_at"}
+        and type(value["schema_version"]) is int and value["schema_version"] == 1
+        and value["owner"] == pending["owner"]
+    ):
+        return None
+    age = observation_age(value["first_absent_at"], now)
+    if age is None or age > now - written_at:
+        return None
+    return value["first_absent_at"]
+
+
+def retain_dependency_probe_absence(pending, now):
+    """Atomically record the first definitive absence (rename, then directory sync)."""
+    write_record(dependency_probe_absence_marker(), {
+        "schema_version": 1, "owner": pending["owner"], "first_absent_at": utc_moment(now),
+    })
+
+
+def forget_dependency_probe_absence():
+    try:
+        dependency_probe_absence_marker().unlink()
+    except FileNotFoundError:
+        return
+    sync_dependency_probe_directory()
+
+
+def dependency_probe_visibility(name, owner):
+    """What Docker positively reports for this probe's exact name and owner label.
+
+    "absent" needs a well-formed "No such container" for the exact name and a
+    successful, empty owner-label listing; "present" means either is registered.
+    Timeouts, daemon or permission errors and unexpected output return None.
+    Nothing is removed here.
+    """
+    if not (isinstance(owner, str) and re.fullmatch(r"[a-f0-9]{32}", owner)
+            and name == "onesa-metrics-" + owner):
+        return None
+    try:
+        inspected = subprocess.run(
+            ["docker", "inspect", "--type=container", "--format", "{{.Id}}", name],
+            capture_output=True, timeout=PROBE_CLEANUP_COMMAND_SECONDS, check=False,
+        )
+        if inspected.returncode == 0:
+            return "present"
+        if not (
+            inspected.returncode == 1
+            and inspected.stdout.strip() in {b"", b"[]"}
+            # Docker 29 reports the daemon's answer; older CLIs used the short form.
+            and inspected.stderr.strip() in {
+                ("Error response from daemon: No such container: " + name).encode(),
+                ("Error: No such container: " + name).encode(),
+                ("Error: No such object: " + name).encode(),
+            }
+        ):
+            return None
+        labelled = subprocess.run(
+            ["docker", "ps", "--all", "--quiet", "--no-trunc",
+             "--filter", "label=" + PROBE_OWNER_LABEL + "=" + owner],
+            capture_output=True, timeout=PROBE_CLEANUP_COMMAND_SECONDS, check=False,
+        )
+        if labelled.returncode != 0 or labelled.stderr.strip() != b"":
+            return None
+        return "absent" if labelled.stdout.strip() == b"" else "present"
+    except (ValueError, TypeError, OSError, subprocess.SubprocessError):
+        return None
+
+
+def release_absent_dependency_probe(value, first_absent_at, written_at, now):
+    """Write a private release event, then clear this record's custody durably.
+
+    The event is linked into place, so an earlier file is never replaced. An
+    existing event for this exact record means an earlier release stopped after
+    writing it; that release is completed instead of holding custody forever.
+    """
+    if read_dependency_probe() != value:
+        raise ProbeCleanupFailed("Metric probe custody changed")
+    marker = dependency_probe_marker()
+    released = marker.with_name("dependency-probe.released-" + value["owner"] + ".json")
+    event = {
+        "event": "dependency_probe_released_absent",
+        "schema_version": 1,
+        "record": value,
+        "record_written_at": utc_moment(written_at),
+        "first_absent_at": first_absent_at,
+        "released_at": utc_moment(now),
+        "absence_window_seconds": PROBE_ABSENCE_WINDOW_SECONDS,
+    }
+    descriptor, temporary = tempfile.mkstemp(
+        dir=marker.parent, prefix=released.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(json.dumps(event, indent=2, sort_keys=True).encode() + b"\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        try:
+            os.link(temporary, released, follow_symlinks=False)
+        except FileExistsError:
+            earlier = json.loads(read_private_probe_record(released) or b"null")
+            if not (isinstance(earlier, dict) and earlier.get("event") == event["event"]
+                    and earlier.get("record") == value):
+                raise ProbeCleanupFailed("Metric probe release event exists") from None
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+    # The event is durable before custody is cleared.
+    sync_dependency_probe_directory()
+    marker.unlink()
+    dependency_probe_absence_marker().unlink(missing_ok=True)
+    sync_dependency_probe_directory()
+
+
+def reconcile_absent_dependency_probe(pending, now):
+    """Release custody once definitive absence was seen on ticks spanning the window.
+
+    Returns True after release. Otherwise custody stays held: an unknown answer
+    keeps the window where it is, and a sighting that the exact-ID cleanup did
+    not remove restarts it. Nothing in Docker is removed here.
+    """
+    # The record is created once and never rewritten, so its write time is its
+    # creation. A record from the future (clock change) is never treated as old.
+    written_at = dependency_probe_marker().lstat().st_mtime
+    if not (math.isfinite(written_at) and written_at <= now):
+        return False
+    visibility = dependency_probe_visibility(pending["name"], pending["owner"])
+    if visibility == "present":
+        forget_dependency_probe_absence()
+        return False
+    if visibility != "absent":
+        return False
+    first_absent_at = read_dependency_probe_absence(pending, written_at, now)
+    if first_absent_at is None:
+        retain_dependency_probe_absence(pending, now)
+        return False
+    if observation_age(first_absent_at, now) < PROBE_ABSENCE_WINDOW_SECONDS:
+        return False
+    release_absent_dependency_probe(pending, first_absent_at, written_at, now)
+    return True
 
 
 def cleanup_dependency_probe(name, owner, image, command):
@@ -658,8 +831,13 @@ def sample_dependencies_locked(config, network=()):
             if not cleanup_dependency_probe(
                 pending["name"], pending["owner"], pending["image"], pending["command"],
             ):
-                raise ProbeCleanupFailed("Pending metric probe cleanup unresolved")
+                if not reconcile_absent_dependency_probe(pending, time.time()):
+                    raise ProbeCleanupFailed("Pending metric probe cleanup unresolved")
+                return {"database_available": False, "scanner_ready": False,
+                        "dependency_probe_recovery_only": True,
+                        "dependency_probe_released_absent": True}
             clear_dependency_probe(pending)
+            forget_dependency_probe_absence()
             # Keep recovery's I/O separate from a new probe's deadline budget.
             return {"database_available": False, "scanner_ready": False,
                     "dependency_probe_recovery_only": True}
