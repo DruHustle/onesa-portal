@@ -25,7 +25,8 @@ for(const [hour,mode] of [[20,'light'],[12,'dark']] as const) test(`release audi
    const violations=(await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze()).violations;
    expect(violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.map(n=>n.target)}))).toEqual([]);
    if(process.env.PORTAL_LAYOUT_SCREENSHOTS !== 'representative' || representativeViews.get(width) === route){
-    await page.screenshot({path:info.outputPath(`view-${mode}-${width}-${route.replaceAll('/','')}.png`),fullPage:true});
+    // One image pixel per CSS pixel: at Safari's double density the phone product page exceeds WebKit's 32767px limit.
+    await page.screenshot({path:info.outputPath(`view-${mode}-${width}-${route.replaceAll('/','')}.png`),fullPage:true,scale:'css'});
    }
   }
  }
