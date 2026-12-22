@@ -107,7 +107,8 @@ export function RecordPicker({
           ))}
         </select>
       </label>
-      {state && <p role="status">{state}</p>}
+      {/* Always present, so the save button below stays put when the choices arrive. */}
+      <p role="status" className="admin-picker-status">{state}</p>
       {selected && (
         <details>
           <summary>Technical reference</summary>
