@@ -93,7 +93,9 @@ test('real browser logout preserves Origin, clears cookies and recovers after se
       reply.end();
     } else if (url.pathname === '/authorize') {
       reply.writeHead(200, {'content-type': 'text/html', 'cache-control': 'no-store'});
-      reply.end('<!doctype html><h1>Provider sign-in fixture</h1>');
+      // An inline icon avoids Chromium's implicit same-provider favicon request.
+      // This fixture observes cross-origin authentication navigations, not provider assets.
+      reply.end('<!doctype html><link rel="icon" href="data:,"><h1>Provider sign-in fixture</h1>');
     } else { reply.writeHead(404); reply.end(); }
   });
   const server = createServer(async (request, reply) => {
@@ -214,7 +216,9 @@ test('real browser logout preserves Origin, clears cookies and recovers after se
     await signOut(); await ready('Signed out');
     assert.equal(providerLogouts, 3);
     assert.equal(await statusCode(), 401);
-    assert.ok(providerRequests.every(request => request.referrer === null));
+    assert.ok(providerRequests.some(request => request.path === '/authorize'), 'provider sign-in was observed');
+    assert.ok(providerRequests.every(request => request.referrer === null),
+      'unexpected referrer on provider path(s): ' + providerRequests.filter(request => request.referrer !== null).map(request => request.path).join(', '));
   } finally {
     globalThis.fetch = originalFetch;
     if (rpc) { try { await rpc.send('Browser.close'); } catch {} rpc.close(); }

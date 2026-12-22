@@ -1,3 +1,4 @@
+import { formatTimestamp, humanize } from "./workspace-navigation";
 import type { operations } from "@/lib/api/generated/schema";
 type Content =
   operations["createContent"]["responses"][201]["content"]["application/json"];
@@ -100,7 +101,7 @@ export function PublicationSummary({
         <div>
           <dt>Working draft</dt>
           <dd>
-            Revision {content.revision} · {content.state}
+            Revision {content.revision} · {humanize(content.state)}
             {dirty ? " · Unsaved changes" : ""}
           </dd>
         </div>
@@ -120,7 +121,7 @@ export function PublicationSummary({
           <dt>Scheduled replacement</dt>
           <dd>
             {scheduledAt
-              ? `${new Date(scheduledAt).toLocaleString()} · revision ${scheduledRevision}`
+              ? `${formatTimestamp(scheduledAt)} · revision ${scheduledRevision}`
               : "None approved and scheduled"}
           </dd>
         </div>

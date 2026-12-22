@@ -1,11 +1,11 @@
 # Portal development-tool minimatch adapter
 
 This independent private package exposes the callable function from exactly
-minimatch 11.0.10, including its upstream Minimatch constructor. Only the four
+minimatch 11.0.12, including its upstream Minimatch constructor. Only the four
 versions named in UPSTREAM.json receive the adapter. Their inspected call sites
 use the callable matcher or Minimatch.match, including partial directory matches.
 The TypeScript ESTree consumer instead requires the native named export and
-receives minimatch 11.0.10 directly through its own version-scoped override.
+receives minimatch 11.0.12 directly through its own version-scoped override.
 
 No legacy matcher implementation is included or modified. This is not a general
 replacement for the legacy API: upstream 11 removes makeRe and matchOne and
@@ -33,3 +33,4 @@ adversarial preprocessing, including long wildcard paths.
 Remove the adapter when each pinned consumer supports fixed upstream exports.
 
 The 11.0.10 update also fixes shared matcher cache integrity (GHSA-3924-r96c-gp9w).
+The 11.0.12 pin covers GHSA-2mvf-44v5-7m6v and GHSA-49wm-jrhm-7jr8.

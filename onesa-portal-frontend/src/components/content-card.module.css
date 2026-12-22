@@ -1,12 +1,16 @@
-.card { overflow:hidden; border-radius:20px; min-width:0; }
-.card > picture, .card > :global(.article-media) { margin-bottom:24px; border-radius:12px; }
+.card { display:flex; flex-direction:column; overflow:hidden; border-radius:var(--onesa-radius-lg); min-width:0; }
+.card > :not(.copy) { margin-bottom:24px; border-radius:12px; overflow:hidden; }
 .card > picture img { aspect-ratio:16 / 10; }
-.copy { min-width:0; }
+.copy { display:flex; flex:1; flex-direction:column; align-items:flex-start; min-width:0; }
+/* Dates and links line up across a row of cards. */
+.copy > :nth-last-child(2) { margin-bottom:16px; }
 .copy > :first-child { margin-top:0; }
 .copy h2 { text-wrap:balance; }
 .featured { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:40px; align-items:center; }
-.featured > picture, .featured > :global(.article-media) { margin-bottom:0; }
+.featured > :not(.copy) { margin-bottom:0; }
 @media(max-width:760px) {
  .card { padding:24px; }
  .featured { grid-template-columns:minmax(0,1fr); gap:24px; }
 }
+/* A wide banner keeps its own proportions on the featured card instead of being letterboxed. */
+.featured > :not(.copy):has(img[data-fit=contain]) { aspect-ratio: auto; }

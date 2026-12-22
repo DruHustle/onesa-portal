@@ -117,7 +117,7 @@ def install(sha):
     # Never rerun it over established production operations as an upgrade.
     run("sudo test ! -e /etc/onesa/operations.json", timeout=20)
     runtime = json.loads((PRIVATE / "deployment.json").read_text())["commit"]
-    for folder in ["onesa-company-portal-backend", "infra/oracle/clamav"]:
+    for folder in ["onesa-portal-backend", "infra/oracle/clamav"]:
         trees = [
             subprocess.check_output(
                 ["git", "rev-parse", c + ":" + folder], cwd=worker.ROOT
@@ -145,7 +145,7 @@ def install(sha):
         "image": "onesa-portal-worker:" + runtime,
         "worker_required": False,
         "backup_frequency_seconds": 3600,
-        "backup_retention_days": 7,
+        "backup_retention_days": 90,
         "archive_size_limit_bytes": 64 * 1024 * 1024,
         "recovery_key_id": key_id,
         "notification_cooldown_seconds": 1800,

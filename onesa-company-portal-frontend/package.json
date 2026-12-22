@@ -8,15 +8,16 @@
   },
   "scripts": {
     "dev": "node --env-file-if-exists=../.env node_modules/next/dist/bin/next dev --hostname 127.0.0.1 -p ${FRONTEND_PORT:-3300}",
+    "prebuild": "node scripts/build-article-covers.mjs",
     "build": "node scripts/check-billing-bundle.mjs && node scripts/validate-nvidia-assets.mjs && next build --webpack",
     "start": "node --env-file-if-exists=../.env ../scripts/start-frontend.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
     "test:e2e": "playwright test",
-    "api:generate": "openapi-typescript ../onesa-company-portal-backend/openapi/openapi.json -o src/lib/api/generated/schema.d.ts",
+    "api:generate": "openapi-typescript ../onesa-portal-backend/openapi/openapi.json -o src/lib/api/generated/schema.d.ts",
     "api:check": "python3 ../scripts/check-contracts.py",
     "test:contracts": "python3 ../scripts/test-contract-break.py",
-    "test:domains": "node --test unit/domains.test.ts unit/onesa-identity.test.ts unit/engineering-identity.test.ts unit/engineering-sign-in-errors.test.ts unit/account-return.test.ts unit/site-navigation.test.ts unit/public-date.test.ts",
+    "test:domains": "node --test unit/domains.test.ts unit/onesa-identity.test.ts unit/engineering-identity.test.ts unit/engineering-sign-in-errors.test.ts unit/account-return.test.ts unit/mobile-apps.test.ts unit/identity-administration.test.ts unit/site-navigation.test.ts unit/public-date.test.ts unit/content-display.test.ts unit/news-stories.test.ts unit/article-structured-data.test.mjs",
     "test:domain-http": "node scripts/test-domain-routing.mjs",
     "test:homepage-loading": "node scripts/test-homepage-loading.mjs",
     "test:public-loading": "node scripts/test-public-loading.mjs",
@@ -38,6 +39,7 @@
     "openapi-fetch": "^0.17.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "sharp": "0.35.5",
     "tailwindcss": "^4.1.17",
     "three": "0.186.1"
   },
@@ -55,6 +57,7 @@
     "minimatch": "file:vendor/onesa-portal-minimatch-callable-1.0.0.tgz"
   },
   "overrides": {
+    "cross-spawn": "7.1.2",
     "eslint@9.39.5": {
       "minimatch": "$minimatch"
     },
@@ -68,7 +71,7 @@
       "minimatch": "$minimatch"
     },
     "@typescript-eslint/typescript-estree@8.71.1": {
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.12"
     },
     "picomatch": "file:vendor/onesa-picomatch-redos-4.0.8-onesa.1"
   }

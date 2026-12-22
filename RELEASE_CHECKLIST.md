@@ -1,5 +1,11 @@
 # Production release checklist
 
+## Documents publication ownership
+
+`DruHustle/onesa-documents` owns public publication at `docs.onesa.eu` and authenticated internal publication at `docs.internal.onesa.eu`. Company Portal releases update Portal content, its product catalog and its own application. Keep documents hosting projects, deployment credentials and hostname aliases with the Documents release. Keep approved source material in its authoritative repository and let Documents publish it with provenance.
+
+Keep the public Developer Docs bookmarks working. For Internal Documents, leave the Portal's catalog status unavailable until authenticated home, representative bookmarks and attachment permissions pass at the canonical host. Then enable `NEXT_PUBLIC_INTERNAL_DOCUMENTS_CANONICAL` in the frontend build. Old engineering bookmarks may redirect to their verified replacement with the original path after acceptance. Access assignments are made in Identity and document ACLs in Documents.
+
 ## Current release records
 
 Use [CHANGELOG.md](CHANGELOG.md) for the latest independently accepted component
@@ -37,7 +43,7 @@ local checks into hosted acceptance or repeat an already valid qualified suite.
 
 ## Homepage composition — prepared 2026-10-19
 
-Onesa AI Platform leads with one headline, a short explanation, one primary action
+Onesa AI leads with one headline, a short explanation, one primary action
 and the owner's Onesa robotic-hand artwork. Responsive WebP variants are28–91KB,
 prioritized for the opening view. The workspace illustration sits in the Platform
 section; lazy image previews accompany the industry links. The scrolling story separates platform
@@ -180,7 +186,7 @@ Restricted outcome: `private/privacy-governance/production-products-apps-2026101
 Runtime frontend `bcf2081f10df619c2d6c380d9df90e69c1ab5d28`, deployment `dpl_83TKhQ1UJzTrBTJuWPfZ9g2iBKQC`, serves the existing
 Company/Portal domains. Exact-main verification `38785535973` and hygiene
 `38785535983`, hosted staging `38787542991`, qualification `38787957768` and
-owner handoff `38788052862` pass. Home previews AI Platform
+owner handoff `38788052862` pass. Home previews Onesa AI
 and Robot with links to fuller Products sections; image overlay badges are removed.
 Final image hashes, four EN/DE mobile/desktop Home/Products views and anonymous/
 spoofed private denials pass. No application-data write, production backend/worker
@@ -435,7 +441,7 @@ these are synthetic local samples, not hosted/cold-start guarantees. No approval
 requests were sent. Production acceptance remains pending an actual hosted deployment.
 
 
-Products presentation correction (prepared): remove the AI Platform feature section
+Products presentation correction (prepared): remove the Onesa AI feature section
 from Home, retain its Products entry and exact product/Docs links, and replace the
 text-heavy SVG with an original professional AI interaction concept image based on
 the owner’s visual reference. Responsive local WebP variants are 23,330/60,820 bytes;

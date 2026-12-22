@@ -23,14 +23,14 @@ const pillars = {
 /** Public product direction with automotive manufacturing imagery. */
 export function IndustrialAI({locale,compact=false}:{locale:Locale;compact?:boolean}) {
   const de=locale==='de';
-  return <section id={compact?'industrial-preview':'industrial-ai'} className={styles.section} aria-labelledby={compact?'industrial-preview-title':'industrial-ai-title'}>
+  return <section id={compact?'industrial-preview':'industrial-ai'} className={`${styles.section}${compact?'':` ${styles.detail}`}`} aria-labelledby={compact?'industrial-preview-title':'industrial-ai-title'}>
     <div className={styles.copy}>
       <p className="eyebrow">INDUSTRIAL AI</p>
       <h2 id={compact?'industrial-preview-title':'industrial-ai-title'}>{de?'Weniger suchen. Zusammenhänge verstehen.':'Less searching. More context.'}</h2>
       {compact ? <p>{de?'Wiederholte Stillstände, untersucht in einer isolierten synthetischen Demo. Keine Live-Anbindung an Fabriken.':'Repeated stops, investigated in an isolated synthetic demo. No live factory connection.'}</p> : <>
       <p>{de?'Industrial Investigation demonstriert die Untersuchung wiederholter Stillstände anhand synthetischer Ereignisse und versionierter Quelltexte in einer isolierten, geschützten Demo. Sie berechnet bekannte Stillstandszeiten und bereitet einen internen Entwurf zur Prüfung vor.':'Industrial Investigation demonstrates repeated-stop investigation using synthetic events and versioned reference text in an isolated, protected demo. It calculates known downtime and prepares an internal draft for review.'}</p>
       <p>{de?'Die Demo trennt berechnete Fakten von möglichen Erklärungen, zeigt fehlende Belege und kann auf eine Erklärung verzichten. Menschen prüfen jede Schlussfolgerung. Es gibt keine Live-Fabrikanbindung oder Maschinensteuerung; weiterführende industrielle Anwendungen bleiben Entwicklungsrichtungen.':'The demo separates calculated facts from possible explanations, shows missing evidence and can abstain. People review every conclusion. It has no live factory connection or machine control; broader industrial applications remain development directions.'}</p></>}
-      <Link className={styles.link} href={compact?`/${locale}/products#industrial-ai`:`/${locale}/contact?topic=industrial`}>{compact?(de?'Industrial AI kennenlernen':'Explore Industrial AI'):(de?'Pilotumfang besprechen':'Discuss a pilot scope')} <span aria-hidden="true">→</span></Link>
+      <Link className="text-link" href={compact?`/${locale}/products#industrial-ai`:`/${locale}/contact?topic=industrial`}>{compact?(de?'Industrial AI kennenlernen':'Explore Industrial AI'):(de?'Pilotumfang besprechen':'Discuss a pilot scope')} <span aria-hidden="true">→</span></Link>
     </div>
     <figure className={styles.assembly}>
       <EditorialImage subject="automotive" locale={locale}/>
