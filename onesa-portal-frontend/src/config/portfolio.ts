@@ -35,7 +35,7 @@ export const industryProducts: readonly {id: string; name: string; href: string;
 
 /** The at-a-glance directory at the top of the Products page. */
 export const productDirectory: readonly {id: string; name: string; target: string; field: Text}[] = [
-  {id: 'ai', name: 'Onesa AI Platform', target: '#product-ai', field: {en: 'Chat, knowledge and agents', de: 'Chat, Wissen und Agenten'}},
+  {id: 'ai', name: 'Onesa AI', target: '#product-ai', field: {en: 'Chat, knowledge and agents', de: 'Chat, Wissen und Agenten'}},
   {id: 'industrial', name: 'Industrial AI', target: '#industrial-ai', field: {en: 'Fault investigation demo', de: 'Demo zur Störungsanalyse'}},
   {id: 'robot', name: 'Onesa Robot', target: '#product-robot', field: {en: 'Robotics simulation', de: 'Robotiksimulation'}},
   {id: 'drone', name: 'Onesa Drone', target: '#product-drone', field: {en: 'Delivery simulation', de: 'Liefersimulation'}},

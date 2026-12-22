@@ -16,7 +16,7 @@ FIXTURE_ROOT = Path(__file__).resolve().parent / "fixtures/portal_frontend_v1"
 # 7a63d946688f705b56823b261272d26434981d32, Portal subtree. The history-preserving
 # split retains these exact blobs even though commit IDs and paths have changed.
 # Their bundled copies also support API-published snapshots without that ancestry.
-PREFIX = "onesa-company-portal-frontend/"
+PREFIX = "onesa-portal-frontend/"
 # Public fixtures retain the reviewed bytes before billing, catalog and directory updates.
 # The browser fixture comes from Portal ecc4521dc44dd9e162701a5e34a455f7f27661fc.
 # Portal 25eef94002d43f8732346308a2b10246adee12f0 and
@@ -28,6 +28,10 @@ PREFIX = "onesa-company-portal-frontend/"
 # Additional shared-entry predecessors are public blobs from Portal a746c55e.
 # The standalone Admin entry and original routing proxy come from Portal 9e8c939a.
 # Portal 550e007e retains the original domain routing helper.
+# Catalog predecessor is the public blob at Portal 473d5b1b2b80.
+# The historical dependency lock retains the exact public bytes from Portal 71813fd.
+# Keep the reviewed pre-OpenSSL runtime and minimatch wrapper bytes in historical
+# profile tests following the reviewed fixture import from Portal a8da9eb.
 # Gallery sources precede the deferred canvas change, at Portal 2096ad1e42.
 # The minimatch wrapper, provenance and regression inputs are preserved verbatim
 # from Portal a3bc02951d59e923237dc280ce8b4e92665530be, before the 11.0.8 update.
@@ -40,10 +44,16 @@ PREFIX = "onesa-company-portal-frontend/"
 # cef1a98 (unchanged through main dc8a23c), before the 2026-12-11 copy-tone changes.
 # The drone and NVIDIA library stylesheets are preserved from Portal main 9ff259f,
 # before the 2026-12 product directory and page spacing changes.
+# Catalog, link and icon metadata from Portal 972aa171 before the Onesa AI label update.
 REVIEWED_FILES = {
     PREFIX + "src/app/account/setup-authenticator/page.tsx": (157, "6ae0f6a931504c3c9f3a8d10284e14f57e29d448d5c0638c66cbed0881a5a1ed"),
     PREFIX + "src/components/drone-product.module.css": (5658, "4bac1e38ccf8f481005de7143f1c1a89f21b0a5b49c34c192a348e6cb912beb7"),
     PREFIX + "src/components/nvidia-reference-library.module.css": (4020, "fdfebecb9a6f457ee1fd584068cb5b3ca5fc2efebffa04edc2b760ed4e1ff850"),
+    PREFIX + "public/brand/icons/v1/sources.json": (7113, "20a2216e9f4b6f0fcb3e67a1e5fd28757435de7d5a19c0a02eb4481504367179"),
+    PREFIX + "scripts/public-shell-ready.mjs": (2667, "bd84fdafa98f8f0e59c7955475c58b75d21ad2eef3378a7a80244fde4f12e4c5"),
+    PREFIX + "scripts/test-public-loading.mjs": (21724, "4a6f3f0f4d0dbdb9f24661152d48a555f078907886cd936d8fc4d1fc8b48fbad"),
+    PREFIX + "src/config/enquiry-topics.ts": (2082, "ae1e84a441a79ebbbb4d225684733e6a2ad9256047f009f69cc9baa68c8ff1dd"),
+    PREFIX + "src/config/products.ts": (4574, "598d187624bc37f4d754e09b426c229a67b6e9c10b24a8aef24a391c57057ee5"),
     PREFIX + "src/app/account/layout.tsx": (392, "6d3d52502ce5744949ffb0f5b77cacd97b97ac61653bb507ca5df7ba8e046c42"),
     PREFIX + "src/components/drone-product.tsx": (10205, "a65f90cc6eed9821a2dcf176c5dcac1684f9943a0066bd432811b94491b3a3cf"),
     PREFIX + "src/components/home-products.tsx": (3524, "ebf6740d96487626839786a2e9655229396367271442ab04adca2006cbbce1bd"),
@@ -56,6 +66,7 @@ REVIEWED_FILES = {
     PREFIX + "vendor/onesa-portal-minimatch-callable-1.0.0.tgz": (2498, "c532a6f7105c1934d4b0852881a59b981dd68217663debdee1a919a9a9de493c"),
     PREFIX + "src/components/nvidia-reference-viewer.ts": (6365, "affbb2eddbc6fca2e280aa0ad541a8e5958b692c8a7634d89c92954fa02d9d98"),
     PREFIX + "src/components/nvidia-reference-library.tsx": (6444, "92c4eb64c6ff97542ebf5fe618d2b50a7f4e96f2dff04910698f16e379d9691c"),
+    PREFIX + "src/config/onesa-applications.json": (371, "0eeccc055f8d6df8662f0763453932e5d55dd5be9530a45a4cd863962f01e635"),  # gitleaks:allow -- historical public catalog SHA-256.
     PREFIX + "src/lib/domains.ts": (2553, "9cc261a9580b01ffa7215c4db10b6b8ece118e913e06fa4f3f815f0c77916447"),
     PREFIX + "src/proxy.ts": (2917, "01acb9084f2d2af5610a723896602b1578b83baa59c0fa8e55b0e31add46955f"),
     PREFIX + "src/app/admin/page.tsx": (546, "163d7517e01aee14108a335aaf1594fc4d140ddff649966621d75130543fcb1f"),
@@ -80,6 +91,7 @@ REVIEWED_FILES = {
     PREFIX + "unit/onesa-identity.test.ts": (3072, "4005525a4cd4b5dc34cb402d12ea8842c6f24e8e6ffc7b2ac5d70e195024e112"),
     PREFIX + "src/components/site-footer.tsx": (2925, "aee902a898185551b5d7abb3ff511a57b9a84a30ff1e372919d2146366ce284d"),
     PREFIX + "src/components/product-overview.tsx": (8843, "8ccf113f761c363933f64c0d7f611d199eda8849e23a70bba2d6d0c2f8ce615f"),
+    PREFIX + "package-lock.json": (125183, "a14df9606964f633c89d4237cb99b182767f6dbd47adfde92835f2b0d96bd4f1"),
     PREFIX + "package.json": (3038, "e3cbc621f1713824ec3f621588ac0d13e0c3cd6d6c7688e7d64dfe85aa00774e"),
     PREFIX + "scripts/test-onesa-account.mjs": (43775, "fdd380ccad7ebef858697155c0cd235e8d62d824d54dafcea6ac3edaa24a63e0"),
     PREFIX + "src/app/api/v1/[...path]/route.ts": (5293, "7fbb4b327152af662956b0f2410c204349874ec7bda59bd6ac60f81dbb158794"),
@@ -91,6 +103,11 @@ REVIEWED_BLOBS = {
     PREFIX + "src/app/account/setup-authenticator/page.tsx": "91189a86400e782c56ce2c660df7cc0874d11e68",
     PREFIX + "src/components/drone-product.module.css": "bd13a70992958e554b5f7bca7b5308f44b2484e1",
     PREFIX + "src/components/nvidia-reference-library.module.css": "17a80dcb152cfe6a198041480a7d31f51cf1c489",
+    PREFIX + "public/brand/icons/v1/sources.json": "f5ca8b26096a0c7625da99724089668d23fff9d8",
+    PREFIX + "scripts/public-shell-ready.mjs": "00fc038a4b682598049659af5ddacc98b32102da",
+    PREFIX + "scripts/test-public-loading.mjs": "f8eda70b3f5d8e4e9c55e1ccb96985c9102eeaf7",
+    PREFIX + "src/config/enquiry-topics.ts": "3e13ec09ef5818febeace3de7da8d907c1315ec6",
+    PREFIX + "src/config/products.ts": "a19e577c374eecffcea0e068d08a0be9d9e02ec5",
     PREFIX + "src/app/account/layout.tsx": "a100bf3bb57334566f27a56cde14dcb23e83130e",
     PREFIX + "src/components/drone-product.tsx": "c6967aa00c5b6f14e916203830712963f7c18e1d",
     PREFIX + "src/components/home-products.tsx": "ef144903193d88c5ec05f4ec8c0726bd3dbd3c39",
@@ -103,6 +120,7 @@ REVIEWED_BLOBS = {
     PREFIX + "vendor/onesa-portal-minimatch-callable-1.0.0.tgz": "a167244352c73bba6a3d5ec09411d924c7d7daab",
     PREFIX + "src/components/nvidia-reference-viewer.ts": "b164621a5783bedbcc40296bf563b7451abc45d2",
     PREFIX + "src/components/nvidia-reference-library.tsx": "730a158ea6ee9c78baa7a14963cc32a400ab0bba",
+    PREFIX + "src/config/onesa-applications.json": "50b6a2d05073665da4f3908aaca8c969576a842b",
     PREFIX + "src/lib/domains.ts": "1f8a8db0addb2f3cb52a3cf6735a1cb501cc77f4",
     PREFIX + "src/proxy.ts": "5b9eea107d3199433b5e98b7db76674ba400fd17",
     PREFIX + "src/app/admin/page.tsx": "b630ba8e08e5849d8eaf5d311d099dff6a8f12e7",
@@ -127,6 +145,7 @@ REVIEWED_BLOBS = {
     PREFIX + "unit/onesa-identity.test.ts": "593595d58cc313a3c4be2c10e3e743e76081446f",
     PREFIX + "src/components/site-footer.tsx": "117a384565a5855fe103253f962b3d8fe2aefda4",
     PREFIX + "src/components/product-overview.tsx": "edd985c57114704bba320b1679937b702047abb6",
+    PREFIX + "package-lock.json": "53c4a13de1964c5083f01f14e7b8657a68af7cb8",
     PREFIX + "package.json": "63c3ba4fafad01f84071c7590034710017d7f2b5",
     PREFIX + "scripts/test-onesa-account.mjs": "f3f5cdd4021be407c03368b7e20c09a12a318a3b",
     PREFIX + "src/app/api/v1/[...path]/route.ts": "5271c8e0089adc388805172f47a955787a856be8",
@@ -190,7 +209,7 @@ SCHEMA_016 = {
 
 
 def schema_016_migrations(root):
-    directory = root / "onesa-company-portal-backend/migrations"
+    directory = root / "onesa-portal-backend/migrations"
     migrations = {}
     for name, digest in SCHEMA_016.items():
         data = (directory / name).read_bytes()

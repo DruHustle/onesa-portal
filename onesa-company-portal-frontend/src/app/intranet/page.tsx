@@ -2,6 +2,8 @@ import { headers } from "next/headers";
 import { applicationOrigin } from "@/lib/domains";
 import { AccountBrand } from "@/features/account/account-brand";
 import account from "@/features/account/account.module.css";
+import { internalDocumentsOrigin } from "@/config/internal-documents";
+import { identityAdministrationUrl } from "@/lib/identity-administration";
 import styles from "./intranet.module.css";
 
 // Simple line icons drawn for this page; decorative, so hidden from assistive technology.
@@ -16,6 +18,11 @@ function DocumentsIcon() {
 export default async function Intranet() {
   const origin = applicationOrigin((await headers()).get("host"), "");
   const production = origin === "https://portal.onesa.eu";
+  // A configured Internal Documents origin or Identity UI wins; production keeps its known destinations.
+  const documentsUrl = internalDocumentsOrigin ? internalDocumentsOrigin + "/" : production ? "https://docs.internal.onesa.eu/" : null;
+  const identityAdmin = identityAdministrationUrl();
+  const accessUrl = identityAdmin ? new URL("/account#access-intranet", identityAdmin).href
+    : production ? "https://account.onesa.eu/account#access-intranet" : null;
 
   return <main className={account.shell}>
     <AccountBrand badge="INTRANET" href="/intranet" label="Onesa Intranet" />
@@ -30,17 +37,18 @@ export default async function Intranet() {
           <h2 id="portal-title">Company Portal</h2>
           <p>Run the website, people and requests.</p>
           <a className={`button ${account.action}`} href="/admin">Open Company Portal</a>
+          <p><a className="text-link" href="/intranet/company-portal">Explore Company Portal</a></p>
         </section>
         <section className={account.product} aria-labelledby="documents-title">
           <span className="intranet-icon"><DocumentsIcon /></span>
           <h2 id="documents-title">Internal Documents</h2>
           <p>Every document, every revision.</p>
-          {production
-            ? <a className={`button ${account.action}`} href="https://docs.internal.onesa.eu/">Open Internal Documents</a>
+          {documentsUrl
+            ? <a className={`button ${account.action}`} href={documentsUrl}>Open Internal Documents</a>
             : <p role="status">Internal Documents is unavailable in this environment.</p>}
         </section>
       </div>
-      {production && <p className={styles.more}><a href="https://account.onesa.eu/account#access-intranet">Request or review intranet access</a></p>}
+      {accessUrl && <p className={styles.more}><a href={accessUrl}>Request or review intranet access</a></p>}
     </div>
   </main>;
 }

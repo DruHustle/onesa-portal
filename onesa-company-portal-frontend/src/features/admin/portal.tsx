@@ -197,7 +197,7 @@ export function AdminPortal({
     [navOpen, setNavOpen] = useState(false),
     [tab, setTab] = useState<Tab>("Dashboard"),
     [total, setTotal] = useState(0);
-  const [accountEntry, setAccountEntry] = useState("/account?next=/admin");
+  const [accountEntry, setAccountEntry] = useState(() => managedLogin ? "/api/v1/auth/managed/start?next=%2Fadmin" : "/account?next=/admin");
   const [sessionAttempt,setSessionAttempt]=useState(0),[sessionError,setSessionError]=useState(''),[sessionChecking,setSessionChecking]=useState(false);
   const [queues, setQueues] = useState<Partial<Record<Tab, QueueState>>>({});
   const queue = queues[tab] || emptyQueue(),
@@ -695,10 +695,13 @@ export function AdminPortal({
               onClick={() =>
                 navigate(() => {
                   void perform(async () => {
-                    await api.POST("/api/v1/auth/logout", { body: {} });
+                    const result = await api.POST("/api/v1/auth/logout", { body: {} });
                     setCsrf(undefined);
                     setUser(null);
-                    window.location.replace(managedLogin ? "/en" : "/account?next=/admin");
+                    const destination = managedLogin
+                      ? result.response.headers.get("x-onesa-logout-url") ?? "/en"
+                      : "/account?next=/admin";
+                    window.location.replace(destination);
                   });
                 })
               }

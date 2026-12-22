@@ -104,7 +104,7 @@
       "use": "Company Products Robot presentation; reuse of the approved Onesa Robot concept artwork without re-encoding or compositional changes"
     },
     {
-      "role": "AI Platform professional concept visual",
+      "role": "Onesa AI professional concept visual",
       "generation": {
         "tool": "OpenAI built-in imagegen",
         "date": "2026-10-15",
@@ -138,7 +138,7 @@
           "sha256": "3daa9a07d2756ecfe2dcb9883647db0ae03541ca5dee0f1464d011f0182d5e9d"
         }
       ],
-      "use": "Company Products AI Platform presentation; illustrative AI interaction, not a photograph of existing Onesa hardware"
+      "use": "Company Products Onesa AI presentation; illustrative AI interaction, not a photograph of existing Onesa hardware"
     },
     {
       "role": "Industry editorial image: enterprise",

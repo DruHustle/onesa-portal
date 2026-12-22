@@ -357,6 +357,15 @@ class NvidiaScopeTests(unittest.TestCase):
                 self.scope()
             self.files[path] = original
 
+    def test_current_dependency_lock_cannot_qualify_as_the_legacy_profile(self):
+        path = PREFIX + "package-lock.json"
+        current_lock = (ROOT / path).read_bytes()
+        self.assertNotEqual(current_lock, self.files[path])
+        self.files[path] = current_lock
+        self.refresh()
+        with self.assertRaisesRegex(r.Refused, "DEPENDENCY_CLOSURE_ONLY"):
+            self.scope()
+
     def test_metadata_size_is_checked_before_json_parser(self):
         archive = self.folder / "oversize.tar"
         with tarfile.open(archive, "w") as out:
@@ -505,6 +514,8 @@ class NvidiaInstallTests(unittest.TestCase):
         fixture = self.fixture
         files = fixture.github.files
         files.update(public_files())
+        for dependency in r.NVIDIA_DEPENDENCY_PINS:
+            files[dependency] = reviewed_frontend_bytes(dependency)
         tree = snapshot(fixture.root / "synthetic-source", fixture.root / "tool-source.tar", files)
         fixture.manifest["source_tree"] = tree
         fixture.manifest["tool_source_sha256"] = r.sha(fixture.root / "tool-source.tar")

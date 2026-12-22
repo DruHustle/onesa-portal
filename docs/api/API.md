@@ -1,6 +1,6 @@
 # Company portal API
 
-The source contract is `onesa-company-portal-backend/openapi/openapi.json`, generated
+The source contract is `onesa-portal-backend/openapi/openapi.json`, generated
 from Fastify/Zod route schemas. All routes are under `/api/v1`. Public routes expose
 verified company information and approved content; enquiries/applications are subject
 to publication gates. `/api/v1/ready` checks DB access and production role restrictions.
@@ -269,6 +269,15 @@ product grants bound to that native session. It preserves other native sessions
 and independent account sessions. `/account/logout` and `/auth/revoke` retain
 their documented all-session revocation behavior.
 
+Managed Portal sign-out revokes the local session before returning. Once the
+dedicated Auth0 application allows the exact HTTPS Portal origin plus `/en`
+as a logout return URL, set `ONESA_IDENTITY_PORTAL_LOGOUT_ENABLED=true` on
+the Portal API. With the setting enabled, an active session from the configured
+issuer can receive an optional `X-Onesa-Logout-Url` response header. The
+Portal proxy validates the issuer and return URL before forwarding the header.
+The browser then opens the Auth0 sign-out page.
+The default behavior ends the local session.
+
 Same-account reauthentication rotates the browser credential while carrying existing
 product grants to its replacement. Each carried grant retains its original
 authentication time, factors and expiry; confirming MFA in one product cannot
@@ -392,12 +401,17 @@ new migration or eighth client. Qualify those exact changes before installation.
 ### Infrastructure observations
 
 `GET /api/v1/admin/infrastructure` requires an owner or administrator Portal
-session and returns `Cache-Control: no-store`. All nine products, Kubernetes and
-Portainer appear even without observations. Configure the backend-only absolute
+session and returns `Cache-Control: no-store`. The eight product applications, Company Portal, Onesa Identity, both Documents editions, Kubernetes and Portainer appear even without observations. The public Documents probe reads the external edition metadata. The internal probe checks the service identity, and the Identity probe checks the canonical issuer and its HTTPS endpoint metadata. Configure the backend-only absolute
 `INFRASTRUCTURE_OBSERVATIONS_FILE` path to a read-only sanitized JSON snapshot.
 The response includes dependency/hosting descriptions, last observation,
 environment, observed revision when available and a scope description. It never
 returns provider credentials, raw responses or secret-file paths.
+
+The PasoFi card shows API liveness and payment fulfilment independently. A
+fresh verified-payment count above zero is critical. A fresh zero reports the
+last successful check found no unmatched payments. An unavailable result gives
+no count, and a stale result displays the previous observation and its time.
+Without an owner observation the card reports fulfilment as unobserved.
 
 Snapshots use version 1 and an `observations` array. Each entry has `id`, UTC
 `observedAt`, `state` (`available`, `unavailable`, `not_observed`), `source`
@@ -416,10 +430,10 @@ from `/health/ready`, which checks startup, database and real-time service readi
 Robot uses its operator readiness endpoint at `/api/v1/ready`.
 A Robot journal recovery failure produces an unavailable observation even while
 the process responds to liveness checks. Simulation readiness does not certify
-physical operation. AI Platform must pass both process health and inference readiness
+physical operation. Onesa AI must pass both process health and inference readiness
 at `/ready` before the dashboard reports availability. The Mobile prelaunch API and the PasoFi public
 gateway each have their own liveness endpoint. Availability at these endpoints
-applies only to the responding API or gateway. Successful AI Platform and Logistics
+applies only to the responding API or gateway. Successful Onesa AI and Logistics
 responses can provide their own backend Git SHA in the revision field. Other
 services and unavailable observations retain a null revision. The collector writes a mode0600
 snapshot atomically; HTML success responses do not establish API health. Private
@@ -467,6 +481,42 @@ valid snapshot from its own source. Public rows cannot report private Kubernetes
 or Portainer observations. A missing or invalid input or an unsafe previous file
 leaves the existing dashboard intact. Use an empty private version-1 snapshot
 when commissioning the first public-only observations for an aggregated dashboard.
+
+#### PasoFi payment fulfilment
+
+The production owner observer can add an optional `pasofiFulfilment` field to
+its existing version-1 snapshot alongside `observations`. For example, a
+synthetic owner snapshot with one unmatched verified payment has this shape.
+
+```json
+{
+  "version": 1,
+  "observations": [],
+  "pasofiFulfilment": {
+    "source": "owner_runtime",
+    "environment": "production",
+    "observedAt": "2026-11-24T00:00:00Z",
+    "paidUnfulfilled": 1
+  }
+}
+```
+
+At the time of the check, copy only the `paid_unfulfilled` count from the
+production PasoFi private operator aggregate into `paidUnfulfilled`. The
+Node check reports it at `queues["prepaid-access"].paid_unfulfilled` and
+the deployment postcheck at `queues["prepaid-access"].counts.paid_unfulfilled`.
+It counts verified live payments without a matching entitlement. A report
+that raises the critical alert can carry a valid count even when the operator
+command exits unsuccessfully. Use `null` with the actual attempt time if the
+private check cannot establish a count.
+Keep payment identifiers and raw operator output in PasoFi. The merger
+accepts the field only from the protected owner snapshot and preserves the
+latest private fulfilment observation across public refreshes, omissions and
+older replays, and rejects a conflicting count for the same instant.
+
+Qualify the Portal reader and merger before supplying the new optional field to
+the dashboard. Older version-1 snapshots remain valid. An owner-operated
+handoff is required to copy the aggregate into the protected owner snapshot.
 
 ### Shared account email sign-in
 

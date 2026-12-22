@@ -12,7 +12,7 @@ export async function accountRequest<T>(path: string, input?: unknown, csrf?: st
   if (!response.ok) throw new AccountError(body?.error?.message || "The request could not be completed. Please try again.", body?.error?.code || "REQUEST_FAILED", response.status);
   return body as T;
 }
-export const productNames = { ai: "Onesa AI Platform", drone: "Onesa Drone", robot: "Onesa Robot", mobile: "Onesa Mobile", farmer: "Onesa Farmer", logistics: "Onesa Logistics", pasofi: "PasoFi", factory: "Onesa Factory" };
+export const productNames = { ai: "Onesa AI", drone: "Onesa Drone", robot: "Onesa Robot", mobile: "Onesa Mobile", farmer: "Onesa Farmer", logistics: "Onesa Logistics", pasofi: "PasoFi", factory: "Onesa Factory" };
 export const adminProductNames = {};
 export type Product = keyof typeof productNames;
 export type ApplicationProduct = Product | keyof typeof adminProductNames;
