@@ -36,7 +36,7 @@ authenticator setup. Discovery creates no session and does not replace an existi
 factor. On a new empty database, the bootstrap owner enrolls and verifies MFA in the
 UI; bootstrap does not activate or print an unverified secret.
 
-Onesa UG is the company. Its products are Onesa AI Platform (Applications and
+Onesa UG is the company. Its products are Onesa AI (Applications and
 Industrial AI), Onesa Robotics / Physical AI, and Onesa Drone. The drone product
 has a simulation-only development implementation for delivery planning, fleet
 coordination and recorded telemetry; public hosted acceptance remains a separate
@@ -45,6 +45,12 @@ aircraft or flight footage. The isolated Industrial Investigation
 software demonstration uses synthetic data; ordinary AI production keeps Industrial
 disabled. Wider factory integrations and physical robotics remain development
 directions, distinct from demonstrated functionality.
+
+The Portal navigation catalog uses version 1.1.4. For products using the
+[four-link catalog](docs/engineering/compatibility/1.0.1/onesa-applications.json),
+the 1.0.1 compatibility edition changes only the label for Onesa AI. Its SHA-256
+is `7ab244f0071d302aa89707fc069052ed64ddd0bcce08c41748f65c7c2d22c13b`.
+The product ID, its position and all four destinations stay the same.
 
 The current source adds an English/German NVIDIA reference gallery to the product
 index and Drone product page. Three locally served SimReady derivatives—a conveyor,
@@ -97,8 +103,8 @@ flowchart LR
 
 | Directory | Responsibility |
 | --- | --- |
-| `onesa-company-portal-frontend/` | Next.js 16 / React 19, public site and administration |
-| `onesa-company-portal-backend/` | Fastify / TypeScript, APIs, migrations, CMS and worker |
+| `onesa-portal-frontend/` | Next.js 16 / React 19, public site and administration |
+| `onesa-portal-backend/` | Fastify / TypeScript, APIs, migrations, CMS and worker |
 | `infra/` | Deployment, private scanner and operational configuration |
 | `scripts/` | Contracts, local verification and controlled release tooling |
 | `docs/` | Engineering references; restricted evidence is excluded from Git |
@@ -107,8 +113,8 @@ Use Node 24 and a disposable PostgreSQL database for integration tests. Docker i
 for native development and required for container/recovery qualification. Locked installs:
 
 ```sh
-npm --prefix onesa-company-portal-backend ci
-npm --prefix onesa-company-portal-frontend ci
+npm --prefix onesa-portal-backend ci
+npm --prefix onesa-portal-frontend ci
 ```
 
 Copy `.env.example` to an ignored `.env` only when no environment file exists; privately
@@ -118,8 +124,8 @@ setup helper. Full command contexts, prerequisites and side effects are in
 [Build and test](docs/engineering/BUILD_AND_TEST.md).
 
 ```sh
-npm --prefix onesa-company-portal-backend run dev
-npm --prefix onesa-company-portal-frontend run dev
+npm --prefix onesa-portal-backend run dev
+npm --prefix onesa-portal-frontend run dev
 ```
 
 These commands run in separate terminals. The frontend uses port 3300; its server proxy
@@ -127,11 +133,11 @@ uses `BACKEND_URL`. Cloud storage, email and malware scanning require their actu
 configured dependencies; local rendering does not establish hosted operation.
 
 ```sh
-npm --prefix onesa-company-portal-backend run lint
-npm --prefix onesa-company-portal-backend run typecheck
-npm --prefix onesa-company-portal-frontend run lint
-npm --prefix onesa-company-portal-frontend run typecheck
-npm --prefix onesa-company-portal-frontend run build
+npm --prefix onesa-portal-backend run lint
+npm --prefix onesa-portal-backend run typecheck
+npm --prefix onesa-portal-frontend run lint
+npm --prefix onesa-portal-frontend run typecheck
+npm --prefix onesa-portal-frontend run build
 node scripts/test_system_appearance.mjs
 python3 scripts/validate-docs.py
 python3 scripts/repository_hygiene.py

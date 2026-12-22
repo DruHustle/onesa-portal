@@ -2,9 +2,13 @@
 
 Onesa Identity handles new member and administrator registrations. Portal registration bookmarks preserve the requested audience and send applicants to the configured Identity UI. The Identity handoff identifies the product as Portal and the platform as web. The registered member return is /account/registered and the registered staff return is /account/registered?audience=admin on the Portal origin. A retained document or product sign-in resumes only inside its initiating Portal tab. An administrator application requests review and grants no role. When that destination is unavailable, Portal offers no local signup. The Portal proxy and API reject new local registration requests independently of the staff sign-in configuration.
 
+## Independent Identity pilot
+
+The Portal issuer described below is the pre-migration baseline. During the pilot, the Identity service owns user administration. Portal owns its CMS, settings, business records and /admin. Public Developer Docs at docs.onesa.eu and all internal documents at docs.internal.onesa.eu have separate catalog entries and access policies.
+
 ## Current global-administration boundary
 
-Onesa Identity owns global account lifecycle, verified email, account status, product access and administrator assignment. Company Portal owns company content, its CMS and business-workspace tasks; it is not a global user-administration console. A Portal API using delegated administration must refuse legacy global-account administration endpoints with `IDENTITY_ADMINISTRATION_MOVED`. The Portal admin workspace routes users to the configured Identity administration UI. If that destination is absent or invalid, it must show an explicit unavailable state and never fall back to local user-management controls.
+Onesa Identity owns global account lifecycle, verified email, account status, product access and administrator assignment. Company Portal owns company content, its CMS and business-workspace tasks; it is not a global user-administration console. Every deployed Portal API must refuse legacy global-account administration endpoints with `IDENTITY_ADMINISTRATION_MOVED`. The Portal admin workspace routes users to the configured Identity administration UI. If that destination is absent or invalid, it must show an explicit unavailable state and never fall back to local user-management controls. Legacy local account-administration endpoints are permitted only in isolated test fixtures.
 
 Set ONESA_IDENTITY_ADMINISTRATION=external on a paired candidate Portal API and frontend after the Identity administrator has verified the destination and imported approvals. Configure ONESA_IDENTITY_UI_ORIGIN on the frontend with the environment-specific HTTPS origin serving the Identity UI. The frontend sends legacy user-administration bookmarks to its /admin path and registration to /register. Browser fragments and search inputs stay local. The API refuses its legacy directory and access-decision routes in this mode. Portal roles retain local content permissions. Product access is limited to explicit grants. The cutover flag is independent of provider login. Enable it in production once migrated operators and customer self-service pass in staging.
 
@@ -17,8 +21,7 @@ The callback verifies both token signatures with RS256, nonce, state, issuer, it
 For a new Portal administrator, Identity supplies an audience-specific signed `https://onesa.eu/claims/portal_staff_registration` approval. On first sign-in Portal requires the sole Portal `administrator` role, a signed verified email address, a stable Onesa UUID and MFA completed in the last five minutes. It creates the local staff record and session in one transaction. Existing email collisions, prior rejected applications, disabled staff and role changes require reconciliation. Subsequent sessions for centrally provisioned staff must use the bound issuer and subject. These records have no Portal password or local MFA credential and cannot start a legacy session after a rollback.
 
 Before returning approvals to the legacy database, reconcile all Identity changes since cutover, including suspensions, revocations, new accounts and grants. Verify the result against the current Identity audit history. Switching the flag restores routing only. Operators must synchronize the current account data separately.
-
-Onesa Account is the human identity service for Company Portal, AI Platform,
+Onesa Account is the human identity service for Company Portal, Onesa AI,
 Robot, Onesa Farmer, Drone, Onesa Logistics, Onesa Mobile, Onesa Factory and
 PasoFi. The shared sign-in page is `https://portal.onesa.eu/account`. The
 protocol issuer remains `https://portal.onesa.eu/api/v1/identity`, keeping
@@ -26,22 +29,18 @@ the existing issuer and user identifiers stable. This describes the target
 architecture and release criteria. Product source and production can be at
 different revisions.
 
-## Ownership
+## Identity and Portal ownership
 
 | Component | Responsibility |
 | --- | --- |
-| Portal identity service | Register and verify accounts, check passwords and one-use emailed proofs, enforce MFA, recover accounts, maintain central sessions and record product approvals. |
-| Portal account page | Present the same two sign-in methods for customers and staff. Resume the initiating product, show the user's approved applications on direct entry, and offer registration and recovery. |
-| Product backend | Start its own authorization request, bind the callback to the initiating browser, validate the central grant, and create a product-scoped session. Enforce tenant, record, action and freshness policies at the API. |
+| Onesa Identity | Owns global account lifecycle, verified email, credentials, MFA, recovery, central sessions, account status, administrator assignment and product approvals. |
+| Portal account interface | Presents configured sign-in and recovery journeys, resumes the initiating product and shows approved applications; it does not administer global accounts or product grants. |
+| Company Portal admin workspace | Manages company content, settings and business-workspace records under Portal-specific roles and audit controls. |
+| Product backend | Starts its own authorization request, binds the callback to the initiating browser, validates the central grant and creates a product-scoped session. Enforces tenant, record, action and freshness policies at the API. |
 | Product frontend and native app | Open the product's sign-in flow and restore the intended screen. Report expired access or service unavailability and allow retry from that screen. |
 | Engineering Docs and Cloudflare Access | Retain the existing Docs membership subject and Access policy. The Docs adapter accepts central proof for a linked member and completes the existing Access callback. |
 
-Keep identity as one logical service inside the existing Portal backend.
-Registration, access and recovery already share its account store and audit
-trail. A later independent deployment can route the same issuer and account
-URLs to that service without changing any product's identity keys. Products
-hold their own sessions and data. Each environment has a distinct client
-configuration, callback allowlist and signing material.
+Global administration remains owned by Onesa Identity. Portal may retain its compatibility issuer and local sessions/roles for Portal content and business tasks, but it must not administer global accounts or product grants. Products hold their own sessions and data; each environment has distinct client configuration, callback allowlist and signing material.
 
 ## Web and mobile journeys
 
@@ -92,6 +91,19 @@ established. An ID token records an authentication event and has a finite
 lifetime. It cannot establish ongoing access to a farm, shipment or machine.
 Report the separately measured lifetime or invalidation of every external
 session, especially Cloudflare Access and native offline access.
+
+IT Infrastructure uses direct Onesa sign-in at the canonical
+`https://it-infrastructure.onesa.eu` origin and its own encrypted application
+session. Identity rechecks the assigned administrator grant at sign-in; the
+application session lasts at most five minutes from the ID token's issue time.
+Sign out requires the exact same-origin POST and CSRF value, clears application
+cookies, and ends Auth0 SSO with the fixed return to `/signed-out`. Opening the
+logout URL only displays confirmation. After the application session expires,
+explicit confirmation uses a bounded logout-only proof; it grants no dashboard
+access. A removed grant can retain access until the current session expires.
+Register the exact canonical `/signed-out` logout return and verify login,
+logout and denied access on that origin. Alternate staging hosts and the old
+Access logout configuration are not supported by this Worker.
 
 A PasoFi Wi-Fi voucher, router credential, payment webhook, factory agent or
 hardware interlock has its own scope and lifecycle. Human sign-in identifies

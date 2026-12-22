@@ -1,0 +1,3 @@
+/* Places the pinned billing workspace inside the shared account frame. */
+.page :global(.onesa-billing){padding:0;max-width:1080px}
+.page :global(.onesa-billing-button){border-radius:var(--onesa-radius-pill,999px);font-weight:600}

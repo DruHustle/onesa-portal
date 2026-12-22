@@ -15,17 +15,38 @@ test('shared foundation has an explicit pinned owner/version/digest',()=>{
   assert.match(css,/@media \(prefers-color-scheme: dark\)/);
   assert.match(css,/color-scheme: light;/);assert.match(css,/color-scheme: dark;/);
 });
-test('shared product navigation uses the pinned applications artifact and current Robot name',async()=>{
+test('shared product navigation uses the pinned applications artifact and current AI and Robot names',async()=>{
   const bytes=await readFile(new URL(manifest.applications.local_artifacts[0],root));
   const applications=JSON.parse(bytes);
   assert.equal(createHash('sha256').update(bytes).digest('hex'),manifest.applications.sha256);
   assert.equal(applications.version,manifest.applications.version);
-  assert.equal(applications.version,'1.0.1');
+  assert.equal(applications.version,'1.1.4');
+  const byId = new Map(applications.applications.map(product => [product.id, product]));
+  assert.deepEqual([...byId.keys()].sort(), ['ai','company','docs','drone','engineering','factory','farmer','logistics','mobile','pasofi','portal','robot']);
+  assert.equal(byId.get('ai').label,'Onesa AI');
+  assert.equal(byId.get('ai').href,'https://platform.onesa.eu');
+  assert.equal(byId.get('engineering').href,'');
+  assert.equal(byId.get('engineering').canonicalHref,'https://docs.internal.onesa.eu');
+  assert.equal(byId.get('engineering').label,'Internal Documents');
+  assert.equal(byId.get('docs').href,'https://docs.onesa.eu');
+  assert.equal(byId.get('portal').href,'https://portal.onesa.eu/admin');
   assert.equal(applications.applications.find(product=>product.id==='robot').label,'Onesa Robot');
 });
+test('the four-link catalog keeps the published 1.0.1 order and destinations',async()=>{
+  const bytes=await readFile(new URL('docs/engineering/compatibility/1.0.1/onesa-applications.json',root));
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),
+    '7ab244f0071d302aa89707fc069052ed64ddd0bcce08c41748f65c7c2d22c13b');
+  const catalog=JSON.parse(bytes);
+  assert.equal(catalog.version,'1.0.1');
+  assert.deepEqual(catalog.applications.map(({id,href})=>[id,href]),[
+    ['company','https://onesa.eu'],['ai','https://platform.onesa.eu'],
+    ['robot','https://robot.onesa.eu'],['docs','https://docs.onesa.eu']
+  ]);
+  assert.equal(catalog.applications[1].label,'Onesa AI');
+});
 test('initial and live appearance require no boot script, timer or persisted override',async()=>{
-  for(const path of ['onesa-company-portal-frontend/src/lib/day-night-boot.ts','onesa-company-portal-frontend/src/components/automatic-day-night.tsx'])await assert.rejects(access(new URL(path,root)));
-  for(const path of ['onesa-company-portal-frontend/src/app/[locale]/layout.tsx','onesa-company-portal-frontend/src/app/admin/layout.tsx']){
+  for(const path of ['onesa-portal-frontend/src/lib/day-night-boot.ts','onesa-portal-frontend/src/components/automatic-day-night.tsx'])await assert.rejects(access(new URL(path,root)));
+  for(const path of ['onesa-portal-frontend/src/app/[locale]/layout.tsx','onesa-portal-frontend/src/app/admin/layout.tsx']){
     const source=await readFile(new URL(path,root),'utf8');
     assert.doesNotMatch(source,/AutomaticDayNight|suppressHydrationWarning|localStorage|setTimeout|getHours/);
     assert.match(source,/data-onesa-product="company"/);
@@ -44,12 +65,14 @@ test('all shared text, product action and status mappings meet ordinary text con
   }
 });
 test('versioned identity assets are square, self-contained and distinct across products',async()=>{
-  const directory='onesa-company-portal-frontend/public/brand/icons/v1/';
+  const directory='onesa-portal-frontend/public/brand/icons/v1/';
   const sources=JSON.parse(await readFile(new URL(directory+'sources.json',root),'utf8'));
   assert.equal(sources.version,'1.0.0');
-  assert.equal(createHash('sha256').update(await readFile(new URL(sources.source,root))).digest('hex'),sources.sourceSha256);
+  assert.equal(sources.source,'onesa-company-portal-frontend/public/brand/onesa-orbit.png','preserve immutable asset provenance while relocating the physical tree');
+  assert.equal(createHash('sha256').update(await readFile(new URL('onesa-portal-frontend/public/brand/onesa-orbit.png',root))).digest('hex'),sources.sourceSha256);
   const icons=[];
   for(const product of sources.products){
+    if(product.id==='ai')assert.equal(product.title,'Onesa AI');
     if(product.id==='robot')assert.equal(product.title,'Onesa Robot');
     for(const file of product.files){
       const bytes=await readFile(new URL(directory+file.name,root));
@@ -79,14 +102,14 @@ test('versioned identity assets are square, self-contained and distinct across p
   for(const file of manifest.identity.files)assert.equal(createHash('sha256').update(await readFile(new URL(file.path,root))).digest('hex'),file.sha256);
 });
 test('canonical title-only generation preserves pixels and rejects changed or missing inputs',async(t)=>{
-  const icons='onesa-company-portal-frontend/public/brand/icons/v1/';
+  const icons='onesa-portal-frontend/public/brand/icons/v1/';
   for(const scenario of ['rename','missing','tampered-raster','changed-geometry'])await t.test(scenario,async()=>{
     const fixture=await mkdtemp(join(tmpdir(),'onesa-identity-title-'));
     try{
       await mkdir(join(fixture,'scripts'));
       await cp(new URL('scripts/generate_identity_icons.mjs',root),join(fixture,'scripts/generate_identity_icons.mjs'));
-      await mkdir(join(fixture,'onesa-company-portal-frontend/public/brand'),{recursive:true});
-      await cp(new URL('onesa-company-portal-frontend/public/brand/onesa-orbit.png',root),join(fixture,'onesa-company-portal-frontend/public/brand/onesa-orbit.png'));
+      await mkdir(join(fixture,'onesa-portal-frontend/public/brand'),{recursive:true});
+      await cp(new URL('onesa-portal-frontend/public/brand/onesa-orbit.png',root),join(fixture,'onesa-portal-frontend/public/brand/onesa-orbit.png'));
       await cp(new URL(icons,root),join(fixture,icons),{recursive:true});
       const manifestPath=join(fixture,icons,'sources.json');
       const recorded=JSON.parse(await readFile(manifestPath,'utf8'));
@@ -125,4 +148,14 @@ test('canonical title-only generation preserves pixels and rejects changed or mi
       }
     }finally{await rm(fixture,{recursive:true,force:true});}
   });
+});
+
+test('mobile Onesa Account keeps the real Cancel sign-in action clear of Safari toolbar',async()=>{
+  const css=await readFile(new URL('onesa-portal-frontend/src/features/account/account.module.css',root),'utf8');
+  const mobile=css.split('@media(max-width:760px){')[1]?.split('@media(prefers-reduced-motion:reduce)')[0];
+  assert.ok(mobile,'mobile stylesheet breakpoint is required');
+  assert.match(mobile,/padding-bottom:max\(128px,calc\(128px \+ env\(safe-area-inset-bottom,0px\)\)\)/);
+  const account=await readFile(new URL('onesa-portal-frontend/src/features/account/account.tsx',root),'utf8');
+  assert.match(account,/Cancel sign-in/,'retain actual user cancellation control');
+  assert.match(account,/\/cancel/,'retain authorized cancellation endpoint');
 });

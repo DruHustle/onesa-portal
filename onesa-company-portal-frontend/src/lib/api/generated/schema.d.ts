@@ -8376,6 +8376,13 @@ export interface operations {
                     ownerId: string | null;
                     /** Format: date-time */
                     followUpAt: string | null;
+                    expected?: {
+                        status: string;
+                        notes: string;
+                        /** Format: uuid */
+                        ownerId: string | null;
+                        followUpAt: string | null;
+                    };
                 };
             };
         };
@@ -9092,6 +9099,10 @@ export interface operations {
                     notes: string;
                     /** Format: date-time */
                     deleteAfter?: string;
+                    expected?: {
+                        status: string;
+                        notes: string;
+                    };
                 };
             };
         };
@@ -9846,6 +9857,13 @@ export interface operations {
                     /** Format: date-time */
                     reviewAt: string | null;
                     archived: boolean;
+                    expected?: {
+                        title: string;
+                        classification: string;
+                        approval: string;
+                        reviewAt: string | null;
+                        archived: boolean;
+                    };
                 };
             };
         };
@@ -11434,6 +11452,7 @@ export interface operations {
                             id: number;
                             /** Format: uuid */
                             actor_id: string | null;
+                            actor_email?: string | null;
                             action: string;
                             record_id: string | null;
                             request_id: string | null;
@@ -12827,7 +12846,7 @@ export interface operations {
                         }[];
                         catalog: {
                             /** @enum {string} */
-                            product: "ai" | "drone" | "robot" | "farmer" | "logistics" | "factory" | "pasofi" | "mobile";
+                            product: "ai" | "drone" | "robot" | "farmer" | "logistics" | "factory" | "pasofi" | "mobile" | "portal" | "engineering";
                             name: string;
                             connected: boolean;
                         }[];
@@ -13008,7 +13027,7 @@ export interface operations {
                         }[];
                         catalog: {
                             /** @enum {string} */
-                            product: "ai" | "drone" | "robot" | "farmer" | "logistics" | "factory" | "pasofi" | "mobile";
+                            product: "ai" | "drone" | "robot" | "farmer" | "logistics" | "factory" | "pasofi" | "mobile" | "portal" | "engineering";
                             name: string;
                             connected: boolean;
                         }[];
@@ -13813,7 +13832,7 @@ export interface operations {
                         }[];
                         catalog: {
                             /** @enum {string} */
-                            product: "ai" | "drone" | "robot" | "farmer" | "logistics" | "factory" | "pasofi" | "mobile";
+                            product: "ai" | "drone" | "robot" | "farmer" | "logistics" | "factory" | "pasofi" | "mobile" | "portal" | "engineering";
                             name: string;
                             connected: boolean;
                         }[];
@@ -14449,7 +14468,7 @@ export interface operations {
                         }[];
                         catalog: {
                             /** @enum {string} */
-                            product: "ai" | "drone" | "robot" | "farmer" | "logistics" | "factory" | "pasofi" | "mobile";
+                            product: "ai" | "drone" | "robot" | "farmer" | "logistics" | "factory" | "pasofi" | "mobile" | "portal" | "engineering";
                             name: string;
                             connected: boolean;
                         }[];
@@ -22158,9 +22177,16 @@ export interface operations {
                         staleAfterSeconds: 300;
                         /** @enum {string} */
                         observationState: "loaded" | "not_configured" | "unavailable";
+                        pasofiFulfilment?: {
+                            /** @enum {string} */
+                            status: "clear" | "critical" | "unavailable" | "not_observed" | "stale";
+                            /** Format: date-time */
+                            observedAt: string | null;
+                            paidUnfulfilled: number | null;
+                        };
                         services: {
                             /** @enum {string} */
-                            id: "portal" | "ai" | "robot" | "farmer" | "drone" | "logistics" | "mobile" | "factory" | "pasofi" | "kubernetes" | "portainer";
+                            id: "portal" | "ai" | "robot" | "farmer" | "drone" | "logistics" | "mobile" | "factory" | "pasofi" | "identity" | "public-documents" | "internal-documents" | "kubernetes" | "portainer";
                             name: string;
                             hosting: string;
                             /** Format: uri */

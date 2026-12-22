@@ -3,7 +3,7 @@ import { test, db } from "./database";
 import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 const { passwordHash, encrypt, hash } =
-  await import("../../onesa-company-portal-backend/src/auth/crypto");
+  await import("../../onesa-portal-backend/src/auth/crypto");
 const run = randomUUID(),
   password = "synthetic-editorial-test-only-1234",
   prefix = "Review " + run;
@@ -178,13 +178,13 @@ test("page-three search resets page state, section filters persist, Back and For
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByText("Page 3 · 47 records")).toBeVisible();
   await search(page, `query-46-${run}@example.test`);
-  await expect(page.getByText("Page 1 · 1 records")).toBeVisible();
+  await expect(page.getByText("Page 1 · 1 record")).toBeVisible();
   await expect(page).toHaveURL(/page=1/);
   await page
     .getByRole("button", { name: "Queues and exceptions", exact: true })
     .click();
   await page.goBack();
-  await expect(page.getByText("Page 1 · 1 records")).toBeVisible();
+  await expect(page.getByText("Page 1 · 1 record")).toBeVisible();
   await page.goForward();
   await expect(
     page.getByRole("heading", { name: "Queues and exceptions" }),
@@ -316,7 +316,7 @@ test("a delayed obsolete search cannot replace newer results",async({page})=>{
  await signIn(page,'business');await page.getByRole('button',{name:'Enquiries and follow-ups',exact:true}).click();
  let release!:()=>void,observed!:()=>void;const pending=new Promise<void>(resolve=>release=resolve),started=new Promise<void>(resolve=>observed=resolve);
  await page.route('**/api/v1/admin/enquiries?*',async route=>{if(new URL(route.request().url()).searchParams.get('search')!=='stale-owned-fixture'){await route.continue();return;}observed();await pending;await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({items:[],page:1,limit:20,total:999})}).catch(()=>{});});
- try{await page.getByLabel('Search records').fill('stale-owned-fixture');await page.getByRole('button',{name:'Search',exact:true}).click();await started;await search(page,`query-46-${run}@example.test`);await expect(page.getByText('Page 1 · 1 records')).toBeVisible();release();await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));await expect(page.getByText('Page 1 · 1 records')).toBeVisible();await expect(page.getByText('Page 1 · 999 records')).toHaveCount(0);}finally{release();await page.unrouteAll({behavior:'ignoreErrors'});}
+ try{await page.getByLabel('Search records').fill('stale-owned-fixture');await page.getByRole('button',{name:'Search',exact:true}).click();await started;await search(page,`query-46-${run}@example.test`);await expect(page.getByText('Page 1 · 1 record')).toBeVisible();release();await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));await expect(page.getByText('Page 1 · 1 record')).toBeVisible();await expect(page.getByText('Page 1 · 999 records')).toHaveCount(0);}finally{release();await page.unrouteAll({behavior:'ignoreErrors'});}
 });
 
 for (const width of [320, 390, 768, 1440])
@@ -396,6 +396,22 @@ test('failed enquiry save releases pending navigation but retains unsaved notes'
  await expect(page.getByLabel('Internal notes')).toBeEnabled();await expect(page.getByLabel('Internal notes')).toHaveValue('Synthetic failure notes retained');
  page.once('dialog',dialog=>dialog.dismiss());await page.locator('.admin-list button').nth(1).click();
  await expect(page.getByLabel('Internal notes')).toHaveValue('Synthetic failure notes retained');
+});
+
+test('staff choices that load during a click leave the save button in place',async({page})=>{
+ await signIn(page,'business');await page.getByRole('button',{name:'Enquiries and follow-ups',exact:true}).click();await search(page,prefix);
+ let release=()=>{};const loaded=new Promise<void>(resolve=>{release=resolve;});
+ await page.route('**/api/v1/admin/enquiries/assignees**',async route=>{await loaded;await route.continue();});
+ await page.locator('.admin-list button').first().click();
+ await page.getByLabel('Internal notes').fill('Synthetic save during a slow staff list');
+ const save=page.getByRole('button',{name:'Update enquiry',exact:true});await save.scrollIntoViewIfNeeded();
+ const target=(await save.boundingBox())!;
+ await expect(page.getByText('Loading choices…',{exact:true})).toBeVisible();
+ await page.mouse.move(target.x+target.width/2,target.y+target.height/2);await page.mouse.down();
+ const pressed=(await save.boundingBox())!;
+ release();await expect(page.getByText('Loading choices…',{exact:true})).toHaveCount(0);
+ expect((await save.boundingBox())!.y).toBe(pressed.y);
+ await page.mouse.up();await saved(page);
 });
 
 test('publication summary distinguishes never published, live, replacement, scheduled and unpublished',async({page},info)=>{

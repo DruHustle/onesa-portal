@@ -16,6 +16,8 @@ const requests = [];
 const providerStates = new Map();
 const signInStates = new Map();
 let signedIn = true;
+let logoutDestination;
+let logoutRequests = 0;
 const api = http.createServer(async (req, res) => {
   const url = new URL(req.url, origin);
   const json = (data, status = 200, headers = {}) => {
@@ -26,6 +28,12 @@ const api = http.createServer(async (req, res) => {
   if (url.pathname === "/api/v1/auth/me") return signedIn
     ? json({ user: { id: target, role: "owner", email: "member@example.invalid" }, csrf: "synthetic-csrf" })
     : json({ error: { code: "AUTHENTICATION_REQUIRED" } }, 401);
+  if (url.pathname === "/api/v1/auth/logout" && req.method === "POST") {
+    if (req.headers.origin !== origin || req.headers["x-csrf-token"] !== "synthetic-csrf")
+      return json({ error: { code: "CSRF", message: "Refresh the session." } }, 403);
+    logoutRequests += 1;
+    return json({ ok: true }, 200, { "x-onesa-logout-url": logoutDestination });
+  }
   if (url.pathname === "/api/v1/auth/managed/start") {
     const next = url.searchParams.get("next");
     assert.ok(next === "/admin" || next?.startsWith("/admin#"));
@@ -223,10 +231,37 @@ try {
     for (const request of requests.slice(initial)) {
       if (request.stepUp.receipt) assert(seenUrls.every(url => !url.includes(request.stepUp.receipt)));
     }
+    const logoutPage = await context.newPage();
+    const logoutUrl = new URL("oidc/logout", issuer);
+    logoutUrl.searchParams.set("client_id", "portal-web");
+    logoutUrl.searchParams.set("post_logout_redirect_uri", origin + "/en");
+    let providerVisits = 0;
+    const beforeLogout = logoutRequests;
+    await context.route(logoutUrl.href, async route => {
+      assert.equal(logoutRequests, beforeLogout + 1);
+      assert.equal(route.request().isNavigationRequest(), true);
+      providerVisits += 1;
+      await route.fulfill({ contentType: "text/html", body:
+        '<a href="' + origin + '/en">Return after synthetic sign-out</a>' });
+    });
+    logoutDestination = logoutUrl.href;
+    await logoutPage.goto(origin + "/admin");
+    await logoutPage.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(logoutPage).toHaveURL(logoutUrl.href);
+    await logoutPage.getByRole("link", { name: "Return after synthetic sign-out" }).click();
+    await expect(logoutPage).toHaveURL(origin + "/en");
+    assert.equal(providerVisits, 1);
+    logoutUrl.searchParams.set("post_logout_redirect_uri", "https://outside.example.invalid/");
+    logoutDestination = logoutUrl.href;
+    await logoutPage.goto(origin + "/admin");
+    await logoutPage.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(logoutPage).toHaveURL(origin + "/en");
+    assert.equal(logoutRequests, beforeLogout + 2);
+    assert.equal(providerVisits, 1);
     await context.close();
     await browser.close();
     browser = null;
-    console.log(engine + " verified the managed operation, cancellation, original form and blocked-popup return through the Portal proxy.");
+    console.log(engine + " verified the managed operation, cancellation, original form, blocked-popup return and sign-out through the Portal proxy.");
   }
 } finally {
   await browser?.close();

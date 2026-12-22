@@ -1,8 +1,8 @@
 /** Public visitor context only; no access or processing permission is inferred. */
 export const enquiryTopics = {
   "ai-platform": {
-    en: "Onesa AI Platform",
-    de: "Onesa AI Platform",
+    en: "Onesa AI",
+    de: "Onesa AI",
     category: "enterprise",
   },
   "application-security": {

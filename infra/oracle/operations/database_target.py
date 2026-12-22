@@ -1,7 +1,8 @@
 """Read-only binding for an explicitly enrolled private Portal PostgreSQL target.
 
-Absence of PROFILE retains the existing Neon backup path. A present, invalid
-profile never falls back. Rendering emits a separate database-only Compose model;
+Absence of PROFILE retains the documented production attachment (the private
+container on `onesa-portal-database-production`) when the runtime names it, else the
+legacy Neon backup path. A present, invalid profile never falls back. Rendering emits a separate database-only Compose model;
 it does not create a volume, initialize a cluster, change credentials or deploy it.
 """
 
@@ -299,6 +300,111 @@ def backup_binding(profile):
                 and mount["RW"] is False, "PRIMARY_TLS_MOUNT_CHANGED")
     return {"network_id": profile["networks"]["worker"]["id"], "ca": ca,
             "profile_sha256": digest(profile)}
+
+
+# The production attachment documented in ORACLE_WORKER_RUNTIME.md and both tracked
+# production recipes: used only when no target profile is enrolled.
+ATTACHMENT = {
+    "container": "onesa-portal-postgres-production",
+    "network": "onesa-portal-database-production",
+    "host": "portal-postgres-production",
+    "port": 5432,
+    "name": "onesa_portal_production",
+    "role": "onesa_portal_api",
+    "runtime_ca": "/run/onesa/portal-db-ca.crt",
+    "ca": "/etc/onesa/production-databases/portal/server.crt",
+}
+POSTGRES_UID = 70
+
+
+def attached(uri):
+    """Whether a runtime URL names the documented private production database."""
+    return urlsplit(uri).hostname == ATTACHMENT["host"]
+
+
+def attached_runtime(path):
+    """Both production writers must use the exact documented attachment."""
+    require(Path(path) == runtime_paths("production")["worker"], "BACKUP_SCOPE")
+    selected, uris = None, []
+    for kind, runtime in runtime_paths("production").items():
+        values = unique(line.split("=", 1) for line in private_bytes(runtime).decode().splitlines()
+                        if line and not line.startswith("#") and "=" in line)
+        uri = urlsplit(values.get("DATABASE_URL", ""))
+        require(uri.scheme in ("postgres", "postgresql") and uri.hostname == ATTACHMENT["host"]
+                and (uri.port or 5432) == ATTACHMENT["port"]
+                and uri.path == "/" + ATTACHMENT["name"]
+                and uri.username == ATTACHMENT["role"] and uri.password and not uri.fragment
+                and parse_qsl(uri.query, keep_blank_values=True)
+                == [("sslmode", "verify-full"), ("sslrootcert", ATTACHMENT["runtime_ca"])],
+                "RUNTIME_TARGET_MISMATCH")
+        require(not any(c in unquote(uri.password) for c in "\r\n\x00"), "CREDENTIAL_FORMAT")
+        uris.append(values["DATABASE_URL"])
+        if kind == "worker":
+            selected = values, uri
+    require(uris[0] == uris[1], "API_WORKER_TARGET_MISMATCH")
+    return selected
+
+
+def attachment_ca(path=ATTACHMENT["ca"]):
+    """The public server certificate PostgreSQL presents; never writable by others."""
+    path = Path(path)
+    for parent in path.parents:
+        info = parent.lstat()
+        require(stat.S_ISDIR(info.st_mode) and info.st_uid == 0
+                and info.st_mode & 0o022 == 0, "PRIVATE_PARENT")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_uid in (0, POSTGRES_UID)
+                and info.st_mode & 0o7022 == 0 and info.st_nlink == 1
+                and 0 < info.st_size <= 8192, "CA_FILE")
+        raw = os.read(fd, 8193)
+        require(len(raw) == info.st_size, "CA_FILE_CHANGED")
+    finally:
+        os.close(fd)
+    ca = raw.decode("ascii")
+    require(ca.count("-----BEGIN CERTIFICATE-----") == 1
+            and ca.count("-----END CERTIFICATE-----") == 1, "CA_FORMAT")
+    try:
+        ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).load_verify_locations(cadata=ca)
+    except (ValueError, ssl.SSLError):
+        raise ValueError("PORTAL_DATABASE_CA_FORMAT") from None
+    return raw
+
+
+def attachment_binding():
+    """Observe the attached primary read-only; this never starts or changes a database."""
+    ca = attachment_ca()
+    row = inspect("container", ATTACHMENT["container"])
+    host, config, state = row["HostConfig"], row["Config"], row["State"]
+    command = config.get("Cmd") or []
+    certificate = [item.split("=", 1)[1] for item in command
+                   if isinstance(item, str) and item.startswith("ssl_cert_file=")]
+    require(row["Name"] == "/" + ATTACHMENT["container"] and pin(row["Id"])
+            and isinstance(config["Image"], str)
+            and re.fullmatch("postgres@sha256:" + HEX, config["Image"])
+            and "ssl=on" in command and "ssl_min_protocol_version=TLSv1.2" in command
+            and len(certificate) == 1
+            and state.get("Running") is True and state.get("Paused") is False
+            and state.get("Restarting") is False, "PRIMARY_CHANGED")
+    require(not host.get("PortBindings") and not host.get("PublishAllPorts")
+            and host.get("NetworkMode") != "host" and host.get("Privileged") is False,
+            "PRIMARY_EXPOSURE")
+    networks = row["NetworkSettings"]["Networks"]
+    require(set(networks) == {ATTACHMENT["network"]}
+            and ATTACHMENT["host"] in (networks[ATTACHMENT["network"]].get("Aliases") or []),
+            "PRIMARY_NETWORKS")
+    network = inspect("network", networks[ATTACHMENT["network"]]["NetworkID"])
+    require(pin(network["Id"]) and network["Name"] == ATTACHMENT["network"]
+            and network["Driver"] == "bridge" and network["Scope"] == "local"
+            and network["Internal"] is True, "NETWORK_CHANGED")
+    served = [entry for entry in row["Mounts"] if entry.get("Destination") == certificate[0]]
+    require(len(served) == 1 and served[0]["Type"] == "bind"
+            and served[0]["Source"] == ATTACHMENT["ca"] and served[0]["RW"] is False,
+            "PRIMARY_TLS_MOUNT_CHANGED")
+    identity = {"container_id": row["Id"], "image": config["Image"], "network_id": network["Id"],
+                "ca_sha256": hashlib.sha256(ca).hexdigest()}
+    return {"network_id": network["Id"], "ca": ca, "attachment_sha256": digest(identity)}
 
 
 def main():

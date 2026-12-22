@@ -36,7 +36,7 @@ function account(admin = false) {
   return { id: accountId, email: "synthetic-member@example.test", name: "Synthetic Onesa Member", globalAdmin: admin, owner: admin, portalAccess: admin, emailVerified: true, mfaEnrolled: true };
 }
 function catalog(connected = ["ai", "drone", "robot"]) {
-  return Object.entries({ai: "Onesa AI Platform", drone: "Onesa Drone", robot: "Onesa Robot", farmer: "Onesa Farmer", logistics: "Onesa Logistics", factory: "Onesa Factory", pasofi: "Pasofi", mobile: "Onesa Mobile"})
+  return Object.entries({ai: "Onesa AI", drone: "Onesa Drone", robot: "Onesa Robot", farmer: "Onesa Farmer", logistics: "Onesa Logistics", factory: "Onesa Factory", pasofi: "Pasofi", mobile: "Onesa Mobile"})
     .map(([product, name]) => ({product, name, connected: connected.includes(product)}));
 }
 function session(admin = false) {
@@ -272,14 +272,14 @@ try {
     });
     let matrix = 0;
     for (const language of ["en", "de"]) for (const width of [320, 1280]) {
-      const products = ["Onesa AI Platform", "Onesa Drone", "Onesa Robot"].slice(0, ++matrix % 3 + 1);
+      const products = ["Onesa AI", "Onesa Drone", "Onesa Robot"].slice(0, ++matrix % 3 + 1);
       await isolated({ language, width }, async (page, state, t) => {
         await page.goto(origin + "/account/register");
         await expect(page.getByRole("heading", { name: t.register })).toBeVisible();
         await page.getByLabel(t.name, { exact: true }).fill("Synthetic Onesa Member");
         await page.getByLabel(t.email, { exact: true }).fill("synthetic-member@example.test");
         for (const product of products) await page.getByRole("checkbox", { name: product, exact: true }).check();
-        for (const name of ["Onesa AI Platform", "Onesa Drone", "Onesa Robot"]) {
+        for (const name of ["Onesa AI", "Onesa Drone", "Onesa Robot"]) {
           const geometry = await page.getByRole("checkbox", { name, exact: true }).evaluate(input => {
             const box = input.getBoundingClientRect(), label = input.parentElement.getBoundingClientRect(), text = input.parentElement.querySelector("span").getBoundingClientRect();
             return { targetHeight: label.height, alongside: text.left >= box.right, aligned: Math.abs(text.top + text.height / 2 - box.top - box.height / 2) <= 2 };
@@ -303,7 +303,7 @@ try {
         await page.goto(origin + "/account");
         await expect(page.getByRole("heading", { name: t.title, exact: true })).toBeVisible();
         const product = name => page.getByRole("article").filter({ has: page.getByRole("heading", { name, exact: true }) });
-        await expect(product("Onesa AI Platform").getByRole("link", { name: t.open })).toHaveAttribute("href", "https://ai.example.test/");
+        await expect(product("Onesa AI").getByRole("link", { name: t.open })).toHaveAttribute("href", "https://ai.example.test/");
         await expect(product("Onesa Drone").getByRole("button", { name: t.pending, exact: true })).toBeDisabled();
         await expect(product("Onesa Robot")).toContainText(t.denied);
         for (const future of ["Onesa Farmer", "Onesa Logistics", "Onesa Factory", "Pasofi", "Onesa Mobile"]) {
@@ -321,6 +321,19 @@ try {
         await expect(page.getByRole("heading", { name: t.login, exact: true })).toBeVisible();
         assert.equal(state.writes.at(-1).path, "/api/v1/account/logout");
         receipts.push({ engine, flow: "access-and-logout", language, width });
+      });
+    }
+    for (const alreadySignedIn of [true, false]) {
+      await isolated(alreadySignedIn ? {session: session()} : {}, async (page, state) => {
+        await page.goto(origin + "/account?next=%2Faccount%2Fdelete");
+        if (!alreadySignedIn) {
+          await signInFields(page);
+          await page.getByRole("button", {name: "Continue", exact: true}).click();
+        }
+        await expect(page).toHaveURL(origin + "/account/delete");
+        await expect(page.getByRole("checkbox", {name: /I want to request deletion/})).not.toBeChecked();
+        assert.equal(state.writes.some(write => write.path.endsWith("/deletion-requests")), false);
+        receipts.push({engine, flow: "account-deletion-sign-in-return", alreadySignedIn});
       });
     }
     const mobileSession = session();
@@ -345,7 +358,7 @@ try {
     });
     await isolated({catalog: catalog(["robot"])}, async (page, state) => {
       await page.goto(origin + "/account/register");
-      await expect(page.getByRole("checkbox", {name: /Onesa AI Platform/})).toBeDisabled();
+      await expect(page.getByRole("checkbox", {name: /Onesa AI/})).toBeDisabled();
       await expect(page.getByRole("checkbox", {name: /Onesa Drone/})).toBeDisabled();
       await expect(page.getByRole("checkbox", {name: /Farmer|Logistics|Factory|Pasofi|Mobile/})).toHaveCount(0);
       await page.getByLabel("Your name", {exact: true}).fill("Synthetic Robot Member");
