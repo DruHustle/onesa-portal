@@ -27,7 +27,7 @@ test('Protected governance documents, search, evidence, PDF, amendments and scop
  await login(page);
  await page.getByRole('button',{name:'Policies & Documents',exact:true}).click();
  await expect(page.getByText('Page 1 · 3 records')).toBeVisible();
- await page.getByLabel('Search records').fill('retention');await page.getByRole('button',{name:'Search',exact:true}).click();await expect(page.getByText('Page 1 · 1 records')).toBeVisible();
+ await page.getByLabel('Search records').fill('retention');await page.getByRole('button',{name:'Search',exact:true}).click();await expect(page.getByText('Page 1 · 1 record')).toBeVisible();
  await page.getByRole('button',{name:'Synthetic retention policy',exact:true}).click();
  await expect(page.locator('.governance-prose').getByRole('heading',{name:'Synthetic retention policy',exact:true})).toBeVisible();
  expect(await page.evaluate(()=>('__governanceUnsafe' in window))).toBe(false);

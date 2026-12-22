@@ -13,7 +13,7 @@ export type MobileApp = {
 // TestFlight invite, or the versioned APK signed with the product's release key.
 export const mobileApps: readonly MobileApp[] = [
   {name: 'Onesa Mobile', website: 'https://mobile.onesa.eu/'},
-  {name: 'Pasofi', parent: 'Onesa Mobile', website: 'https://pasofi.mobile.onesa.eu/'},
+  {name: 'PasoFi', parent: 'Onesa Mobile', website: 'https://pasofi.mobile.onesa.eu/'},
   {name: 'Onesa Farmer', website: 'https://farmer.onesa.eu/'},
   {name: 'Onesa Drone', website: 'https://drone.onesa.eu/'},
 ];

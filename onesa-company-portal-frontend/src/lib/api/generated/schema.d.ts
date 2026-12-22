@@ -8376,6 +8376,13 @@ export interface operations {
                     ownerId: string | null;
                     /** Format: date-time */
                     followUpAt: string | null;
+                    expected?: {
+                        status: string;
+                        notes: string;
+                        /** Format: uuid */
+                        ownerId: string | null;
+                        followUpAt: string | null;
+                    };
                 };
             };
         };
@@ -9092,6 +9099,10 @@ export interface operations {
                     notes: string;
                     /** Format: date-time */
                     deleteAfter?: string;
+                    expected?: {
+                        status: string;
+                        notes: string;
+                    };
                 };
             };
         };
@@ -9846,6 +9857,13 @@ export interface operations {
                     /** Format: date-time */
                     reviewAt: string | null;
                     archived: boolean;
+                    expected?: {
+                        title: string;
+                        classification: string;
+                        approval: string;
+                        reviewAt: string | null;
+                        archived: boolean;
+                    };
                 };
             };
         };
@@ -11434,6 +11452,7 @@ export interface operations {
                             id: number;
                             /** Format: uuid */
                             actor_id: string | null;
+                            actor_email?: string | null;
                             action: string;
                             record_id: string | null;
                             request_id: string | null;

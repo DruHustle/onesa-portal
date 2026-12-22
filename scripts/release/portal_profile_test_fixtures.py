@@ -38,7 +38,12 @@ PREFIX = "onesa-company-portal-frontend/"
 # before it imported the shared Portal base stylesheet.
 # The company story, home product teasers and drone teaser are preserved from Portal
 # cef1a98 (unchanged through main dc8a23c), before the 2026-12-11 copy-tone changes.
+# The drone and NVIDIA library stylesheets are preserved from Portal main 9ff259f,
+# before the 2026-12 product directory and page spacing changes.
 REVIEWED_FILES = {
+    PREFIX + "src/app/account/setup-authenticator/page.tsx": (157, "6ae0f6a931504c3c9f3a8d10284e14f57e29d448d5c0638c66cbed0881a5a1ed"),
+    PREFIX + "src/components/drone-product.module.css": (5658, "4bac1e38ccf8f481005de7143f1c1a89f21b0a5b49c34c192a348e6cb912beb7"),
+    PREFIX + "src/components/nvidia-reference-library.module.css": (4020, "fdfebecb9a6f457ee1fd584068cb5b3ca5fc2efebffa04edc2b760ed4e1ff850"),
     PREFIX + "src/app/account/layout.tsx": (392, "6d3d52502ce5744949ffb0f5b77cacd97b97ac61653bb507ca5df7ba8e046c42"),
     PREFIX + "src/components/drone-product.tsx": (10205, "a65f90cc6eed9821a2dcf176c5dcac1684f9943a0066bd432811b94491b3a3cf"),
     PREFIX + "src/components/home-products.tsx": (3524, "ebf6740d96487626839786a2e9655229396367271442ab04adca2006cbbce1bd"),
@@ -83,6 +88,9 @@ REVIEWED_FILES = {
     PREFIX + "src/lib/api/generated/schema.d.ts": (787032, "e84ad11bf072ba1c2aee94b70af9ea73e98d8dea426979d55e09479d23cf37f8"),
 }
 REVIEWED_BLOBS = {
+    PREFIX + "src/app/account/setup-authenticator/page.tsx": "91189a86400e782c56ce2c660df7cc0874d11e68",
+    PREFIX + "src/components/drone-product.module.css": "bd13a70992958e554b5f7bca7b5308f44b2484e1",
+    PREFIX + "src/components/nvidia-reference-library.module.css": "17a80dcb152cfe6a198041480a7d31f51cf1c489",
     PREFIX + "src/app/account/layout.tsx": "a100bf3bb57334566f27a56cde14dcb23e83130e",
     PREFIX + "src/components/drone-product.tsx": "c6967aa00c5b6f14e916203830712963f7c18e1d",
     PREFIX + "src/components/home-products.tsx": "ef144903193d88c5ec05f4ec8c0726bd3dbd3c39",

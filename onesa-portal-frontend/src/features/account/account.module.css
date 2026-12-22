@@ -62,5 +62,8 @@
 @media(forced-colors:active){.product,.card,.person,.badge,.notice,.action{border:1px solid CanvasText}
 .badge[data-status]::before{background:CanvasText}.shell :is(a,button,input,select,summary):focus-visible{outline-color:Highlight}}
 .card :is(input,button,select):disabled{cursor:not-allowed;background:var(--onesa-surface);color:var(--onesa-muted);border-color:var(--onesa-divider)}
-.card :global(.signin-remember){display:flex;align-items:center;gap:12px}
+.card :global(.signin-remember){display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:12px}
+/* Links inside sentences must not rely on position alone; paragraphs keep their distance from a button above. */
+:is(.card,.product) p a:not(:global(.button)):not(.action),.notice a{text-decoration:underline;text-underline-offset:3px}
+.card>:global(.button)+p{margin-top:20px}
 .card :global(.signin-remember) input{width:24px;min-height:24px;height:24px}

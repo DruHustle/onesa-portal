@@ -1,6 +1,8 @@
 import { headers } from "next/headers";
 import { applicationOrigin } from "@/lib/domains";
-import { OnesaWordmark } from "@/components/onesa-wordmark";
+import { AccountBrand } from "@/features/account/account-brand";
+import account from "@/features/account/account.module.css";
+import styles from "./intranet.module.css";
 
 // Simple line icons drawn for this page; decorative, so hidden from assistive technology.
 const iconProps = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.75, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true, focusable: false } as const;
@@ -15,30 +17,30 @@ export default async function Intranet() {
   const origin = applicationOrigin((await headers()).get("host"), "");
   const production = origin === "https://portal.onesa.eu";
 
-  return <div className="admin-shell">
-    <header className="admin-header">
-      <OnesaWordmark href="/en" />
-    </header>
-    <main className="admin-main intranet-main">
-      <h1>Onesa Intranet</h1>
-      <p className="intranet-tagline">Where the team gets things done.</p>
-      <div className="admin-grid intranet-cards">
-        <section className="admin-card intranet-card" aria-labelledby="portal-title">
+  return <main className={account.shell}>
+    <AccountBrand badge="INTRANET" href="/intranet" label="Onesa Intranet" />
+    <div className={account.workspace}>
+      <div className={account.intro}>
+        <h1>Onesa Intranet</h1>
+        <p>Where the team gets things done.</p>
+      </div>
+      <div className={styles.cards}>
+        <section className={account.product} aria-labelledby="portal-title">
           <span className="intranet-icon"><PortalIcon /></span>
           <h2 id="portal-title">Company Portal</h2>
           <p>Run the website, people and requests.</p>
-          <a className="button" href="/admin">Open Company Portal</a>
+          <a className={`button ${account.action}`} href="/admin">Open Company Portal</a>
         </section>
-        <section className="admin-card intranet-card" aria-labelledby="documents-title">
+        <section className={account.product} aria-labelledby="documents-title">
           <span className="intranet-icon"><DocumentsIcon /></span>
           <h2 id="documents-title">Internal Documents</h2>
           <p>Every document, every revision.</p>
           {production
-            ? <a className="button" href="https://docs.internal.onesa.eu/">Open Internal Documents</a>
+            ? <a className={`button ${account.action}`} href="https://docs.internal.onesa.eu/">Open Internal Documents</a>
             : <p role="status">Internal Documents is unavailable in this environment.</p>}
         </section>
       </div>
-      {production && <a className="text-link" href="https://account.onesa.eu/account#access-intranet">Request or review intranet access</a>}
-    </main>
-  </div>;
+      {production && <p className={styles.more}><a href="https://account.onesa.eu/account#access-intranet">Request or review intranet access</a></p>}
+    </div>
+  </main>;
 }

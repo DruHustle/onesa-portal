@@ -376,7 +376,7 @@ export async function requestAdminLink(email: string) {
     if (!await claimLinkSend(c, "admin", email)) return;
     const u = (
       await c.query(
-        "SELECT id,password_hash,mfa_secret FROM users WHERE email=$1 AND NOT disabled",
+        "SELECT id,password_hash,mfa_secret FROM users WHERE email=$1 AND NOT disabled AND role<>'member'",
         [email],
       )
     ).rows[0];
@@ -405,7 +405,7 @@ export async function consumeAdminLink(raw: string, code: string) {
     // Account → capability → session matches account-change/revocation lock order.
     const u = (
       await c.query(
-        "SELECT * FROM users WHERE id=$1 AND NOT disabled FOR NO KEY UPDATE",
+        "SELECT * FROM users WHERE id=$1 AND NOT disabled AND role<>'member' FOR NO KEY UPDATE",
         [target.user_id],
       )
     ).rows[0];

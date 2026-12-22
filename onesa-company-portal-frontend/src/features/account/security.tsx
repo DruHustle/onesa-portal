@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { accessLinkToken } from "@/lib/access-link";
 import { AccountError, accountRequest, type AccountSession } from "./api";
 import styles from "./account.module.css";
+import { AccountBrand } from "./account-brand";
 const copy = {
   en: {
     title: "Password and security", manage: "Manage the password for all your Onesa products.",
@@ -67,7 +68,7 @@ export function AccountSecurity({legacyAdmin = false}: {legacyAdmin?: boolean}) 
     } catch (reason) { setError(true); setNotice(reason instanceof Error ? reason.message : t.failed); }
     finally { pending.current = false; setBusy(false); }
   }
-  return <main className={styles.shell} lang={language}><header className={styles.header}><a className={styles.brand} href="/account">onesa<span>ACCOUNT</span></a><label><span className={styles.srOnly}>Language / Sprache</span><select aria-label="Language / Sprache" value={language} onChange={event => chooseLanguage(event.target.value as "en" | "de")}><option value="en">English</option><option value="de">Deutsch</option></select></label></header><section className={styles.card}><h1>{t.title}</h1>{!offline && <p className={styles.muted}>{session ? t.manage : link ? t.reset : t.recover}</p>}
+  return <main className={styles.shell} lang={language}><AccountBrand><label><span className={styles.srOnly}>Language / Sprache</span><select aria-label="Language / Sprache" value={language} onChange={event => chooseLanguage(event.target.value as "en" | "de")}><option value="en">English</option><option value="de">Deutsch</option></select></label></AccountBrand><section className={styles.card}><h1>{t.title}</h1>{!offline && <p className={styles.muted}>{session ? t.manage : link ? t.reset : t.recover}</p>}
     {loading ? <p role="status">{t.checking}</p> : offline && !link ? <><p className={styles.notice} role="status">{t.offline}</p><a className={`button ${styles.action}`} href="/account">{t.open}</a></> : !done && <form onSubmit={submit} aria-busy={busy}><fieldset disabled={busy}>
       {link || session || legacyReset ? <>{legacyReset && !link && <label>Recovery token from email<input name="token" required autoComplete="off"/></label>}{session && !link && <label>{t.current}<input name="currentPassword" type="password" autoComplete="current-password" required maxLength={256}/></label>}<label>{t.password}<input name="password" type="password" autoComplete="new-password" required minLength={14} maxLength={256}/></label><label>{t.confirmation}<input name="confirmation" type="password" autoComplete="new-password" required minLength={14} maxLength={256}/></label>{session?.account.mfaEnrolled && !link && <label>{t.code}<input name="code" autoComplete="one-time-code" required minLength={6} maxLength={64}/></label>}</> : <label>{t.email}<input name="email" type="email" autoComplete="email" required maxLength={254}/></label>}
       <button className="button">{busy ? t.wait : link || session || legacyReset ? t.change : t.send}</button>

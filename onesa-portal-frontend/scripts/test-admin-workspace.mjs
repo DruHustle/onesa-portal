@@ -90,7 +90,7 @@ try {
       await page.getByLabel("Search records", { exact: true }).fill("visitor C");
       await page.getByLabel("Search records", { exact: true }).press("Enter");
       await expect.poll(() => params(page).search).toBe("visitor C");
-      await expect(page.getByText("Page 1 · 1 records", { exact: true })).toBeVisible();
+      await expect(page.getByText("Page 1 · 1 record", { exact: true })).toBeVisible();
       const record = page.getByRole("button", { name: /Synthetic visitor C/ });
       await record.click();
       await expect(record).toHaveAttribute("aria-pressed", "true");
@@ -117,7 +117,7 @@ try {
       await page.goto(managed.origin + "/admin?section=Applications&page=1&status=review");
       await expect(page.locator("#workspace-heading")).toHaveText("Applications and CVs");
       await expect(page.getByLabel("Filter by status")).toHaveValue("review");
-      await expect(page.getByText("Page 1 · 1 records", { exact: true })).toBeVisible();
+      await expect(page.getByText("Page 1 · 1 record", { exact: true })).toBeVisible();
       managed.state.role = "business";
       await page.goto(managed.origin + "/admin?section=Infrastructure");
       await expect(page.locator("#workspace-heading")).toHaveText("Queues and exceptions");

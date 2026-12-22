@@ -13,6 +13,7 @@ export default function NotFound() {
         <p className="eyebrow">404</p>
         <h1>Page not found</h1>
         <p>This page may have moved, or the link may be incomplete. These pages can help you continue.</p>
+        <p lang="de">Diese Seite wurde möglicherweise verschoben oder der Link ist unvollständig.</p>
         <nav aria-label="Helpful pages">
           <a className="button" href="/en">Return to Onesa <span aria-hidden="true">→</span></a>
           <a href="/en/products">Products</a>

@@ -1,6 +1,7 @@
 import {company} from '@/config/company';
 import {copy, type Locale} from '@/config/copy';
 import applications from '@/config/onesa-applications.json';
+import {industryProducts} from '@/config/portfolio';
 import {ResponsiveLink as Link} from './responsive-link';
 import {OnesaWordmark} from './onesa-wordmark';
 import styles from './site-footer.module.css';
@@ -29,6 +30,7 @@ export function SiteFooter({locale}: {locale: Locale}) {
           {applications.applications.filter(app => app.id === 'ai' || app.id === 'robot').map(app =>
             <li key={app.id}><a href={app.href}>{app.label} <span aria-hidden="true">↗</span></a></li>)}
           <li><Link href={`/${locale}/products/onesa-drone`}>Onesa Drone</Link></li>
+          {industryProducts.map(product => <li key={product.id}><a href={product.href}>{product.name} <span aria-hidden="true">↗</span></a></li>)}
         </ul>
       </nav>
       <nav className={`${styles.group} ${styles.resources}`} aria-labelledby="footer-resources">
@@ -37,6 +39,7 @@ export function SiteFooter({locale}: {locale: Locale}) {
           <li><a href={applications.applications.find(app => app.id === 'docs')!.href}>{de ? 'Dokumentation' : 'Developer docs'} <span aria-hidden="true">↗</span></a></li>
           <li><Link href={`/${locale}/news`}>{t.nav.news}</Link></li>
           <li><Link href={`/${locale}/research`}>{t.nav.research}</Link></li>
+          <li><Link href={`/${locale}/search`}>{de ? 'Suche' : 'Search'}</Link></li>
         </ul>
       </nav>
     </div>

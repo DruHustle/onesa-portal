@@ -158,6 +158,28 @@ function assertion(config: BillingBridgeConfiguration, current: IdentityAccount,
   const input = `${header}.${claims}`;
   return `${input}.${sign(null, Buffer.from(input), config.privateKey).toString("base64url")}`;
 }
+/**
+ * Bounds billing work before it takes a database connection. The account lock is held during the
+ * upstream call so sign-out waits for it; without this gate a slow billing service could therefore
+ * occupy the whole connection pool and stop unrelated Portal pages.
+ */
+export function billingGate(limits = { total: 3, waitingPerAccount: 8, waiting: 60 }) {
+  const active = new Set<string>(), waiting: { account: string; start: () => void }[] = [];
+  const next = () => {
+    for (let index = 0; index < waiting.length && active.size < limits.total;) {
+      if (active.has(waiting[index]!.account)) { index++; continue; }
+      const [entry] = waiting.splice(index, 1);
+      active.add(entry!.account); entry!.start();
+    }
+  };
+  return async <T>(account: string, action: () => Promise<T>): Promise<T> => {
+    if (waiting.length >= limits.waiting || waiting.filter(entry => entry.account === account).length >= limits.waitingPerAccount)
+      throw new HttpError(429, "BILLING_BUSY", "Billing is still working on earlier requests. Try again shortly.");
+    await new Promise<void>(start => { waiting.push({ account, start }); next(); });
+    try { return await action(); }
+    finally { active.delete(account); next(); }
+  };
+}
 async function defaultDependencies(): Promise<BillingBridgeDependencies> {
   const [{ requireAccount, lockAccountSession, identityAccount }, { transaction }] = await Promise.all([
     import("../identity/accounts.js"), import("../services/db.js"),
@@ -287,6 +309,7 @@ export async function registerBillingBridge(app: FastifyInstance, options: {
 } = {}): Promise<void> {
   const config = options.config === undefined ? billingBridgeConfiguration(process.env) : options.config;
   const dependencies = options.dependencies ?? await defaultDependencies();
+  const admitted = billingGate();
   const api = app.withTypeProvider<ZodTypeProvider>();
   const security: Record<string, string[]>[] = [{ identityAccountCookie: [] }, { sessionCookie: [] }];
   const configured = () => {
@@ -320,10 +343,10 @@ export async function registerBillingBridge(app: FastifyInstance, options: {
       handler: async (request, reply) => {
         const selected = configured(); mutationOrigin(request, selected);
         const session = await dependencies.requireAccount(request, request.method !== "GET");
-        const result = await dependencies.withLockedSession(session, async (current, expiresAt) => {
+        const result = await admitted(session.account.id, () => dependencies.withLockedSession(session, async (current, expiresAt) => {
           const now = dependencies.now(); checkedAccount(session, current, expiresAt, now);
           return forward(selected, dependencies, route, request, assertion(selected, current, expiresAt, now));
-        });
+        }));
         return (reply as FastifyReply).header("Cache-Control", "private, no-store, max-age=0").header("Pragma", "no-cache")
           .header("Referrer-Policy", "no-referrer").code(result.status).send(result.body);
       },

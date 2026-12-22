@@ -1,0 +1,33 @@
+/* Staff workspace on the same pattern as the account pages: surface page, canvas cards, light and dark. */
+.workspace:global(.admin-workspace-shell){--admin-page:var(--onesa-surface);--admin-raised:var(--onesa-canvas)}
+
+/* The reset removes every margin. Give text its rhythm back; any class rule still wins. */
+:where(.workspace :global(.admin-content)) p{margin-block-end:1rem}
+:where(.workspace :global(.admin-content)) :is(h3,h4){margin-block-end:.5rem}
+:where(.workspace :global(.admin-content)) :is(ul,ol):not([class]){margin-block-end:1rem}
+.workspace :global(.admin-card)>p:last-child{margin-block-end:0}
+.workspace :global(.admin-subheading)+:global(.admin-section-summary){margin-block-end:1rem}
+
+/* Links inside the work area look like links. */
+.workspace :global(.admin-content) a:not(:global(.button)){text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.workspace :global(.admin-list)>a{display:inline-flex;align-items:center;min-height:var(--onesa-control-size);font-size:.9375rem}
+
+/* Every section that opens shows a marker. */
+.workspace :global(.governance-main) summary::before{content:"";flex:none;inline-size:.5rem;block-size:.5rem;margin-inline:.25rem .75rem;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg)}
+.workspace :global(.governance-main) details[open]>summary::before{transform:rotate(45deg)}
+
+/* Action codes and times stay whole; only long references may break. */
+.audit td{min-inline-size:11rem;overflow-wrap:anywhere}
+.audit :is(td:first-child,td code){white-space:nowrap;overflow-wrap:normal}
+
+.detail{min-inline-size:0;scroll-margin-block-start:1rem}
+@media(min-width:960px){
+ .documents{grid-template-rows:auto minmax(0,1fr)}
+ .documents>.detail{grid-column:2;grid-row:1/span 2}
+ .documents>.upload{grid-column:1;margin-block-end:0}
+}
+
+.workspace :global(.admin-nav) button[aria-current=page]{background:color-mix(in srgb,var(--onesa-accent) 14%,var(--admin-page))}
+.workspace :global(.governance-workflow){background:var(--admin-raised);border-radius:var(--onesa-radius-md)}
+.workspace :global(.infrastructure-services) strong{display:inline-block;margin-block-end:.5rem}
+.workspace :global(.admin-card)>button:not([class]){font-size:.875rem;font-weight:600}

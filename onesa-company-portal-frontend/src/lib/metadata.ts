@@ -113,15 +113,21 @@ export function sectionDescription(locale: Locale, section: string): string {
     impressum: `${company.legalName}, ${company.address}. ${company.registerCourt}, ${company.registerNumber}.`,
     about: t.missionText,
     products: t.productText,
-    technology: t.capText,
+    technology: locale === 'en'
+      ? 'How Onesa connects AI models, company knowledge and dependable software, from the first idea to the infrastructure behind it.'
+      : 'Wie Onesa KI-Modelle, Unternehmenswissen und verlässliche Software verbindet, von der ersten Idee bis zur Infrastruktur dahinter.',
     industries: locale === 'en'
       ? 'Where Onesa UG’s technology can make a difference: enterprise, industry, manufacturing, travel, e-commerce and financial technology.'
       : 'Wo die Technologie von Onesa UG etwas bewegen kann: Unternehmen, Industrie, Produktion, Reisen, E-Commerce und Finanztechnologie.',
-    research: locale === 'en' ? 'Explore how Onesa tests industrial AI, multilingual document retrieval and robotics prototypes, with practical examples from our engineering work.' : 'Neugier mit Wirkung: Forschung und Innovation bei Onesa UG.',
+    research: locale === 'en' ? 'Explore how Onesa tests industrial AI, multilingual document retrieval and robotics prototypes, with practical examples from our engineering work.' : 'Wie Onesa industrielle KI, mehrsprachige Dokumentensuche und Robotik-Prototypen erprobt, mit praktischen Beispielen aus unserer Entwicklung.',
     partnerships: locale === 'en' ? 'Great work is rarely done alone. Partner with Onesa UG on software, AI and digital platforms.' : 'Großes gelingt selten allein. Werden Sie Partner von Onesa UG für Software, KI und digitale Plattformen.',
-    careers: locale === 'en' ? 'Explore opportunities at Onesa UG in Heidelberg and learn how to apply to work on industrial software, artificial intelligence and robotics.' : 'Gestalten Sie mit, was als Nächstes kommt: Karriere bei Onesa UG.',
+    careers: locale === 'en' ? 'Explore opportunities at Onesa UG in Heidelberg and learn how to apply to work on industrial software, artificial intelligence and robotics.' : 'Stellenangebote bei Onesa UG in Heidelberg und Hinweise zur Bewerbung für die Arbeit an Industriesoftware, künstlicher Intelligenz und Robotik.',
     news: locale === 'en' ? 'Read engineering notes from Heidelberg on factory monitoring, German-English document search and Onesa’s participation in NVIDIA Inception.' : 'Neuigkeiten aus Heidelberg über die Entwicklung von Smart Factory, die deutsch-englische Dokumentensuche und Onesa bei NVIDIA Inception.',
     contact: locale === 'en' ? 'Contact Onesa UG in Heidelberg about a software project, AI integration or partnership. Tell our team what you need and what you want to achieve.' : 'Kontaktieren Sie Onesa UG in Heidelberg zu Softwareentwicklung, industrieller KI und Robotik. Beschreiben Sie Ihr Projekt oder Ihre Idee für eine Zusammenarbeit.',
+    privacy: locale === 'en' ? 'What personal data Onesa UG processes on this website, who can see it and how to make a privacy request.' : 'Welche personenbezogenen Daten Onesa UG auf dieser Website verarbeitet, wer sie sehen kann und wie Sie Ihre Rechte ausüben.',
+    cookies: locale === 'en' ? 'Which cookies this website uses and what they do.' : 'Welche Cookies diese Website verwendet und wofür.',
+    accessibility: locale === 'en' ? 'How we make this website usable for everyone, and how to report a barrier.' : 'Wie wir diese Website für alle nutzbar machen und wie Sie eine Barriere melden.',
+    search: locale === 'en' ? 'Find products, news, research and open positions on this website.' : 'Finden Sie Produkte, Neuigkeiten, Forschung und offene Stellen auf dieser Website.',
   };
   return descriptions[section] || `${sectionTitle(locale, section)} — Onesa UG. ${t.footer}`;
 }

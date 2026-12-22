@@ -11,6 +11,7 @@ import {Fragment} from 'react';
 import {DronePortfolio} from './drone-product';
 import {IndustrialAI} from './industrial-ai';
 import {NvidiaReferenceLibrary} from './nvidia-reference-library';
+import {IndustryProducts, ProductDirectory} from './industry-products';
 
 const applicationDirections = {
   en: {
@@ -23,6 +24,7 @@ const applicationDirections = {
     securityScope: 'A development direction for platform applications, with human review and authorization.',
     securityContact: 'Discuss application security',
     farming: 'Smart farming',
+    farmingProduct: 'See Onesa Farmer',
     farmingDescription: 'Help farmers choose suitable crops and plan cultivation step by step, from planting to harvest. Combine soil conditions, seasonal weather forecasts, water availability, production costs and market demand to support practical decisions.',
   },
   de: {
@@ -35,6 +37,7 @@ const applicationDirections = {
     securityScope: 'Ein Entwicklungsbereich für Plattformanwendungen mit menschlicher Prüfung und Autorisierung.',
     securityContact: 'Anwendungssicherheit besprechen',
     farming: 'Intelligente Landwirtschaft',
+    farmingProduct: 'Onesa Farmer ansehen',
     farmingDescription: 'Landwirte bei der Auswahl geeigneter Kulturen und der schrittweisen Anbauplanung von der Aussaat bis zur Ernte unterstützen. Bodenbedingungen, saisonale Wettervorhersagen, Wasserverfügbarkeit, Produktionskosten und Marktnachfrage verbinden, um praktische Entscheidungen zu erleichtern.',
   },
 } as const;
@@ -58,6 +61,7 @@ function ApplicationDirections({locale}:{locale:Locale}) {
         <div className={styles.useCaseCopy}>
         <h3>{content.farming}</h3>
         <p>{content.farmingDescription}</p>
+        <a className="text-link" href="#product-farmer">{content.farmingProduct} <span aria-hidden="true">→</span></a>
         </div>
       </div>
       <div id="application-security" className={styles.securityDirection}>
@@ -66,7 +70,7 @@ function ApplicationDirections({locale}:{locale:Locale}) {
           <h3>{content.security}</h3>
           <p>{content.securityDescription}</p>
           <p className={styles.directionScope}>{content.securityScope}</p>
-          <Link href={`/${locale}/contact?topic=application-security`}>{content.securityContact}</Link>
+          <Link className="text-link" href={`/${locale}/contact?topic=application-security`}>{content.securityContact} <span aria-hidden="true">→</span></Link>
         </div>
       </div>
     </div>
@@ -75,15 +79,16 @@ function ApplicationDirections({locale}:{locale:Locale}) {
 
 /** Product information renders with the page, without waiting for the content API. */
 export function ProductOverview({locale}:{locale:Locale}) {
-  return <><MobileApps locale={locale}/><section aria-label={locale==='de'?'Onesa Produkte':'Onesa products'}>
+  return <><ProductDirectory locale={locale}/><section aria-label={locale==='de'?'Onesa Produkte':'Onesa products'}>
     {products[locale].map(product=><Fragment key={product.id}><article className={`product-section ${styles.product}`} aria-labelledby={`product-${product.id}`}>
       <div>
       <p className="eyebrow">{product.category}</p>
       <h2 id={`product-${product.id}`}>{product.name}</h2>
-      <p>{product.description}</p><p><strong>{locale==='de'?'Entwicklungsstand':'Current scope'}</strong> — {product.id==='ai'?(locale==='de'?'Plattform in Entwicklung. Chat, Knowledge, Agents und Travel stehen im geschützten Arbeitsbereich zur Verfügung.':'Platform under development. Chat, Knowledge, Agents and Travel are available in the protected workspace.'):(locale==='de'?'Software in Entwicklung: überwachter P-101-Inspektionsablauf mit synthetischen Messwerten, Bericht und Wiedergabe. Keine verbundene oder qualifizierte physische Hardware.':'Software in development: a supervised P-101 inspection workflow with synthetic readings, reports and replay. No physical hardware is connected or qualified.')}</p>
+      <p>{product.description}</p><p className="status-note"><strong>{locale==='de'?'Entwicklungsstand':'Current scope'}</strong> {product.id==='ai'?(locale==='de'?'Plattform in Entwicklung. Chat, Knowledge, Agents und Travel stehen im geschützten Arbeitsbereich zur Verfügung.':'Platform under development. Chat, Knowledge, Agents and Travel are available in the protected workspace.'):(locale==='de'?'Software in Entwicklung: überwachter P-101-Inspektionsablauf mit synthetischen Messwerten, Bericht und Wiedergabe. Keine verbundene oder qualifizierte physische Hardware.':'Software in development: a supervised P-101 inspection workflow with synthetic readings, reports and replay. No physical hardware is connected or qualified.')}</p>
       <div className="actions">
         <a className="button" href={applications.applications.find(app=>app.id===product.id)!.href}>{product.open} ↗</a>
-        <a href={product.docs}>{product.guide}</a><Link href={`/${locale}/contact?topic=${product.id==='ai'?'ai-platform':'robot'}`}>{locale==='de'?'Dieses Produkt besprechen':'Discuss this product'}</Link>
+        <Link className="button secondary" href={`/${locale}/contact?topic=${product.id==='ai'?'ai-platform':'robot'}`}>{locale==='de'?'Dieses Produkt besprechen':'Discuss this product'}</Link>
+        <a className="text-link" href={product.docs}>{product.guide}</a>
       </div>
       </div>
       <ProductIllustration product={product.id} locale={locale}/>
@@ -98,5 +103,5 @@ export function ProductOverview({locale}:{locale:Locale}) {
       {product.id==='ai'&&<section className={styles.workspace} aria-labelledby="ai-workspace-title"><div><p className="eyebrow">{locale==='de'?'IM PRODUKT':'INSIDE THE PRODUCT'}</p><h3 id="ai-workspace-title">{locale==='de'?'Wo aus Wissen der nächste Schritt wird.':'Where knowledge becomes the next step.'}</h3><p>{locale==='de'?'Chat, Knowledge, Agents und Travel verbinden Gespräche mit eigenem Wissen und geführten Aufgaben. Die Produktdokumentation erklärt die verfügbaren Funktionen und ihre Grenzen.':'Chat, Knowledge, Agents and Travel connect conversations with your knowledge and guided tasks. The product documentation explains the available features and their boundaries.'}</p></div><ProductProof product="ai" locale={locale}/></section>}
       {product.id==='robot'&&<section className={styles.workspace} aria-label={locale==='de'?'Die Simulator-Oberfläche':'Inside the simulator'}><div><p className="eyebrow">{locale==='de'?'SOFTWARE-SIMULATION':'SOFTWARE SIMULATION'}</p><h3>{locale==='de'?'Vorschlagen. Prüfen. Den Zustand verstehen.':'Propose. Review. Understand the state.'}</h3><p>{locale==='de'?'Die geschützte Oberfläche trennt Vorschlag, Bestätigung, simulierten Zustand und Stop. Eine Administratorberechtigung ist keine verbundene oder qualifizierte Hardware.':'The protected interface separates proposals, confirmation, simulated state and Stop. Administrator permission is distinct from connected or qualified hardware.'}</p></div><ProductProof product="robot" locale={locale}/></section>}
     </article>{product.id==='ai'&&<><ApplicationDirections locale={locale}/><IndustrialAI locale={locale}/></>}</Fragment>)}
-  </section><DronePortfolio locale={locale}/><NvidiaReferenceLibrary locale={locale}/></>;
+  </section><DronePortfolio locale={locale}/><NvidiaReferenceLibrary locale={locale}/><IndustryProducts locale={locale}/><MobileApps locale={locale}/></>;
 }

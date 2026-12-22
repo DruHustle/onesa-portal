@@ -14,10 +14,10 @@ export function TechnologyTopic({locale,topic}:{locale:Locale;topic:ReturnType<t
         <h2>{de?'Die Idee dahinter':'The thinking behind it'}</h2>
         <p>{topic.introduction}</p><p>{topic.detail}</p>
       </article>
-      <nav className="admin-actions" aria-label={de?'Nächste Schritte':'Next steps'}>
-        <Link href={`/${locale}/technology`}>{de?'Alle technischen Kompetenzen':'All engineering capabilities'}</Link>
-        <Link href={`/${locale}/contact`}>{de?'Ein Projekt besprechen':'Discuss a project'}</Link>
-        <a href="https://docs.onesa.eu/">{de?'Öffentliche Dokumentation':'Public documentation'}</a>
+      <nav className="link-row section-links" aria-label={de?'Nächste Schritte':'Next steps'}>
+        <Link className="text-link" href={`/${locale}/technology`}>{de?'Alle technischen Kompetenzen':'All engineering capabilities'} <span aria-hidden="true">→</span></Link>
+        <Link className="text-link" href={`/${locale}/contact`}>{de?'Ein Projekt besprechen':'Discuss a project'} <span aria-hidden="true">→</span></Link>
+        <a className="text-link" href="https://docs.onesa.eu/">{de?'Öffentliche Dokumentation':'Public documentation'} <span aria-hidden="true">↗</span></a>
       </nav>
     </section>
   </main>;
