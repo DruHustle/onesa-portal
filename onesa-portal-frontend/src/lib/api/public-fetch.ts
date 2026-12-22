@@ -20,8 +20,10 @@ export async function publicFetch(request:Request):Promise<Response> {
           referrerPolicy:request.referrerPolicy,integrity:request.integrity,
           signal:AbortSignal.any([request.signal,controller.signal]),cache:'no-store',
         });
+        // Reading a bodyless HEAD as an ArrayBuffer would create an empty stream.
+        if(response.body===null)return response;
         const body=await response.arrayBuffer();
-        return new Response([204,205,304].includes(response.status)?null:body,{status:response.status,statusText:response.statusText,headers:response.headers});
+        return new Response(body,{status:response.status,statusText:response.statusText,headers:response.headers});
       })();
     return await Promise.race([content,expired]);
   } finally {

@@ -23,6 +23,25 @@ function expectedAppearance(mode: 'dark' | 'light') {
     : {scheme: mode, background: 'rgb(255, 255, 255)', text: 'rgb(16, 38, 62)'};
 }
 
+test('products page lists all eight mobile release statuses without invented store links', async ({page}) => {
+  for (const locale of ['en', 'de'] as const) {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.goto(`/${locale}/products`);
+    const directory = page.locator('#mobile-apps');
+    await expect(directory.locator('li')).toHaveCount(8);
+    for (const product of ['Onesa AI', 'Onesa Robot', 'Onesa Drone', 'Onesa Farmer',
+      'Onesa Logistics', 'Onesa Factory', 'Onesa Mobile', 'PasoFi']) {
+      const row = directory.locator('li').filter({has: page.getByRole('heading', {name: product, exact: true})});
+      await expect(row).toHaveCount(1);
+      await expect(row).toContainText('iOS');
+      await expect(row).toContainText('Android');
+      await expect(row).toContainText(locale === 'de' ? 'Noch nicht verfügbar' : 'Not yet available');
+      await expect(row.locator('a[aria-label*="App Store"], a[aria-label*="Google Play"]')).toHaveCount(0);
+    }
+    await expect(directory.getByRole('heading', {name: 'Onesa Farmer'}).locator('a')).toHaveAttribute('href', 'https://farmer.onesa.eu/');
+  }
+});
+
 test('canonical homepage switches between EN and DE', async ({page}) => {
   await page.goto('/');
   await switchLanguage(page, 'de');
@@ -189,7 +208,7 @@ test.describe('clear homepage composition',()=>{
    await page.emulateMedia({colorScheme:mode,reducedMotion:'reduce'});
    for(const viewport of [{width:320,height:568},{width:390,height:844},{width:430,height:932},{width:844,height:390},{width:768,height:1024},{width:1440,height:1000}]){
     await page.setViewportSize(viewport);await page.goto('/'+locale);
-    const hero=page.locator('.home-page .hero');await expect(hero.getByRole('heading',{level:1})).toContainText('Onesa.');await expect(hero.getByRole('heading',{level:1})).not.toContainText('AI Platform');
+    const hero=page.locator('.home-page .hero');await expect(hero.getByRole('heading',{level:1})).toContainText('Onesa.');await expect(hero.getByRole('heading',{level:1})).not.toContainText('Onesa AI');
     const introduction=hero.locator('.hero-intro');await expect(introduction).toBeVisible();
     const next=hero.locator('a.button');await expect(next).toHaveAttribute('href',`/${locale}/about`);const compact=viewport.width<=760||viewport.height<=480;if(compact)await expect(next).toBeHidden();else await expect(next).toBeVisible();await expect(introduction).toContainText('Onesa');await expect(introduction).not.toContainText(/Heidelberg|Europe|Europa/);await expect(hero).not.toContainText(/European roots|EUROPEAN ROOTS|HEIDELBERG|EUROPÄISCH/);await expect(page.locator('.site-header').getByRole('link',{name:'Onesa UG',exact:true})).toHaveCount(1);const badge=page.locator('.site-header .wordmark span');await expect(badge).toHaveText('UG');await expect(badge).toHaveCSS('border-top-width','1px');const badgeBox=await badge.boundingBox();expect(badgeBox).not.toBeNull();expect(badgeBox!.width/badgeBox!.height,'UG box keeps the logo proportion').toBeGreaterThan(1.1);expect(badgeBox!.width/badgeBox!.height,'UG box keeps the logo proportion').toBeLessThan(1.4);expect(await badge.evaluate(node=>{const range=document.createRange();range.selectNodeContents(node);const text=range.getBoundingClientRect(),box=node.getBoundingClientRect();return range.getClientRects().length===1&&text.left>=box.left&&text.right<=box.right&&text.top>=box.top&&text.bottom<=box.bottom;}),'UG stays on one line inside its box').toBe(true);if(viewport.width<=760&&viewport.height>=568){const introBox=await introduction.boundingBox();expect(introBox!.y+introBox!.height).toBeLessThanOrEqual(viewport.height);}
     const artwork=hero.locator('picture img');await expect(artwork).toBeVisible();await expect(artwork).toHaveAttribute('fetchpriority','high');expect(await artwork.evaluate((image:HTMLImageElement)=>image.complete&&image.naturalWidth>0)).toBe(true);
@@ -279,16 +298,16 @@ test('secondary company pages reflow at doubled text size in both locales', asyn
 });
 
 for(const locale of ['en','de'])for(const width of [390,1440]){
- test(`company home opens dedicated AI Platform information in ${locale} at ${width}px`,async({page})=>{
+ test(`company home opens dedicated Onesa AI information in ${locale} at ${width}px`,async({page})=>{
   await page.setViewportSize({width,height:900});await page.goto('/'+locale);
   await expect(page.locator('#home-title')).toContainText('Onesa.');
   await expect(page.locator('#ai-workspace-title')).toHaveCount(0);
-  const product=page.locator('#products');await expect(product.getByRole('heading',{name:'Onesa AI Platform',exact:true})).toBeVisible();
+  const product=page.locator('#products');await expect(product.getByRole('heading',{name:'Onesa AI',exact:true})).toBeVisible();
   await product.getByRole('link',{name:locale==='de'?'Plattform entdecken':'Explore the platform',exact:true}).click();
   await expect(page).toHaveURL(new RegExp('/'+locale+'/products#product-ai$'));
-  await expect(page.locator('#product-ai')).toHaveText('Onesa AI Platform');
+  await expect(page.locator('#product-ai')).toHaveText('Onesa AI');
   await expect(page.locator('#ai-workspace-title')).toBeVisible();
-  await expect(page.getByRole('link',{name:locale==='de'?'Dokumentation zur AI Platform':'AI Platform documentation',exact:true})).toHaveAttribute('href','https://docs.onesa.eu/docs/public/ai-platform');
+  await expect(page.getByRole('link',{name:locale==='de'?'Dokumentation zu Onesa AI':'Onesa AI documentation',exact:true})).toHaveAttribute('href','https://docs.onesa.eu/docs/public/ai-platform');
  });
 }
 
@@ -300,7 +319,7 @@ for(const locale of ['en','de'] as const)test(`${locale}: the company introduces
  const introduction=page.locator('#company-introduction');const productsLink=introduction.getByRole('link',{name:locale==='en'?'Explore our products':'Unsere Produkte',exact:true});
  await expect(productsLink).toBeVisible();await expect(productsLink).toHaveAttribute('href',`/${locale}/products`);
  await expect(introduction.locator('.industry-list')).toHaveCount(0);
- const tracks=page.getByRole('navigation',{name:locale==='en'?'AI Platform tracks':'Bereiche der AI Platform'});
+ const tracks=page.getByRole('navigation',{name:locale==='en'?'Onesa AI tracks':'Bereiche von Onesa AI'});
  await tracks.getByRole('link',{name:'Industrial AI',exact:false}).click();
  await expect(page).toHaveURL(new RegExp(`/${locale}/products#industrial-ai$`));
  const industrial=page.locator('#industrial-ai');await expect(industrial).toBeInViewport();

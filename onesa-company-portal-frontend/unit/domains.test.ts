@@ -72,8 +72,8 @@ function configure(){process.env.SITE_URL='https://onesa.eu';process.env.PORTAL_
 test('Configured hosts separate company and portal and reject other hosts',()=>{
  configure();assert.equal(surface('https://onesa.eu'),'company');assert.equal(surface('https://portal.onesa.eu'),'portal');assert.equal(surface('https://onesa.eu.attacker.invalid'),'unknown');assert.equal(surface('https://unknown.vercel.app'),'unknown');
  assert.equal(routeDestination('https://portal.onesa.eu','/'),'https://portal.onesa.eu/intranet');
- assert.equal(routeDestination('https://portal.onesa.eu','/intranet'),null);
  assert.equal(routeDestination('https://onesa.eu','/intranet'),'https://portal.onesa.eu/intranet');
+ assert.equal(routeDestination('https://portal.onesa.eu','/intranet'),null);
  assert.equal(routeDestination('https://onesa.eu','/admin/users'),'https://portal.onesa.eu/admin/users');
  assert.equal(routeDestination('https://portal.onesa.eu','/en/contact'),'https://onesa.eu/en/contact');
  assert.equal(routeDestination('https://portal.onesa.eu','/admin'),null);
@@ -103,6 +103,22 @@ test('Engineering sign-in belongs to Portal while company links preserve its saf
 
 test('Registration stays on Portal and does not create a public Company account route',()=>{
  configure();assert.equal(routeDestination('https://onesa.eu','/access/register'),'https://portal.onesa.eu/access/register');assert.equal(routeDestination('https://portal.onesa.eu','/access/confirm'),null);assert.equal(routeDestination('https://portal.onesa.eu','/access/register'),null);
+});
+
+test('Portal sign-in, password recovery and registration remain on the Portal host',()=>{
+ configure();
+ for(const path of ['/account','/account/register','/account/security','/admin'])assert.equal(routeDestination('https://portal.onesa.eu',path),null,`${path} must be served by the Portal host`);
+ for(const path of ['/account','/account/register','/account/security','/access/register'])assert.equal(routeDestination('https://onesa.eu',path),`https://portal.onesa.eu${path}`,`${path} must not land on the public Company site`);
+ assert.equal(routeDestination('https://portal.onesa.eu','/'), 'https://portal.onesa.eu/intranet');
+});
+
+
+test('The Company Portal overview belongs to the Intranet without changing the Portal front door',()=>{
+ configure();
+ const overview='/intranet/company-portal';
+ assert.equal(routeDestination('https://portal.onesa.eu','/'),'https://portal.onesa.eu/intranet');
+ assert.equal(routeDestination('https://portal.onesa.eu',overview),null);
+ assert.equal(routeDestination('https://onesa.eu',overview),`https://portal.onesa.eu${overview}`);
 });
 
 test('Careers guides remain useful without listings and distinguish unavailable feeds',()=>{

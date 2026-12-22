@@ -20,7 +20,7 @@
 }
 .story h2,
 .approach h2 {
-  font-size: clamp(1.8rem, 3.2vw, 2.8rem);
+  font-size: var(--onesa-heading-2);
   max-width: 25ch;
   overflow-wrap: anywhere;
 }
@@ -104,11 +104,6 @@
 }
 .capabilitiesTitle {
   margin-top: 64px !important;
-}
-.story a,
-.approach a {
-  text-decoration: underline;
-  text-underline-offset: 4px;
 }
 @media (max-width: 760px) {
   .story {

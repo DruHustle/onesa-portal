@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { company } from "@/config/company";
 import { AccountError, accountRequest, type AccountSession } from "./api";
 import styles from "./account.module.css";
+import { AccountBrand } from "./account-brand";
 
 const copy = {
   en: {
@@ -111,10 +112,7 @@ export function AccountDeletion() {
   }
   return (
     <main className={styles.shell} lang={language}>
-      <header className={styles.header}>
-        <a className={styles.brand} href="/account" aria-label="Onesa account">
-          onesa<span>ACCOUNT</span>
-        </a>
+      <AccountBrand>
         <select
           aria-label="Language / Sprache"
           value={language}
@@ -125,7 +123,7 @@ export function AccountDeletion() {
           <option value="en">English</option>
           <option value="de">Deutsch</option>
         </select>
-      </header>
+      </AccountBrand>
       <section className={styles.card}>
         <h1>{t.title}</h1>
         <p className={styles.muted}>{t.scope}</p>

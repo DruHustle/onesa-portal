@@ -4,6 +4,7 @@ import { api, ApiError } from '@/lib/api/client';
 import { useOwnerVerification } from './owner-verification';
 import { EvidenceLink } from './governance-document';
 import {useWorkspaceGuard,useWorkspaceMutation} from './use-unsaved-work';
+import { formatTimestamp } from './workspace-navigation';
 import type { operations } from '@/lib/api/generated/schema';
 type Hold =
   operations['listPrivacyHolds']['responses'][200]['content']['application/json']['items'][number];
@@ -19,7 +20,8 @@ const lines = (value: string) =>
     .split('\n')
     .map((v) => v.trim())
     .filter(Boolean);
-const human = (value: string) => value.toLowerCase().replaceAll('_', ' ');
+const human = (value: string) =>
+  value.toLowerCase().replaceAll('_', ' ').replace(/^./, (letter) => letter.toUpperCase());
 export function PrivacyLifecycle({ owner }: { owner: boolean }) {
   const verification = useOwnerVerification();
   const guard=useWorkspaceGuard(),mutation=useWorkspaceMutation();
@@ -271,7 +273,7 @@ export function PrivacyLifecycle({ owner }: { owner: boolean }) {
           <div>
             <p>
               {preview.policyId} · revision {preview.policyRevision} ·{' '}
-              {new Date(preview.asOf).toLocaleString()} · {preview.wouldExpire} would expire
+              {formatTimestamp(preview.asOf)} · {preview.wouldExpire} would expire
             </p>
             {preview.blockers.length > 0 && (
               <ul>
@@ -303,10 +305,10 @@ export function PrivacyLifecycle({ owner }: { owner: boolean }) {
         <ul>
           {holds.map((h) => (
             <li key={h.id}>
-              {h.targetKind} · {h.targetId} · {h.releasedAt ? 'Released' : 'Active'}
+              {human(h.targetKind)} · {h.targetId} · {h.releasedAt ? 'Released' : 'Active'}
               <p>{h.reason}</p>
               <small>
-                {new Date(h.createdAt).toLocaleString()} · {h.id}
+                {formatTimestamp(h.createdAt)} · {h.id}
               </small>
             </li>
           ))}
@@ -353,7 +355,7 @@ export function PrivacyLifecycle({ owner }: { owner: boolean }) {
                       .filter((h) => !h.releasedAt)
                       .map((h) => (
                         <option key={h.id} value={h.id}>
-                          {h.targetKind} · {h.targetId}
+                          {human(h.targetKind)} · {h.targetId}
                         </option>
                       ))}
                   </select>
@@ -409,7 +411,7 @@ export function PrivacyLifecycle({ owner }: { owner: boolean }) {
               >
                 {c.caseReference}
               </button>{' '}
-              · {human(c.state)} · {new Date(c.createdAt).toLocaleString()}
+              · {human(c.state)} · {formatTimestamp(c.createdAt)}
             </li>
           ))}
         </ul>
@@ -435,7 +437,7 @@ export function PrivacyLifecycle({ owner }: { owner: boolean }) {
                 {events.map((event) => (
                   <li key={event.id}>
                     <strong>{human(event.action)}</strong> ·{' '}
-                    {new Date(event.createdAt).toLocaleString()}
+                    {formatTimestamp(event.createdAt)}
                     <p>{event.note}</p>
                     <small>Actor {event.actorId}</small>
                     {event.evidenceRefs.map((ref) => (
@@ -586,7 +588,7 @@ function TargetTable({
           {items.map((t) => (
             <tr key={t.kind + ':' + t.id}>
               <th scope="row">
-                {t.kind}
+                {human(t.kind)}
                 <small>{t.id}</small>
               </th>
               <td>{human(t.result)}</td>

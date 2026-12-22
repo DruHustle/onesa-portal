@@ -1,4 +1,4 @@
-.directory { margin-block: 0 clamp(3rem, 7vw, 6rem); scroll-margin-top: 6rem; }
+.directory { margin-block: var(--onesa-block-space); scroll-margin-top: 6rem; }
 .directory h2 { margin-block: 0 1rem; }
 .directory ul { margin: 0; padding: 0; list-style: none; }
 .row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 2rem; padding-block: 1rem; border-block-start: 1px solid var(--onesa-divider); }

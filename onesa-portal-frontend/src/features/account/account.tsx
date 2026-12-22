@@ -9,6 +9,7 @@ import { AccountError, accountRequest, productNames, adminProductNames, type App
 import { AdminSignIn } from "@/features/admin/sign-in";
 import { AccessManager } from "./access-manager";
 import styles from "./account.module.css";
+import { AccountBrand } from "./account-brand";
 
 type Mode = "login" | "register" | "confirm";
 type Interaction = { csrf: string; product: ApplicationProduct; freshRequired: boolean; mfaRequired: boolean; account: Account | null };
@@ -216,11 +217,11 @@ export function OnesaAccount({ mode = "login", interactionId, docsInteractionId,
   const futureProducts = <section className={styles.grid} aria-label={t.futureProducts}>{Object.entries(futureProductNames).filter(([product]) => !products.includes(product as Product) && !available?.some(item => item.product === product && item.connected)).map(([product, name]) => <article className={styles.product} key={product}><span className={styles.badge} data-status="unconnected">{t.unconnected}</span><h2>{available?.find(item => item.product === product)?.name || name}</h2><p>{t.futureHint}</p></article>)}</section>;
   const noticeElement = notice && <p className={styles.notice} role={error ? "alert" : "status"} ref={status} tabIndex={-1}>{notice}</p>;
   return <main className={styles.shell} lang={language}>
-    <header className={styles.header}><a className={styles.brand} href="/account" aria-label="Onesa account">onesa<span>ACCOUNT</span></a><label><span className={styles.srOnly}>Language / Sprache</span><select aria-label="Language / Sprache" value={language} onChange={event => chooseLanguage(event.target.value as "en" | "de")}><option value="en">English</option><option value="de">Deutsch</option></select></label></header>
+    <AccountBrand><label><span className={styles.srOnly}>Language / Sprache</span><select aria-label="Language / Sprache" value={language} onChange={event => chooseLanguage(event.target.value as "en" | "de")}><option value="en">English</option><option value="de">Deutsch</option></select></label></AccountBrand>
     {loading ? <section className={styles.card}><p role="status">{t.wait}</p></section> : loadFailed || enabled === false ? <section className={styles.card}>
       <h1>{t.unavailable}</h1><p className={styles.muted}>{t.unavailableHint}</p>
-      <button type="button" className={styles.action} onClick={() => setLoadAttempt(attempt => attempt + 1)}>{t.retry}</button>
-      <a href="/en">{t.back}</a>
+      <p><button type="button" className={`button ${styles.action}`} onClick={() => setLoadAttempt(attempt => attempt + 1)}>{t.retry}</button></p>
+      <nav className={styles.support} aria-label="Onesa"><a href={`/${language}`}>{t.back}</a></nav>
     </section> : session && !emailLink ? <div className={styles.workspace}>
       <div className={styles.toolbar}><p><strong>{session.account.name}</strong><br/><span className={styles.muted}>{session.account.email}</span></p><button className={styles.action} disabled={busy} onClick={() => void action(async () => { await accountRequest("/api/v1/account/logout", {}, session.csrf); setSession(null); })}>{t.signOut}</button></div>
       <section className={styles.intro}><h1>{t.applications}</h1><p>{t.intro}</p>{session.account.globalAdmin && <span className={styles.badge}>{t.adminBadge}</span>}</section>

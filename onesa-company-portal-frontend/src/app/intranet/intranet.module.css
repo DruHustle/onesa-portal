@@ -1,0 +1,5 @@
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;max-width:60rem}
+.cards h2{margin:20px 0 8px}
+.more{margin:32px 0 0;font-size:.95rem}
+.more a{display:inline-flex;align-items:center;min-height:44px;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:760px){.cards{grid-template-columns:minmax(0,1fr)}}

@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { mountBilling } from "./vendor/mount.mjs";
 import "./vendor/billing.css";
+import { AccountBrand } from "../account-brand";
+import account from "../account.module.css";
+import styles from "./page.module.css";
 
 type State = "loading" | "ready" | "signed-out" | "unavailable";
 
@@ -41,13 +44,13 @@ export function BillingPage() {
     return () => { lifetime.abort(); mounted?.destroy(); };
   }, []);
 
-  return <main>
-    <nav className="onesa-billing" aria-label="Account navigation"><a href="/account">Onesa account</a></nav>
-    {state !== "ready" && <section className="onesa-billing" aria-labelledby="billing-page-title">
+  return <main className={`${account.shell} ${styles.page}`}>
+    <AccountBrand><nav aria-label="Account navigation"><a className={account.action} href="/account">Back to your account</a></nav></AccountBrand>
+    {state !== "ready" && <section className={account.card} aria-labelledby="billing-page-title">
       <h1 id="billing-page-title">Billing</h1>
       {state === "loading" && <p role="status">Loading your billing account…</p>}
-      {state === "signed-out" && <><p>Sign in to view your purchases and invoices.</p><p><a href="/account">Sign in to Onesa</a></p><p><a href="/admin">Staff sign-in</a></p></>}
-      {state === "unavailable" && <><p role="status">Billing is temporarily unavailable. Please try again later.</p><p><a href="/account/billing">Try again</a></p></>}
+      {state === "signed-out" && <><p>Sign in to view your purchases and invoices.</p><p><a className={`button ${account.action}`} href="/account">Sign in to Onesa</a></p><nav className={account.support} aria-label="Other sign-in"><a href="/admin">Staff sign-in</a></nav></>}
+      {state === "unavailable" && <><p role="status">Billing is temporarily unavailable. Please try again later.</p><p><a className={`button ${account.action}`} href="/account/billing">Try again</a></p></>}
     </section>}
     <section ref={host} aria-label="Billing workspace" hidden={state !== "ready"} />
   </main>;

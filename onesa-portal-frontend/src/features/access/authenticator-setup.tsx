@@ -4,7 +4,8 @@ import { api, ApiError } from "@/lib/api/client";
 import type { operations } from "@/lib/api/generated/schema";
 import { accountSetupReturnPath } from "@/lib/account-return";
 import styles from "./registration.module.css";
-import { OnesaWordmark } from "@/components/onesa-wordmark";
+import { AccountBrand } from "@/features/account/account-brand";
+import account from "@/features/account/account.module.css";
 
 type Enrollment = operations["startMfaEnrollment"]["responses"][200]["content"]["application/json"];
 
@@ -48,8 +49,9 @@ export function AuthenticatorSetup({ sharedAccount = false }: { sharedAccount?: 
     } finally { pending.current = false; setBusy(false); }
   }
 
-  return <main className={styles.shell}><section className={styles.card} aria-labelledby="authenticator-title">
-    <OnesaWordmark href="https://onesa.eu/" />
+  return <main className={account.shell}>
+    {sharedAccount ? <AccountBrand /> : <AccountBrand badge="PORTAL" href="/en" label="Onesa Company Portal" />}
+    <section className={styles.card} aria-labelledby="authenticator-title">
     <p className={styles.context}>{sharedAccount ? "ONESA ACCOUNT · SECURITY" : "ONESA PORTAL · ADMINISTRATOR SETUP"}</p>
     <h1 id="authenticator-title" ref={heading} tabIndex={-1}>{step === 3 ? "Save your recovery codes" : "Set up your authenticator"}</h1>
     <p className={styles.intro}>{step === 1 ? (sharedAccount ? "Secure your single Onesa account. This authenticator protects administration and sensitive product operations." : "After registration and approval, secure your account before your first sign-in.") : step === 2 ? "Add an account in your authenticator app. Choose manual setup, enter the key below and select time-based codes." : "Each code works once if you cannot use your authenticator. Store these securely before continuing."}</p>

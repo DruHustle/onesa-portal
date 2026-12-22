@@ -56,7 +56,7 @@ export const tabSummary: Partial<Record<Tab, string>> = {
   Users: "Portal roles, sign-in protection and access requests.",
   Audit: "Recorded actions with their actor, record and request reference.",
   Facts: "Legal company details used on the website, with their verification source.",
-  Settings: "Legal review flags, legacy retention values and the business data export.",
+  Settings: "Website legal reviews, retention periods and the business data export.",
   Security: "Your own sign-in, authenticator and sessions.",
 };
 export const dashboardGroups = [
@@ -146,6 +146,8 @@ export const labels: Record<string, string> = {
   privacyApproved: "Privacy notice reviewed",
   recruitmentApproved: "Recruitment processing reviewed",
   providersReviewed: "Service providers reviewed",
+  en: "English",
+  de: "German",
 };
 export type QueueState = {
   page: number;

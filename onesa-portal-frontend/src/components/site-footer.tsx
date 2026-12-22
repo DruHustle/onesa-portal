@@ -26,17 +26,20 @@ export function SiteFooter({locale}: {locale: Locale}) {
         <ul>
           <li><Link href={`/${locale}/products#mobile-apps`}>{de ? 'Mobile Apps' : 'Mobile apps'}</Link></li>
           <li><Link href={`/${locale}/products`}>{de ? 'Produkte entdecken' : 'Explore products'}</Link></li>
-          {applications.applications.filter(app => app.id === 'ai' || app.id === 'robot').map(app =>
-            <li key={app.id}><a href={app.href}>{app.label} <span aria-hidden="true">↗</span></a></li>)}
-          <li><Link href={`/${locale}/products/onesa-drone`}>Onesa Drone</Link></li>
+          {applications.applications.filter(app => app.group === 'product').map(app =>
+            <li key={app.id}>{app.href
+              ? <a href={app.href}>{app.label} <span aria-hidden="true">↗</span></a>
+              : <span>{app.label} · {de ? 'Website nicht verfügbar' : 'Website unavailable'}</span>}</li>)}
         </ul>
       </nav>
       <nav className={`${styles.group} ${styles.resources}`} aria-labelledby="footer-resources">
         <h2 id="footer-resources">{de ? 'Wissen & Einblicke' : 'Resources'}</h2>
         <ul>
-          <li><a href={applications.applications.find(app => app.id === 'docs')!.href}>{de ? 'Dokumentation' : 'Developer docs'} <span aria-hidden="true">↗</span></a></li>
+          <li><a href={applications.applications.find(app => app.id === 'docs')!.href}>{de ? 'Öffentliche Dokumente (Entwicklerdokumentation)' : 'Public Documents (Developer Docs)'} <span aria-hidden="true">↗</span></a></li>
+          <li><Link href="/intranet">Onesa Intranet</Link></li>
           <li><Link href={`/${locale}/news`}>{t.nav.news}</Link></li>
           <li><Link href={`/${locale}/research`}>{t.nav.research}</Link></li>
+          <li><Link href={`/${locale}/search`}>{de ? 'Suche' : 'Search'}</Link></li>
         </ul>
       </nav>
     </div>
