@@ -213,6 +213,7 @@ fieldset.admin-content{border:0;margin:0;padding:0;min-inline-size:0}
 /* Company administration workspace: five work areas, a compact header and content first on phones. */
 .admin-workspace-shell{--admin-page:var(--onesa-surface);--admin-raised:var(--onesa-canvas);--admin-hover:color-mix(in srgb,var(--onesa-accent) 7%,transparent);--admin-selected:color-mix(in srgb,var(--onesa-accent) 11%,var(--admin-raised));min-height:100vh;background:var(--admin-page);color:var(--onesa-text)}
 @media (prefers-color-scheme: dark){.admin-workspace-shell{--admin-page:var(--onesa-canvas);--admin-raised:var(--onesa-surface)}}
+.admin-picker-status{min-height:1lh}
 .admin-visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .admin-topbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.75rem 1.5rem;min-height:4rem;padding:.625rem max(1rem,2.5vw);background:var(--admin-raised);border-bottom:1px solid var(--onesa-divider)}
 .admin-brand{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1rem;min-width:0}

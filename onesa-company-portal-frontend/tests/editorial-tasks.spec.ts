@@ -398,6 +398,22 @@ test('failed enquiry save releases pending navigation but retains unsaved notes'
  await expect(page.getByLabel('Internal notes')).toHaveValue('Synthetic failure notes retained');
 });
 
+test('staff choices that load during a click leave the save button in place',async({page})=>{
+ await signIn(page,'business');await page.getByRole('button',{name:'Enquiries and follow-ups',exact:true}).click();await search(page,prefix);
+ let release=()=>{};const loaded=new Promise<void>(resolve=>{release=resolve;});
+ await page.route('**/api/v1/admin/enquiries/assignees**',async route=>{await loaded;await route.continue();});
+ await page.locator('.admin-list button').first().click();
+ await page.getByLabel('Internal notes').fill('Synthetic save during a slow staff list');
+ const save=page.getByRole('button',{name:'Update enquiry',exact:true});await save.scrollIntoViewIfNeeded();
+ const target=(await save.boundingBox())!;
+ await expect(page.getByText('Loading choices…',{exact:true})).toBeVisible();
+ await page.mouse.move(target.x+target.width/2,target.y+target.height/2);await page.mouse.down();
+ const pressed=(await save.boundingBox())!;
+ release();await expect(page.getByText('Loading choices…',{exact:true})).toHaveCount(0);
+ expect((await save.boundingBox())!.y).toBe(pressed.y);
+ await page.mouse.up();await saved(page);
+});
+
 test('publication summary distinguishes never published, live, replacement, scheduled and unpublished',async({page},info)=>{
  await signIn(page,'owner');await page.getByRole('button',{name:'Content and publication',exact:true}).click();
  await page.getByLabel('URL slug').fill('publication-summary-'+randomUUID());
