@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import type {PoolClient} from 'pg';
 import {z} from 'zod';
-import {db,transaction} from '../services/db.js';
+import {contains,db,transaction} from '../services/db.js';
 import {HttpError,required,normalize} from '../services/workflows.js';
 import {reauthenticate} from '../auth/reauthenticate.js';
 import type {Actor} from '../access/roles.js';
@@ -19,8 +19,8 @@ export async function getRecord(stableId:string,revision?:number,connection:Pick
  return asRecord(required((await connection.query(selection+' WHERE r.stable_id=$1',[stableId,revision??null])).rows[0]));
 }
 export async function listRecords(q:z.infer<typeof G.query>){
- const values=[q.kind??null,q.status??null,q.product??null,q.archived==='true',q.search];
- const where=`WHERE ($1::text IS NULL OR r.kind=$1) AND ($2::text IS NULL OR v.status=$2) AND ($3::text IS NULL OR $3=ANY(v.product_scopes)) AND r.archived=$4 AND (r.stable_id ILIKE '%'||$5||'%' OR v.title ILIKE '%'||$5||'%')`;
+ const values=[q.kind??null,q.status??null,q.product??null,q.archived==='true',contains(q.search)];
+ const where=`WHERE ($1::text IS NULL OR r.kind=$1) AND ($2::text IS NULL OR v.status=$2) AND ($3::text IS NULL OR $3=ANY(v.product_scopes)) AND r.archived=$4 AND (r.stable_id ILIKE $5 OR v.title ILIKE $5)`;
  const from=' FROM governance_records r JOIN governance_versions v ON v.record_id=r.stable_id AND v.revision=r.current_revision ';
  const count=Number((await db.query('SELECT count(*) AS total'+from+where,values)).rows[0].total);
  const rows=(await db.query('SELECT r.*,v.*,(SELECT max(e.created_at) FROM governance_events e WHERE e.record_id=r.stable_id AND e.action LIKE \'review.%\') AS last_reviewed_at,r.created_at AS created_at,v.created_at AS version_created_at'+from+where+' ORDER BY r.kind,r.stable_id OFFSET $6 LIMIT $7',[...values,(q.page-1)*q.limit,q.limit])).rows;

@@ -1,7 +1,9 @@
-.card { overflow:hidden; border-radius:20px; min-width:0; }
+.card { display:flex; flex-direction:column; overflow:hidden; border-radius:var(--onesa-radius-lg); min-width:0; }
 .card > :not(.copy) { margin-bottom:24px; border-radius:12px; overflow:hidden; }
 .card > picture img { aspect-ratio:16 / 10; }
-.copy { min-width:0; }
+.copy { display:flex; flex:1; flex-direction:column; align-items:flex-start; min-width:0; }
+/* Dates and links line up across a row of cards. */
+.copy > :nth-last-child(2) { margin-bottom:16px; }
 .copy > :first-child { margin-top:0; }
 .copy h2 { text-wrap:balance; }
 .featured { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:40px; align-items:center; }

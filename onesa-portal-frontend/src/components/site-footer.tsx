@@ -39,6 +39,7 @@ export function SiteFooter({locale}: {locale: Locale}) {
           <li><Link href="/intranet">Onesa Intranet</Link></li>
           <li><Link href={`/${locale}/news`}>{t.nav.news}</Link></li>
           <li><Link href={`/${locale}/research`}>{t.nav.research}</Link></li>
+          <li><Link href={`/${locale}/search`}>{de ? 'Suche' : 'Search'}</Link></li>
         </ul>
       </nav>
     </div>

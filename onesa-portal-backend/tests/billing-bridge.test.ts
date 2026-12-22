@@ -14,7 +14,7 @@ import type { BillingBridgeDependencies } from "../src/billing/bridge.js";
 process.env.DATABASE_URL = "postgresql://fixture:fixture@127.0.0.1:1/bridge_test";
 process.env.SESSION_KEY = "billing-bridge-fixture-key-not-production-123456789";
 process.env.NODE_ENV = "test";
-const { billingBridgeConfiguration, registerBillingBridge } = await import("../src/billing/bridge.js");
+const { billingBridgeConfiguration, billingGate, registerBillingBridge } = await import("../src/billing/bridge.js");
 const { HttpError } = await import("../src/services/workflows.js");
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 const pem = privateKey.export({ format: "pem", type: "pkcs8" }).toString();
@@ -283,4 +283,23 @@ test("one bounded deadline covers headers and streamed body without retrying a p
       const response = await pending; assert.equal(response.statusCode, 504); assert.equal(signal?.aborted, true); assert.equal(f.requests.length, 1);
     } finally { context.mock.timers.reset(); await f.app.close(); }
   }
+});
+
+test("slow billing calls are bounded before they take a database connection", async () => {
+  let running = 0, most = 0;
+  const waits: (() => void)[] = [];
+  const gate = billingGate({ total: 3, waitingPerAccount: 2, waiting: 6 });
+  const work = (account: string) => gate(account, async () => {
+    running++; most = Math.max(most, running);
+    await new Promise<void>(resolve => waits.push(resolve)); running--; return account;
+  });
+  const settled = Promise.all([work("a"), work("a"), work("b"), work("c"), work("d"), work("a")]);
+  await assert.rejects(work("a"), (error: unknown) => error instanceof HttpError && error.status === 429 && error.code === "BILLING_BUSY");
+  await new Promise(setImmediate);
+  assert.equal(running, 3, "one call per account and three overall");
+  for (let done = 0; done < 6; done++) { while (!waits.length) await new Promise(setImmediate); waits.shift()!(); await new Promise(setImmediate); }
+  assert.deepEqual(await settled, ["a", "a", "b", "c", "d", "a"]);
+  assert.equal(most, 3);
+  await assert.rejects(gate("a", async () => { throw new Error("upstream"); }), /upstream/);
+  assert.equal(await gate("a", async () => "released"), "released");
 });

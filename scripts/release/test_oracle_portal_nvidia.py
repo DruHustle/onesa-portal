@@ -83,7 +83,7 @@ class NvidiaScopeTests(unittest.TestCase):
         self.plan = {"qualification_profile": r.NVIDIA_PROFILE, "retained_frontend": self.baseline.copy()}
         self.files.update(public_files())
         self.files[PREFIX + "src/proxy.ts"] = current_proxy
-        self.files[r.NVIDIA_DRONE_LAYOUT] = (ROOT / r.NVIDIA_DRONE_LAYOUT).read_bytes()
+        self.files[r.NVIDIA_DRONE_LAYOUT] = reviewed_frontend_bytes(r.NVIDIA_DRONE_LAYOUT)
         self.files[r.NVIDIA_DRONE_DIAGNOSTIC_TEST] = (ROOT / r.NVIDIA_DRONE_DIAGNOSTIC_TEST).read_bytes()
         for name in [r.NVIDIA_DRONE_DIAGNOSTIC_HELPER, r.NVIDIA_DRONE_DIAGNOSTIC_UNIT]:
             self.files[name] = (ROOT / name).read_bytes()

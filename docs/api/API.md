@@ -35,6 +35,30 @@ are cleared after submission. Existing email recovery remains separate and requi
 qualified SMTP/worker delivery. No actual customer email was sent during local tests.
 
 
+## Documents and shared staff records
+
+A replacement uploaded with `parentId` stays pending. The version it replaces remains
+available until an administrator approves the replacement; that approval archives the
+previous version in the same transaction.
+
+`POST /api/v1/admin/files/{id}/scan` changes a document only when the scanner returns a
+verdict. Without one it answers 503 `SCANNER_UNAVAILABLE` and the document, its scan
+status and its approval stay as they were. A rejected scan returns approval to `pending`.
+
+Opening a document writes one audit record, whether the client uses `/download` or
+reads it through `/chunks/{index}` (recorded with the first chunk). Audit records include
+`actor_email` when the account still exists, and audit search matches it.
+
+`PATCH` for enquiries, applications and documents accepts an optional `expected` object
+with the values the person loaded: `{status, notes, ownerId, followUpAt}`,
+`{status, notes}` and `{title, classification, approval, reviewAt, archived}`. A
+different stored value answers 409 `STALE_RECORD` and saves nothing. Clients that omit
+`expected` keep the previous behaviour.
+
+Search fields match `%`, `_` and `\` as typed. Text that PostgreSQL cannot store, such as
+a NUL byte, answers 400 `VALIDATION`. Renewing a staff session keeps the product sessions
+that the previous staff session authorized.
+
 ### Host boundaries — 2026-10-10
 
 When `SITE_URL` and `PORTAL_URL` configure the split, the company BFF exposes only
@@ -314,6 +338,11 @@ It exposes no arbitrary upstream path, usage-ingestion endpoint or webhook proxy
 The page starts catalog Checkout and reads invoice status; direct invoice creation
 and finalization remain explicit authorized API operations. Metronome usage and
 Stripe webhook processing stay in the independent billing service.
+
+Each Portal process sends at most one request per account and three in total to the
+billing service at a time. Further requests wait without a database connection, up to
+eight per account and 60 overall; beyond that they answer 429 `BILLING_BUSY`. A slow
+billing service therefore cannot occupy the connections other Portal pages need.
 
 ### Account deletion requests
 

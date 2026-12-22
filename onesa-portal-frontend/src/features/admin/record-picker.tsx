@@ -73,7 +73,8 @@ export function RecordPicker({
   }, [kind, query]);
   return (
     <fieldset>
-      <legend>{label}</legend>
+      {/* The visible label sits on the choice itself; the legend only names the group. */}
+      <legend className="admin-visually-hidden">{label}</legend>
       <label>
         Find {kind === "staff" ? "staff by email" : "a document by title"}
         <input

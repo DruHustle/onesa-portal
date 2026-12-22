@@ -4,7 +4,7 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import type { IncomingMessage } from "node:http";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { db, transaction, inTransaction } from "../services/db.js";
+import { contains, db, transaction, inTransaction } from "../services/db.js";
 import { env } from "../config/env.js";
 import { company } from "../config/company.js";
 import { error } from "../api/contracts.js";
@@ -1531,7 +1531,7 @@ export async function registerIdentity(
       const rows = (
         await db.query<IdentityAccount & { disabled: boolean }>(
           identityAccountQuery + " WHERE (NOT u.disabled OR u.role='member') AND u.email ILIKE $1 ORDER BY u.email,u.id OFFSET $2 LIMIT 51",
-          ["%" + req.query.search + "%", (req.query.page - 1) * 50],
+          [contains(req.query.search), (req.query.page - 1) * 50],
         )
       ).rows;
       const items = [];

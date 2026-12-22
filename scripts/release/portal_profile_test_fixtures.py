@@ -42,8 +42,13 @@ PREFIX = "onesa-portal-frontend/"
 # before it imported the shared Portal base stylesheet.
 # The company story, home product teasers and drone teaser are preserved from Portal
 # cef1a98 (unchanged through main dc8a23c), before the 2026-12-11 copy-tone changes.
+# The drone and NVIDIA library stylesheets are preserved from Portal main 9ff259f,
+# before the 2026-12 product directory and page spacing changes.
 # Catalog, link and icon metadata from Portal 972aa171 before the Onesa AI label update.
 REVIEWED_FILES = {
+    PREFIX + "src/app/account/setup-authenticator/page.tsx": (157, "6ae0f6a931504c3c9f3a8d10284e14f57e29d448d5c0638c66cbed0881a5a1ed"),
+    PREFIX + "src/components/drone-product.module.css": (5658, "4bac1e38ccf8f481005de7143f1c1a89f21b0a5b49c34c192a348e6cb912beb7"),
+    PREFIX + "src/components/nvidia-reference-library.module.css": (4020, "fdfebecb9a6f457ee1fd584068cb5b3ca5fc2efebffa04edc2b760ed4e1ff850"),
     PREFIX + "public/brand/icons/v1/sources.json": (7113, "20a2216e9f4b6f0fcb3e67a1e5fd28757435de7d5a19c0a02eb4481504367179"),
     PREFIX + "scripts/public-shell-ready.mjs": (2667, "bd84fdafa98f8f0e59c7955475c58b75d21ad2eef3378a7a80244fde4f12e4c5"),
     PREFIX + "scripts/test-public-loading.mjs": (21724, "4a6f3f0f4d0dbdb9f24661152d48a555f078907886cd936d8fc4d1fc8b48fbad"),
@@ -95,6 +100,9 @@ REVIEWED_FILES = {
     PREFIX + "src/lib/api/generated/schema.d.ts": (787032, "e84ad11bf072ba1c2aee94b70af9ea73e98d8dea426979d55e09479d23cf37f8"),
 }
 REVIEWED_BLOBS = {
+    PREFIX + "src/app/account/setup-authenticator/page.tsx": "91189a86400e782c56ce2c660df7cc0874d11e68",
+    PREFIX + "src/components/drone-product.module.css": "bd13a70992958e554b5f7bca7b5308f44b2484e1",
+    PREFIX + "src/components/nvidia-reference-library.module.css": "17a80dcb152cfe6a198041480a7d31f51cf1c489",
     PREFIX + "public/brand/icons/v1/sources.json": "f5ca8b26096a0c7625da99724089668d23fff9d8",
     PREFIX + "scripts/public-shell-ready.mjs": "00fc038a4b682598049659af5ddacc98b32102da",
     PREFIX + "scripts/test-public-loading.mjs": "f8eda70b3f5d8e4e9c55e1ccb96985c9102eeaf7",

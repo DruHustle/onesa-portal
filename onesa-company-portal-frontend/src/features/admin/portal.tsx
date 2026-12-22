@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useRef,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import { api, setCsrf, ApiError } from "@/lib/api/client";
 import { fileBase64 } from "@/components/application-form";
@@ -43,6 +44,9 @@ import {
 } from "./workspace-navigation";
 import type { operations } from "@/lib/api/generated/schema";
 import { OnesaWordmark } from "@/components/onesa-wordmark";
+import { AccountBrand } from "@/features/account/account-brand";
+import account from "@/features/account/account.module.css";
+import styles from "./workspace.module.css";
 type User =
   operations["login"]["responses"][200]["content"]["application/json"]["user"];
 type Content =
@@ -122,13 +126,50 @@ function Select<T extends string>({
       <select aria-label={label} name={name} defaultValue={defaultValue}>
         {values.map((v) => (
           <option key={v} value={v}>
-            {labels[v] || v.replaceAll("_", " ")}
+            {humanize(v)}
           </option>
         ))}
       </select>
     </label>
   );
 }
+/** The pages a visitor sees before the workspace opens, in the shared account style. */
+function EntryPage({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <main className={account.shell}>
+      <AccountBrand badge="PORTAL" href="/en" label="Onesa Company Portal" />
+      <section className={account.card} aria-labelledby="entry-title">
+        <h1 id="entry-title">{title}</h1>
+        {children}
+      </section>
+    </main>
+  );
+}
+/** Shown beside the save button when someone else saved the record first. */
+function StaleRecord({ busy, onReload }: { busy: boolean; onReload: () => void }) {
+  return (
+    <div role="alert" className="admin-error">
+      <p>
+        Someone else changed this record while you were editing. Your text is
+        still here but has not been saved. Copy anything you want to keep, then
+        reload the record.
+      </p>
+      <button type="button" disabled={busy} onClick={onReload}>
+        Reload record
+      </button>
+    </div>
+  );
+}
+const plainErrors: Record<string, string> = {
+  STALE_RECORD: "Not saved. Someone else changed this record.",
+  SCANNER_UNAVAILABLE:
+    "The security scanner is not available right now. The document was not scanned and nothing has changed. Try again later.",
+};
+/** A wrong password or code also answers 401; only other refusals mean the session ended. */
+const sessionEnded = (error: unknown) =>
+  error instanceof ApiError &&
+  error.status === 401 &&
+  !["MFA", "MFA_REQUIRED", "CREDENTIALS"].includes(error.code || "");
 export function AdminPortal({
   environment,
   accessEnabled = false,
@@ -175,7 +216,11 @@ export function AdminPortal({
     mutation = useRef(false),
     currentLocation = useRef("");
   const [listLoading, setListLoading] = useState(false),
-    [listError, setListError] = useState("");
+    [listError, setListError] = useState(""),
+    [expired, setExpired] = useState(false),
+    [stale, setStale] = useState(false),
+    [reloads, setReloads] = useState(0),
+    [opened, setOpened] = useState(0);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null),
     [contents, setContents] = useState<Content[]>([]),
     [enquiries, setEnquiries] = useState<Enquiry[]>([]),
@@ -198,15 +243,20 @@ export function AdminPortal({
     const release = unsaved.beginMutation();
     setBusy(true);
     setNotice("");
+    setStale(false);
     try {
       await fn();
       setNoticeTone("success");
       setNotice(success);
     } catch (e) {
       setNoticeTone("error");
+      if (sessionEnded(e)) setExpired(true);
+      if (e instanceof ApiError && e.code === "STALE_RECORD") setStale(true);
       setNotice(
-        e instanceof ApiError
-          ? `${e.message} · Request ${e.requestId || e.status}`
+        sessionEnded(e)
+          ? "Not saved. Your session has expired."
+          : e instanceof ApiError
+          ? plainErrors[e.code || ""] || `${e.message} · Request ${e.requestId || e.status}`
           : e instanceof Error
             ? e.message
             : "Request failed",
@@ -371,14 +421,13 @@ export function AdminPortal({
           break;
       }
     } catch (error) {
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && sessionEnded(error)) setExpired(true);
+      else if (!controller.signal.aborted) {
         const message =
           error instanceof ApiError
-            ? error.status === 401
-              ? "Your session has expired. Sign in again; unsaved fields remain on this page."
-              : error.status === 403
-                ? "You do not have access to this queue."
-                : `${error.message} · Reference ${error.requestId || error.status}`
+            ? error.status === 403
+              ? "You do not have access to this queue."
+              : `${error.message} · Reference ${error.requestId || error.status}`
             : "The service could not be reached. Try loading again.";
         setListError(message);
       }
@@ -460,9 +509,56 @@ export function AdminPortal({
       setTab(next);
       setTotal(0);
       setNotice("");
+      setStale(false);
       setNavOpen(false);
     });
   }
+  /** Open a record from a list. On narrow screens the record sits below the list, so move there. */
+  function openRecord(select: () => void) {
+    navigate(() => {
+      select();
+      setStale(false);
+      setOpened((count) => count + 1);
+    });
+  }
+  useLayoutEffect(() => {
+    if (!opened || !window.matchMedia("(max-width: 959px)").matches) return;
+    const detail = window.document.querySelector<HTMLElement>("[data-record-detail]");
+    detail?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+    detail?.scrollIntoView({ block: "start" });
+  }, [opened]);
+  /** Replace the open record with the saved version; typed text stays until that version has arrived. */
+  function reloadRecord(find: () => Promise<boolean>) {
+    if (!window.confirm("Reload this record? Text you have not saved will be replaced by the latest saved version.")) return;
+    void perform(async () => {
+      if (!(await find())) throw new Error("This record could not be found. It may have been deleted.");
+      setReloads((count) => count + 1);
+      await refresh();
+    }, "Latest version loaded");
+  }
+  /** After signing in again in another tab, pick up that session here without losing typed text. */
+  async function resumeSession() {
+    setSessionChecking(true);
+    setListError("");
+    try {
+      const { data } = await api.GET("/api/v1/auth/me");
+      if (data!.user.id !== user?.id) {
+        setListError(`You are now signed in as ${data!.user.email}. Sign in as ${user?.email} to continue here, or reload this page.`);
+        return;
+      }
+      setCsrf(data!.csrf);
+      setExpired(false);
+      setNotice("");
+      setUser(data!.user);
+    } catch (error) {
+      setListError(sessionEnded(error) ? "You are not signed in yet." : "Your session could not be checked. Try again.");
+    } finally {
+      setSessionChecking(false);
+    }
+  }
+  useEffect(() => {
+    if (user) window.document.title = `${tabLabel[tab]} | Onesa Company Portal`;
+  }, [user, tab]);
   useLayoutEffect(() => {
     if (user) window.document.getElementById("workspace-heading")?.focus();
   }, [tab]);
@@ -513,33 +609,32 @@ export function AdminPortal({
       }, 1000);
     }, "Download authorized");
   }
-  if (loading) return <main className="section"><h1>Company administration</h1><p role="status">Checking your Portal session…</p></main>;
+  if (loading) return <EntryPage title="Company administration"><p role="status">Checking your Portal session…</p></EntryPage>;
   if (!user)
     return (
-      <main className="admin-shell admin-auth-shell">
-        <header className="admin-header">
-          <OnesaWordmark href="/en" />
-          <span>Onesa Company Portal</span>
-        </header>
-        <div className="admin-login">
-          <h1 style={{ fontSize: "2rem" }}>Sign in</h1>
-          {sessionError&&<div role="alert"><p>{sessionError}</p><button type="button" disabled={sessionChecking} onClick={()=>setSessionAttempt(value=>value+1)}>Retry session check</button></div>}{sessionChecking&&<p role="status">Checking your Portal session…</p>}
-          <p><a className="button" href={accountEntry}>{managedLogin ? "Sign in with Onesa" : "Continue with Onesa"}</a></p>
-          {managedLogin && <p><a href="/account/register?next=/admin">Request administrator access</a></p>}
-          {recovery.length > 0 && (
-            <div className="admin-notice">
-              <p>Save these one-use recovery codes securely:</p>
-              <pre>{recovery.join("\n")}</pre>
-              <button onClick={() => setRecovery([])}>
-                I have saved the codes
-              </button>
-            </div>
-          )}
-          {notice&&<p role="status" className="admin-notice">
-            {notice}
-          </p>}
-        </div>
-      </main>
+      <EntryPage title="Sign in">
+        {sessionError && (
+          <div role="alert" className={account.notice}>
+            <p>{sessionError}</p>
+            <button type="button" className="button secondary" disabled={sessionChecking} onClick={() => setSessionAttempt((value) => value + 1)}>
+              Retry session check
+            </button>
+          </div>
+        )}
+        {sessionChecking && <p role="status">Checking your Portal session…</p>}
+        <p><a className={`button ${account.action}`} href={accountEntry}>{managedLogin ? "Sign in with Onesa" : "Continue with Onesa"}</a></p>
+        {managedLogin && <p><a href="/account/register?next=/admin">Request administrator access</a></p>}
+        {recovery.length > 0 && (
+          <div className={account.notice}>
+            <p>Save these one-use recovery codes securely:</p>
+            <pre>{recovery.join("\n")}</pre>
+            <button type="button" className="button secondary" onClick={() => setRecovery([])}>
+              I have saved the codes
+            </button>
+          </div>
+        )}
+        {notice && <p role="status" className={account.notice}>{notice}</p>}
+      </EntryPage>
     );
   const groups = visibleGroups(user.role, identityAdminRequired);
   const locked = busy || unsaved.pending;
@@ -554,7 +649,7 @@ export function AdminPortal({
   ].includes(tab);
   const filtered = !!(queue.search || queue.status || queue.category);
   return (
-    <WorkspaceDraftContext.Provider value={unsaved.controller}><div className="admin-shell admin-workspace-shell">
+    <WorkspaceDraftContext.Provider value={unsaved.controller}><div className={`admin-shell admin-workspace-shell ${styles.workspace}`}>
       <a
         className="skip-link"
         href="#workspace-heading"
@@ -721,7 +816,23 @@ export function AdminPortal({
                 Unsaved changes — save before leaving this task.
               </p>
             )}
-            {listError && (
+            {expired && (
+              <div role="alert" className="admin-error">
+                <p>
+                  Your session has expired. Sign in again in a new tab, then come
+                  back here to continue; unsaved fields remain on this page.
+                  {listError && <> <strong>{listError}</strong></>}
+                </p>
+                <a href={accountEntry} target="_blank" rel="noopener">
+                  Sign in again
+                  <span className="admin-visually-hidden"> (opens a new tab)</span>
+                </a>
+                <button type="button" disabled={sessionChecking} onClick={() => void resumeSession()}>
+                  I have signed in
+                </button>
+              </div>
+            )}
+            {listError && !expired && (
               <div role="alert" className="admin-error">
                 <p>{listError}</p>
                 <button disabled={listLoading} onClick={() => void load()}>
@@ -811,7 +922,7 @@ export function AdminPortal({
                 </form>
                 <div className="admin-pagination">
                   <span aria-live="polite">
-                    Page {page} · {total} records
+                    Page {page} · {total} {total===1?"record":"records"}
                   </span>
                   {filtered && (
                     <span className="admin-active-filters">
@@ -906,10 +1017,10 @@ export function AdminPortal({
                     }`}
                   >
                     {dashboard.publicationStage === "prelaunch"
-                      ? "Pre-launch — features enabled; legal review deferred by owner"
+                      ? "Pre-launch: features are on, legal review comes later"
                       : dashboard.releaseReady
-                        ? "launch requirements approved"
-                        : "launch held pending verified facts and legal approval"}
+                        ? "Launch requirements approved"
+                        : "Launch on hold until company details and legal texts are approved"}
                   </span>
                 </p>
               </div>
@@ -934,7 +1045,7 @@ export function AdminPortal({
                       key={e.id}
                       disabled={busy || unsaved.pending}
                       aria-pressed={enquiry?.id === e.id}
-                      onClick={() => navigate(() => setEnquiry(e))}
+                      onClick={() => openRecord(() => setEnquiry(e))}
                     >
                       {e.name} · {e.organization}
                       <small>
@@ -949,8 +1060,9 @@ export function AdminPortal({
                 {enquiry && (
                   <form
                     data-workspace-draft
-                    key={enquiry.id}
-                    className="admin-card"
+                    data-record-detail
+                    key={`${enquiry.id}:${reloads}`}
+                    className={`admin-card ${styles.detail}`}
                     onSubmit={submitted(async (d) => {
                       const r = await api.PATCH(
                         "/api/v1/admin/enquiries/{id}",
@@ -961,6 +1073,12 @@ export function AdminPortal({
                             notes: value(d, "notes"),
                             ownerId: nullable(d, "ownerId"),
                             followUpAt: date(d, "followUpAt"),
+                            expected: {
+                              status: enquiry.status,
+                              notes: enquiry.notes,
+                              ownerId: enquiry.owner_id,
+                              followUpAt: enquiry.follow_up_at,
+                            },
                           },
                         },
                       );
@@ -968,9 +1086,9 @@ export function AdminPortal({
                       await refresh();
                     })}
                   >
-                    <h2>{enquiry.name}</h2>
+                    <h2 tabIndex={-1}>{enquiry.name}</h2>
                     <p className="admin-record-meta">
-                      {enquiry.email} · {humanize(enquiry.category)} · <When value={enquiry.created_at} />
+                      <a href={`mailto:${enquiry.email}`}>{enquiry.email}</a> · {humanize(enquiry.category)} · <When value={enquiry.created_at} />
                     </p>
                     <p style={{ whiteSpace: "pre-wrap" }}>{enquiry.message}</p>
                     <Select
@@ -1004,6 +1122,21 @@ export function AdminPortal({
                         defaultValue={enquiry.notes}
                       />
                     </label>
+                    {stale && (
+                      <StaleRecord
+                        busy={busy}
+                        onReload={() =>
+                          reloadRecord(async () => {
+                            const r = await api.GET("/api/v1/admin/enquiries", {
+                              params: { query: { search: enquiry.email, limit: 100 } },
+                            });
+                            const latest = r.data!.items.find((item) => item.id === enquiry.id);
+                            if (latest) setEnquiry(latest);
+                            return !!latest;
+                          })
+                        }
+                      />
+                    )}
                     <button className="button" disabled={busy || unsaved.pending}>
                       Update enquiry
                     </button>
@@ -1047,7 +1180,7 @@ export function AdminPortal({
                       key={a.id}
                       disabled={busy || unsaved.pending}
                       aria-pressed={application?.id === a.id}
-                      onClick={() => navigate(() => setApplication(a))}
+                      onClick={() => openRecord(() => setApplication(a))}
                     >
                       {a.name}
                       <small>
@@ -1062,8 +1195,9 @@ export function AdminPortal({
                 {application && (
                   <form
                     data-workspace-draft
-                    key={application.id}
-                    className="admin-card"
+                    data-record-detail
+                    key={`${application.id}:${reloads}`}
+                    className={`admin-card ${styles.detail}`}
                     onSubmit={submitted(async (d) => {
                       const r = await api.PATCH(
                         "/api/v1/admin/applications/{id}",
@@ -1073,6 +1207,10 @@ export function AdminPortal({
                             status: value(d, "status") as Application["status"],
                             notes: value(d, "notes"),
                             deleteAfter: date(d, "deleteAfter") || undefined,
+                            expected: {
+                              status: application.status,
+                              notes: application.notes,
+                            },
                           },
                         },
                       );
@@ -1080,9 +1218,9 @@ export function AdminPortal({
                       await refresh();
                     })}
                   >
-                    <h2>{application.name}</h2>
-                    <p className="admin-record-meta">{application.email} · <When value={application.created_at} /></p>
-                    <p>{application.message}</p>
+                    <h2 tabIndex={-1}>{application.name}</h2>
+                    <p className="admin-record-meta"><a href={`mailto:${application.email}`}>{application.email}</a> · <When value={application.created_at} /></p>
+                    <p style={{ whiteSpace: "pre-wrap" }}>{application.message}</p>
                     <Select
                       label="Status"
                       name="status"
@@ -1103,6 +1241,21 @@ export function AdminPortal({
                         defaultValue={application.notes}
                       />
                     </label>
+                    {stale && (
+                      <StaleRecord
+                        busy={busy}
+                        onReload={() =>
+                          reloadRecord(async () => {
+                            const r = await api.GET("/api/v1/admin/applications", {
+                              params: { query: { search: application.email, limit: 100 } },
+                            });
+                            const latest = r.data!.items.find((item) => item.id === application.id);
+                            if (latest) setApplication(latest);
+                            return !!latest;
+                          })
+                        }
+                      />
+                    )}
                     <button className="button" disabled={busy || unsaved.pending}>
                       Update application
                     </button>
@@ -1144,82 +1297,30 @@ export function AdminPortal({
               </div>
             )}
             {tab === "Documents" && (
-              <div className="admin-grid admin-master-detail">
-                <div>
-                  <div className="admin-list">
-                    {files.length === 0 && <p>No documents.</p>}
-                    {files.map((f) => (
-                      <button
-                        key={f.id}
-                        aria-pressed={document?.id === f.id}
-                        onClick={() => navigate(() => setDocument(f))}
-                      >
-                        {f.title}
-                        <small>
-                          <Status value={f.approval} /> · {humanize(f.classification)} · Scan: {humanize(f.scan_status)} ·
-                          v{f.version}
-                          {f.archived ? " · archived" : ""}
-                        </small>
-                      </button>
-                    ))}
-                  </div>
-                  {user.role !== "hr" && (
-                    <form
-                      data-workspace-draft
-                      className="admin-card"
-                      onSubmit={submitted(async (d) => {
-                        const f = d.get("file") as File;
-                        await api.POST("/api/v1/admin/files", {
-                          body: {
-                            filename: f.name,
-                            base64: await fileBase64(f),
-                            title: value(d, "title"),
-                            classification: value(d, "classification") as
-                              "public" | "internal" | "confidential",
-                            reviewAt: date(d, "reviewAt"),
-                            association: value(d, "association"),
-                            parentId: nullable(d, "parentId") || undefined,
-                          },
-                        });
-                        await refresh();
-                      })}
+              <div className={`admin-grid admin-master-detail ${styles.documents}`}>
+                <div className="admin-list">
+                  {files.length === 0 && <p>No documents.</p>}
+                  {files.map((f) => (
+                    <button
+                      key={f.id}
+                      aria-pressed={document?.id === f.id}
+                      onClick={() => openRecord(() => setDocument(f))}
                     >
-                      <h2>Upload document</h2>
-                      <Field label="Title" name="title" required />
-                      <Select
-                        label="Classification"
-                        name="classification"
-                        values={["internal", "confidential", "public"]}
-                      />
-                      <Field
-                        label="Review date"
-                        name="reviewAt"
-                        type="datetime-local"
-                      />
-                      <Field label="Associated record" name="association" />
-                      <RecordPicker
-                        kind="document"
-                        label="Previous document version (optional)"
-                        name="parentId"
-                      />
-                      <label>
-                        PDF or image (up to 10 MB)
-                        <input
-                          type="file"
-                          name="file"
-                          accept="application/pdf,image/png,image/jpeg,image/webp,.pdf"
-                          required
-                        />
-                      </label>
-                      <button className="button" disabled={busy || unsaved.pending}>
-                        Upload to quarantine
-                      </button>
-                    </form>
-                  )}
+                      {f.title}
+                      <small>
+                        {f.classification !== "applicant" && <><Status value={f.approval} /> · </>}{humanize(f.classification)} · Scan: {humanize(f.scan_status)} ·
+                        v{f.version}
+                        {f.archived ? " · archived" : ""}
+                      </small>
+                    </button>
+                  ))}
                 </div>
+                {!document && files.length > 0 && (
+                  <p className={`admin-placeholder ${styles.detail}`}>Select a document to download it, scan it or record an approval.</p>
+                )}
                 {document && (
-                  <div className="admin-card">
-                    <h2>{document.title}</h2>
+                  <div className={`admin-card ${styles.detail}`} data-record-detail>
+                    <h2 tabIndex={-1}>{document.title}</h2>
                     <p className="admin-record-meta">
                       Scan: {humanize(document.scan_status)} · version {document.version}
                     </p>
@@ -1250,7 +1351,7 @@ export function AdminPortal({
                     {document.classification !== "applicant" && (
                       <form
                         data-workspace-draft
-                        key={document.id}
+                        key={`${document.id}:${reloads}`}
                         onSubmit={submitted(async (d) => {
                           const r = await api.PATCH(
                             "/api/v1/admin/files/{id}",
@@ -1266,6 +1367,13 @@ export function AdminPortal({
                                 ) as Document["approval"],
                                 reviewAt: date(d, "reviewAt"),
                                 archived: d.get("archived") === "on",
+                                expected: {
+                                  title: document.title,
+                                  classification: document.classification,
+                                  approval: document.approval,
+                                  reviewAt: document.review_at,
+                                  archived: document.archived,
+                                },
                               },
                             },
                           );
@@ -1304,12 +1412,79 @@ export function AdminPortal({
                           />
                           Archived
                         </label>
+                        {stale && (
+                          <StaleRecord
+                            busy={busy}
+                            onReload={() =>
+                              reloadRecord(async () => {
+                                const r = await api.GET("/api/v1/admin/files/{id}", {
+                                  params: { path: { id: document.id } },
+                                });
+                                setDocument(r.data!);
+                                return true;
+                              })
+                            }
+                          />
+                        )}
                         <button className="button" disabled={busy || unsaved.pending}>
                           Save approval and classification
                         </button>
                       </form>
                     )}
                   </div>
+                )}
+                {user.role !== "hr" && (
+                  <form
+                    data-workspace-draft
+                    className={`admin-card ${styles.upload}`}
+                    onSubmit={submitted(async (d) => {
+                      const f = d.get("file") as File;
+                      await api.POST("/api/v1/admin/files", {
+                        body: {
+                          filename: f.name,
+                          base64: await fileBase64(f),
+                          title: value(d, "title"),
+                          classification: value(d, "classification") as
+                            "public" | "internal" | "confidential",
+                          reviewAt: date(d, "reviewAt"),
+                          association: value(d, "association"),
+                          parentId: nullable(d, "parentId") || undefined,
+                        },
+                      });
+                      await refresh();
+                    })}
+                  >
+                    <h2>Upload document</h2>
+                    <Field label="Title" name="title" required />
+                    <Select
+                      label="Classification"
+                      name="classification"
+                      values={["internal", "confidential", "public"]}
+                    />
+                    <Field
+                      label="Review date"
+                      name="reviewAt"
+                      type="datetime-local"
+                    />
+                    <Field label="Associated record" name="association" />
+                    <RecordPicker
+                      kind="document"
+                      label="Previous document version (optional)"
+                      name="parentId"
+                    />
+                    <label>
+                      PDF or image (up to 10 MB)
+                      <input
+                        type="file"
+                        name="file"
+                        accept="application/pdf,image/png,image/jpeg,image/webp,.pdf"
+                        required
+                      />
+                    </label>
+                    <button className="button" disabled={busy || unsaved.pending}>
+                      Upload to quarantine
+                    </button>
+                  </form>
                 )}
               </div>
             )}
@@ -1320,7 +1495,7 @@ export function AdminPortal({
                     <button
                       key={t.key}
                       aria-pressed={template?.key === t.key}
-                      onClick={() => navigate(() => setTemplate(t))}
+                      onClick={() => openRecord(() => setTemplate(t))}
                     >
                       {t.title}
                       <small>
@@ -1333,7 +1508,8 @@ export function AdminPortal({
                   <p className="admin-placeholder">Select a template to edit its text or generate a private PDF.</p>
                 )}
                 {template && (
-                  <div className="admin-card">
+                  <div className={`admin-card ${styles.detail}`} data-record-detail>
+                    <h2 tabIndex={-1}>{template.title}</h2>
                     <form
                       data-workspace-draft
                       key={template.key}
@@ -1428,7 +1604,7 @@ export function AdminPortal({
                     <button
                       key={u.id}
                       aria-pressed={editUser?.id === u.id}
-                      onClick={() => navigate(() => setEditUser(u))}
+                      onClick={() => openRecord(() => setEditUser(u))}
                     >
                       {u.email}
                       <small>
@@ -1440,8 +1616,9 @@ export function AdminPortal({
                 </div>
                 {editUser && <form
                   data-workspace-draft
+                  data-record-detail
                   key={editUser.id}
-                  className="admin-card"
+                  className={`admin-card ${styles.detail}`}
                   onSubmit={submitted(async (d) => {
                     await api.PATCH("/api/v1/admin/users/{id}", {
                         params: { path: { id: editUser.id } },
@@ -1458,7 +1635,7 @@ export function AdminPortal({
                     await refresh();
                   })}
                 >
-                  <h2>{editUser.email}</h2>
+                  <h2 tabIndex={-1}>{editUser.email}</h2>
                   <details>
                     <summary>Technical reference</summary>
                     <code>{editUser.id}</code>
@@ -1523,7 +1700,7 @@ export function AdminPortal({
               </>
             )}
             {tab === "Audit" && (
-              <div className="table-wrap admin-table" role="region" aria-label="Audit history records" tabIndex={0}>
+              <div className={`table-wrap admin-table ${styles.audit}`} role="region" aria-label="Audit history records" tabIndex={0}>
                 <table>
                   <thead>
                     <tr>
@@ -1539,7 +1716,7 @@ export function AdminPortal({
                       <tr key={a.id}>
                         <td><When value={a.created_at} /></td>
                         <td><code>{a.action}</code></td>
-                        <td>{a.actor_id || "system/public"}</td>
+                        <td>{a.actor_email || a.actor_id || "System"}</td>
                         <td>{a.record_id}</td>
                         <td>{a.request_id}</td>
                       </tr>
@@ -1550,6 +1727,9 @@ export function AdminPortal({
             )}
             {tab === "Facts" && (
               <div className="admin-grid">
+                {facts.length === 0 && !listLoading && !listError && !expired && (
+                  <p className="admin-empty">No company details have been set up yet. They appear here once they are added to the company register.</p>
+                )}
                 {facts.map((f) => (
                   <form
                     data-workspace-draft
@@ -1567,7 +1747,7 @@ export function AdminPortal({
                       await refresh();
                     })}
                   >
-                    <h2>{labels[f.key]||f.key.replaceAll("_"," ").replace(/^./,letter=>letter.toUpperCase())}</h2><details><summary>Technical reference</summary><code>{f.key}</code></details>
+                    <h2>{humanize(f.key)}</h2><details><summary>Technical reference</summary><code>{f.key}</code></details>
                     <Field
                       label="Value"
                       name="value"
@@ -1617,22 +1797,16 @@ export function AdminPortal({
                     await refresh();
                   })}
                 >
-                  <h2>Website operating flags and provisional settings</h2>
+                  <h2>Website reviews and retention periods</h2>
                   <p>
-                    These flags do not approve governance documents or processor
-                    arrangements. Versioned policy review, holds and controlled
-                    erasure remain separate tasks in Privacy governance.
-                  </p>
-                  <p>
-                    These legacy duration values do not activate business-data
-                    expiry. Review effective policies and evidence in Governance
-                    &amp; Compliance before any separately qualified deletion
-                    automation.
+                    Tick a box when that review is finished. This does not
+                    approve a policy or a service provider; do that in Privacy
+                    governance.
                   </p>
                   {Object.entries(settings.legal).map(([key, v]) => (
                     <label className="check" key={key}>
                       <input name={key} type="checkbox" defaultChecked={v} />
-                      {labels[key]||key.replaceAll('_',' ')}
+                      {humanize(key)}
                     </label>
                   ))}
                   <Field
@@ -1648,9 +1822,13 @@ export function AdminPortal({
                     defaultValue={String(settings.retention.applicationDays)}
                   />
                   <p>
-                    Approval requires an actual legal review and matching
-                    approved legal content. Environment publication gates remain
-                    separate.
+                    The retention periods are for reference. They do not delete
+                    anything on their own.
+                  </p>
+                  <p>
+                    Only tick a box after a real legal review, when the approved
+                    text is in place. Putting the website online is a separate
+                    step.
                   </p>
                   <button className="button" disabled={busy || unsaved.pending}>
                     Save reviewed settings
@@ -1658,6 +1836,7 @@ export function AdminPortal({
                 </form>
                 <div className="admin-card">
                   <h2>Personal data export</h2>
+                  <p>Download the business records as one file. It contains personal data, so store it safely.</p>
                   <button
                     onClick={() =>
                       void perform(async () => {
@@ -1685,10 +1864,12 @@ export function AdminPortal({
                 </div>
               </div>
             )}
-            {managedLogin && identityAdmin && tab === "Security" && (
+            {managedLogin && tab === "Security" && (
               <div className="admin-card admin-exit-card">
                 <p>Your password, authenticator and sign-in sessions are managed by Onesa Identity.</p>
-                <a className="button" href={new URL("/account", identityAdmin).href}>Manage credentials and MFA in Onesa Identity</a>
+                {identityAdmin
+                  ? <a className="button" href={new URL("/account", identityAdmin).href}>Manage credentials and MFA in Onesa Identity</a>
+                  : <p>The link to Onesa Identity is not set up here yet. Open your Onesa account directly to change them.</p>}
               </div>
             )}
             {!managedLogin && tab === "Security" && (
@@ -1749,6 +1930,11 @@ export function AdminPortal({
                 </form>
                 <div className="admin-card">
                   <h2>Session controls</h2>
+                  <p>
+                    Renew your session to stay signed in while you work. Revoke
+                    all sessions to sign out on every device, for example after
+                    losing one.
+                  </p>
                   <div className="admin-actions">
                     <button
                       onClick={() =>

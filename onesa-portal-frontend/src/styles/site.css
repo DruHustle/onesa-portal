@@ -2,6 +2,56 @@
  * Uses the tokens in onesa-portal-base.css; load after it. */
 
 /* ---- Rhythm and containers ---------------------------------------------- */
+:root {
+  /* One heading size for every product, and one gap between blocks in a page. */
+  --onesa-product-heading: clamp(2rem, 1.4rem + 2.4vw, 3.25rem);
+  --onesa-block-space: clamp(3rem, 2rem + 4vw, 5.5rem);
+}
+
+/* Text flow. The reset removes every margin, so plain content gets its spacing
+   here. :where() keeps zero specificity: any component rule still wins. */
+:where(main) :where(p, ul, ol, dl, address) { margin: 0 0 1rem; }
+:where(main) :where(h2) { margin: 0 0 1.25rem; }
+:where(main) :where(h3, h4) { margin: 0 0 .75rem; }
+:where(main) :where(p, ul, ol, dl, address):last-child { margin-bottom: 0; }
+.prose :is(p, ul, ol, dl) + h2 { margin-top: 2.75rem; }
+:where(main) :where(p, ul, ol, dl) + :where(h3) { margin-top: 2rem; }
+main :where(p, li, dd) > a:where(:not([class])) {
+  color: var(--onesa-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+:where(.prose, .plain-list) :where(ul), ul.plain-list { padding-inline-start: 1.25rem; list-style: disc; }
+:where(.prose) :where(ol) { padding-inline-start: 1.25rem; list-style: decimal; }
+:where(.prose) :where(li), .plain-list li { margin-block: .4rem; padding-inline-start: .25rem; }
+.prose .eyebrow + h2 { margin-top: 0; }
+.eyebrow + :where(h3) { margin-top: 0; }
+:where(main) :where(address) { font-style: normal; }
+.two-columns p + figure { margin-top: 1.75rem; }
+.prose + .prose { margin-top: var(--onesa-block-space); }
+.prose h2 { font-size: var(--onesa-heading-2); }
+.managed-copy:not(:last-child) { margin-bottom: var(--onesa-block-space); }
+.block-heading { margin: var(--onesa-block-space) 0 1.5rem; }
+.section > :is(.product-illustration, .article-figure) + .prose { margin-top: var(--onesa-block-space); }
+.page-closing { margin-top: var(--onesa-block-space); }
+.status-note { margin-block: 1.25rem; padding-inline-start: 1rem; border-inline-start: 3px solid var(--onesa-divider); font-size: var(--onesa-text-sm); color: var(--onesa-muted); }
+.status-note strong { display: block; color: var(--onesa-text); }
+
+/* Alternating bands separate long pages without extra rules. */
+.band { background: var(--onesa-surface); }
+.band .content-card, .band .capability, .band .empty-state { background: var(--onesa-canvas); }
+
+/* Label and value pairs. */
+.facts { display: grid; gap: 0; margin-block: 1rem; }
+.facts > div { display: grid; grid-template-columns: minmax(6rem, 12rem) minmax(0, 1fr); gap: .25rem 1.5rem; padding-block: .75rem; border-block-start: 1px solid var(--onesa-divider); }
+.facts dt { color: var(--onesa-muted); font-size: var(--onesa-text-sm); line-height: 1.6; }
+.facts dd { margin: 0; font-size: var(--onesa-text-md); line-height: 1.5; }
+.content-facts > div, .two-columns .facts > div { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 480px) { .facts > div { grid-template-columns: minmax(0, 1fr); } }
+
+.link-row { display: flex; flex-wrap: wrap; gap: .25rem 2rem; }
+.section-links { margin-top: 2rem; }
+.pagination { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; margin-top: 2.5rem; color: var(--onesa-muted); font-size: var(--onesa-text-sm); }
 .section {
   padding-block: var(--onesa-section-space);
   padding-inline: var(--onesa-inline);
@@ -21,7 +71,9 @@
 .two-columns > * { min-width: 0; }
 .two-columns h2 { margin-top: 0; }
 .two-columns p { max-width: 60ch; }
-.eyebrow { color: var(--onesa-accent); margin: 0 0 .75rem; }
+/* Doubled class: section text colours must not turn single labels grey. */
+main p.eyebrow.eyebrow { color: var(--onesa-accent); }
+.eyebrow { margin: 0 0 .75rem; }
 .prose { font-size: var(--onesa-text-lg); line-height: 1.75; max-width: 68ch; }
 .lead { font-size: var(--onesa-text-xl); line-height: 1.6; }
 
@@ -129,7 +181,7 @@ main [id] { scroll-margin-top: calc(var(--onesa-header-height, 72px) + 16px); }
   background: linear-gradient(180deg, var(--onesa-surface) 0%, var(--onesa-canvas) 100%);
   border-bottom: 1px solid var(--onesa-divider);
 }
-.page-hero .eyebrow { color: var(--onesa-muted); letter-spacing: .1em; margin-bottom: 1rem; }
+.page-hero .eyebrow { margin-bottom: 1rem; }
 .page-hero h1 { font-size: var(--onesa-heading-1); margin: 0 0 1.25rem; max-width: 20ch; }
 .page-hero p:not(.eyebrow) { margin: 0; max-width: 58ch; color: var(--onesa-muted); font-size: clamp(1.0625rem, 1rem + .35vw, 1.25rem); line-height: 1.6; }
 .page-content { padding-top: clamp(3rem, 2rem + 4vw, 5.5rem); }
@@ -141,7 +193,14 @@ main [id] { scroll-margin-top: calc(var(--onesa-header-height, 72px) + 16px); }
   font-size: var(--onesa-text-sm);
   font-weight: 600;
 }
-.text-link { display: inline-flex; align-items: center; min-height: 44px; }
+.text-link { display: inline-flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; text-decoration: none; }
+.text-link > span[aria-hidden="true"] { flex: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .text-link > span[aria-hidden="true"] { transition: transform .18s var(--onesa-ease); }
+  .text-link:hover > span[aria-hidden="true"] { transform: translateX(3px); }
+}
+main .actions { flex-wrap: wrap; gap: .75rem 1rem; }
+
 .section > a:not(.button):hover, .text-link:hover { text-decoration: underline; text-underline-offset: 4px; }
 
 /* ---- Cards and grids ------------------------------------------------------- */
@@ -165,14 +224,21 @@ a.capability:hover { text-decoration: none; border-color: var(--onesa-accent); b
   a.capability:hover .card-arrow { transform: translateX(3px); }
 }
 .technology-capabilities .capability { padding-bottom: 1.75rem; }
+.technology-capabilities .capability-description { margin-top: .75rem; }
 .technology-capabilities .capability-description p { font-size: var(--onesa-text-md); color: var(--onesa-muted); }
+/* Body text wraps at spaces; long compounds may still break to fit the card. */
+.capability { hyphens: manual; }
 
 .cards { gap: 24px; }
+/* Two ordinary cards share the full width instead of leaving an empty third column. */
+@media(min-width: 761px) {
+  .cards:has(> .content-card:nth-child(2 of :not(.featured-story)):nth-last-child(1 of :not(.featured-story))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .content-card { padding: 1.75rem; border: 1px solid var(--onesa-divider); border-radius: var(--onesa-radius-lg); background: var(--onesa-surface); }
 .content-card:hover { box-shadow: var(--onesa-shadow-md); }
 .content-card h2 { font-size: var(--onesa-heading-3); line-height: 1.25; margin: .25rem 0 .75rem; }
 .content-card h2 a:hover { text-decoration: underline; text-underline-offset: 4px; }
-.content-card .text-link { margin-top: .25rem; }
+.content-card .text-link { margin-top: auto; }
 .article-meta { color: var(--onesa-muted); font-size: var(--onesa-text-sm) !important; }
 
 .empty-state {
@@ -184,7 +250,7 @@ a.capability:hover { text-decoration: none; border-color: var(--onesa-accent); b
   color: var(--onesa-muted);
 }
 .empty-state p { margin: 0 0 .5rem; }
-.empty-state a { color: var(--onesa-accent); font-weight: 600; }
+
 
 /* Industry rows on the homepage. */
 .industry-list a { align-items: center; transition: none; }
@@ -223,7 +289,7 @@ a.capability:hover { text-decoration: none; border-color: var(--onesa-accent); b
 .form-feedback.is-success { background: var(--onesa-success-surface); color: var(--onesa-success); }
 .form-feedback.is-error { background: var(--onesa-error-surface); color: var(--onesa-error); }
 #contact-message-help { margin-top: -.5rem; }
-.feed-controls { align-items: end; }
+.feed-controls { align-items: end; max-width: 52rem; margin-block: 0 2rem; }
 .feed-controls label { margin-bottom: 0; }
 .feed-controls .button { margin-bottom: 0; }
 
@@ -237,6 +303,7 @@ a.capability:hover { text-decoration: none; border-color: var(--onesa-accent); b
 .not-found { padding: clamp(4rem, 10vh, 8rem) var(--onesa-inline); max-width: calc(var(--onesa-container) + 2 * var(--onesa-gutter)); }
 .not-found h1 { margin: 0 0 1rem; max-width: 16ch; }
 .not-found > p:not(.eyebrow) { color: var(--onesa-muted); font-size: var(--onesa-text-lg); max-width: 52ch; margin: 0 0 2rem; }
+.not-found > p[lang="de"] { font-size: var(--onesa-text-base, 1rem); margin-top: -1.25rem; }
 .not-found nav { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; }
 .not-found nav a:not(.button) { color: var(--onesa-accent); font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
 

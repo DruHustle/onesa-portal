@@ -18,7 +18,7 @@ export function ContentCard({item,locale}:{item:Item;locale:string}) {
     <p className="eyebrow">{contentEyebrow(item.kind,item.metadata.category,locale)}</p>
     <h2><Link href={href}>{item.title}</Link></h2><p>{item.summary}</p>
     {item.kind==='article'&&<p className="article-meta">{item.metadata.author||'Onesa'} · {locale==='de'?'Aktualisiert':'Updated'} <time dateTime={item.updated_at}>{publicDate(item.updated_at,locale)}</time> · {minutes} {locale==='de'?'Min. Lesezeit':'min read'}</p>}
-    <Link className="text-link" href={href}>{locale==='de'?'Weiterlesen':'Read more'} →</Link>
+    <Link className="text-link" href={href}>{locale==='de'?'Weiterlesen':'Read more'} <span aria-hidden="true">→</span></Link>
     </div>
   </article>;
 }

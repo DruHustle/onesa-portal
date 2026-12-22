@@ -1,5 +1,6 @@
 import type {Tab} from '@/features/admin/workspace-navigation';
 import {adminAccountEntry, managedAdminEntry} from '@/lib/account-return';
+import {AccountBrand} from './account-brand';
 import styles from './account.module.css';
 
 const features = [
@@ -47,6 +48,7 @@ const features = [
 
 export function PortalOverview({managed}: {managed: boolean}) {
   return <main className={styles.shell}>
+    <AccountBrand badge="INTRANET" href="/intranet" label="Onesa Intranet"/>
     <div className={styles.workspace}>
       <div className={styles.intro}>
         <h1>Onesa Company Portal</h1>
