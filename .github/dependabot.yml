@@ -21,7 +21,7 @@ updates:
   cooldown:
     default-days: 7
 - package-ecosystem: npm
-  directory: /onesa-company-portal-backend
+  directory: /onesa-portal-backend
   target-branch: dev
   schedule:
     interval: monthly
