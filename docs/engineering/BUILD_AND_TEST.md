@@ -501,7 +501,11 @@ email incident for a healthy API container. DNS/connect/timeout probes get one b
 retry; HTTP, TLS, unhealthy-container and shared-service failures remain immediate.
 Different APIs, clock rollback, rapid invocations and observation gaps cannot combine
 into a confirmed outage. Existing delivery identities, reconciliation holds, cooldowns
-and sustained recovery checks remain. Run
+and sustained recovery checks remain. While a lost dependency probe holds custody,
+nothing reads the database or scanner. Those samples keep their raw failures but do
+not email a database or scanner outage, or a recovery, for up to 20 minutes after the
+last completed healthy read. An observed failure, an earlier failure, missing history,
+clock rollback or a longer gap still alerts at once; other rules are never held. Run
 `python3 -m unittest discover -s scripts -p 'test_oracle*.py'`; delivery is mocked
 throughout. Independent backend probes overlap the database/queue read. A synchronized
 regression requires both reads to start before either completes, exercises every
