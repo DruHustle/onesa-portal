@@ -41,6 +41,12 @@ PROBE_CLEANUP_COMMAND_SECONDS = 1
 # because only the killed CLI would start it, so it stays visible as Created and
 # is removed through the exact-ID path rather than vanishing unseen.
 PROBE_ABSENCE_WINDOW_SECONDS = 10 * 60
+# While one probe's custody is unresolved nothing reads the database or scanner,
+# so those samples are "not measured", not "down". One ordinary release cycle is
+# the absence window plus about three ticks; a second consecutive loss exceeds
+# this limit and opens the incident as before.
+DEPENDENCY_UNMEASURED_SECONDS = 20 * 60
+DEPENDENCY_RULES = frozenset({"clamav-unavailable", "database-unavailable"})
 PROBE_OWNER_LABEL = "org.onesa.operations-metrics-probe"
 PROBE_INSPECT_FORMAT = (
     '{"id":{{json .Id}},"name":{{json .Name}},'
@@ -1235,6 +1241,38 @@ def transport_confirmation(alerts, metrics, previous, now):
     )
 
 
+def dependency_confirmation(alerts, metrics, previous, now):
+    """Keep raw failures; do not email an outage that no probe has observed.
+
+    A probe that outlives its deadline under disk load leaves the database and
+    scanner unread until its custody is released. That gap is held only while
+    their last completed read was healthy and recent. A completed read reporting
+    a failure, an earlier failure, missing history, clock rollback or a longer
+    gap all keep the immediate alert. Worker, API, disk, memory and backup rules
+    are read independently and never held here.
+    """
+    healthy_at = previous.get("dependencies_healthy_at")
+    unmeasured = any(
+        metrics.get(key) is True
+        for key in (
+            "dependency_probe_busy",
+            "dependency_probe_cleanup_failed",
+            "dependency_probe_recovery_only",
+        )
+    )
+    if not unmeasured:
+        healthy = not DEPENDENCY_RULES & set(alerts)
+        return alerts, (
+            datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat()
+            if healthy
+            else None
+        ), False
+    age = observation_age(healthy_at, now)
+    if age is None or age > DEPENDENCY_UNMEASURED_SECONDS:
+        return alerts, None, False
+    return [rule for rule in alerts if rule not in DEPENDENCY_RULES], healthy_at, True
+
+
 def notification_decision(
     alerts,
     metrics,
@@ -1715,6 +1753,9 @@ def main():
     scoped_metrics = notification_metrics(metrics)
     scoped_alerts = notification_alerts(alerts, scoped_metrics)
     scoped_previous = previous_notification_state(previous, last_notification)
+    scoped_alerts, dependencies_healthy_at, dependencies_held = dependency_confirmation(
+        scoped_alerts, scoped_metrics, scoped_previous, now
+    )
     transport_failures, transport_confirmed = transport_confirmation(
         scoped_alerts, scoped_metrics, scoped_previous, now
     )
@@ -1726,8 +1767,10 @@ def main():
         "incident_open": (bool(scoped_alerts) and transport_confirmed)
         or incident_open(scoped_previous),
         "transport_failures": transport_failures,
+        "dependencies_healthy_at": dependencies_healthy_at,
+        "dependencies_held": dependencies_held,
     }
-    if not scoped_alerts:
+    if not scoped_alerts and not dependencies_held:
         since = (
             scoped_previous.get("healthy_since")
             if continuous_health(scoped_previous, now)
@@ -1737,15 +1780,19 @@ def main():
         notification_state["healthy_since"] = (
             since if observation_age(since, now) is not None else record["checked_at"]
         )
-    kind, notification_state["healthy_samples"] = notification_decision(
-        scoped_alerts,
-        scoped_metrics,
-        scoped_previous,
-        last_notification,
-        now,
-        cooldown_seconds=config.get("notification_cooldown_seconds", UPDATE_SECONDS),
-        transport_confirmed=transport_confirmed,
-    )
+    if dependencies_held and not scoped_alerts:
+        # An unread dependency proves neither an outage nor a recovery.
+        kind, notification_state["healthy_samples"] = None, 0
+    else:
+        kind, notification_state["healthy_samples"] = notification_decision(
+            scoped_alerts,
+            scoped_metrics,
+            scoped_previous,
+            last_notification,
+            now,
+            cooldown_seconds=config.get("notification_cooldown_seconds", UPDATE_SECONDS),
+            transport_confirmed=transport_confirmed,
+        )
     record["notification_state"] = notification_state
     # Compatibility mirrors describe notification health; raw metrics/alerts above
     # always retain every staging failure for observations and restart baselines.
@@ -1908,6 +1955,7 @@ def main():
                 "notification_pending_envelope_hold": envelope_hold,
                 "notification_scope": NOTIFICATION_SCOPE,
                 "notification_alerts": scoped_alerts,
+                "dependencies_held": dependencies_held,
                 "notification_kind": pending["kind"] if should_send else None,
                 "failed_backends": failed_backends(metrics),
                 "reference": record.get("notification", {}).get("reference"),

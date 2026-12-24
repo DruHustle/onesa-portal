@@ -1698,6 +1698,92 @@ class NotificationLifecycle(unittest.TestCase):
                 pending["reference"],
             )
 
+    def dependency_run(self, samples, state):
+        calls = []
+
+        def send(alerts, simulation, **kwargs):
+            calls.append((kwargs["kind"], alerts))
+            return {"reference": kwargs["reference"], "rules": alerts,
+                    "affected_backends": {}}
+
+        self.run_monitor(state, samples, send)
+        return calls
+
+    def unmeasured(self, flag="dependency_probe_cleanup_failed", **changes):
+        return {**self.metrics, "database_available": False, "scanner_ready": False,
+                flag: True, **changes}
+
+    def test_one_lost_probe_sends_no_outage_mail_but_keeps_the_raw_failure(self):
+        # The live cycle: one lost probe, the ten-minute window, then recovery.
+        cycle = [*([self.unmeasured()] * 11),
+                 self.unmeasured("dependency_probe_recovery_only")]
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            calls = self.dependency_run([self.metrics, *cycle], state)
+            self.assertEqual(calls, [])
+            failure = json.loads((state / "last-failure.json").read_text())
+            self.assertEqual(
+                failure["alerts"], ["clamav-unavailable", "database-unavailable"])
+            self.assertTrue(failure["notification_state"]["dependencies_held"])
+            self.assertFalse(failure["incident_open"])
+            self.assertEqual(self.dependency_run([self.metrics] * 8, state), [])
+
+    def test_a_longer_unmeasured_gap_opens_the_incident(self):
+        limit = monitor.DEPENDENCY_UNMEASURED_SECONDS // 60
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            self.assertEqual(self.dependency_run(
+                [self.metrics, *([self.unmeasured()] * limit)], state), [])
+            self.assertEqual(
+                self.dependency_run([self.unmeasured()], state),
+                [("alert", ["clamav-unavailable", "database-unavailable"])])
+
+    def test_an_observed_dependency_failure_still_alerts_at_once(self):
+        down = {**self.metrics, "database_available": False}
+        expected = [("alert", ["database-unavailable"])]
+        for samples in ([self.metrics, down], [self.metrics, self.unmeasured(), down]):
+            with tempfile.TemporaryDirectory() as directory:
+                self.assertEqual(self.dependency_run(samples, Path(directory)), expected)
+
+    def test_an_unmeasured_gap_never_hides_a_failure_or_missing_history(self):
+        down = {**self.metrics, "database_available": False, "scanner_ready": False}
+        for samples in ([self.unmeasured()], [down, self.unmeasured()]):
+            with tempfile.TemporaryDirectory() as directory:
+                state = Path(directory)
+                self.assertEqual(
+                    self.dependency_run(samples, state),
+                    [("alert", ["clamav-unavailable", "database-unavailable"])])
+                record = json.loads((state / "metrics.json").read_text())
+                self.assertFalse(record["notification_state"]["dependencies_held"])
+
+    def test_an_unmeasured_gap_never_holds_other_failures_or_counts_as_recovery(self):
+        full = {**self.metrics, "disk_used_percent": 81}
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            self.assertEqual(
+                self.dependency_run([self.metrics, self.unmeasured(disk_used_percent=81)], state),
+                [("alert", ["resource-exhaustion"])])
+            # No "update" mail for the unread rules, and no recovery mail while unread.
+            self.sample_time += monitor.UPDATE_SECONDS
+            self.assertEqual(self.dependency_run([full, *([self.unmeasured()] * 9)], state), [])
+            record = json.loads((state / "metrics.json").read_text())
+            self.assertEqual(record["healthy_samples"], 0)
+            self.assertNotIn("healthy_since", record)
+            self.assertTrue(record["incident_open"])
+            self.assertEqual(self.dependency_run([self.metrics] * 5, state), [])
+            self.assertEqual(self.dependency_run([self.metrics] * 3, state),
+                             [("recovery", [])])
+
+    def test_dependency_hold_rejects_clock_rollback(self):
+        alerts = ["clamav-unavailable", "database-unavailable"]
+        ahead = datetime.datetime.fromtimestamp(
+            self.now + 60, datetime.timezone.utc).isoformat()
+        for healthy_at in (ahead, "invalid", None):
+            self.assertEqual(
+                monitor.dependency_confirmation(
+                    alerts, self.unmeasured(), {"dependencies_healthy_at": healthy_at}, self.now),
+                (alerts, None, False))
+
     def test_recovery_is_sent_once_and_existing_failures_remain_preserved(self):
         calls = []
 
