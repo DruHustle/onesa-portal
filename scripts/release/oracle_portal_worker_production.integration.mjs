@@ -8,7 +8,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {stagingHost} from './oracle_portal_worker_fixture.mjs';
 import {runStageConditional} from './oracle_portal_worker_production.mjs';
 
-const productionAlias='ep-dark-boat-b91lg22g-pooler.c-7.eu-central-1.aws.neon.tech';
+const productionAlias='portal-postgres-production';
 const hash=value=>createHash('sha256').update(value).digest('hex');
 
 export async function runLocal({owner_uri,values,objects,counts,stageRequest,stageRaw}){
@@ -20,21 +20,21 @@ export async function runLocal({owner_uri,values,objects,counts,stageRequest,sta
  assert.deepEqual(stageConditional,{conditional_object_ownership:true,synthetic_object_cleanup:true});
  assert.equal(objects.size,0);
  const {default:pg}=await import('pg');
- const clean=new URL(url);clean.search='';
+ const clean=new URL(url);clean.search='';clean.pathname='/onesa_portal_production';
  const admin=new pg.Client({connectionString:clean.href,ssl:{rejectUnauthorized:true,servername:stagingHost},enableChannelBinding:true,connectionTimeoutMillis:10000,statement_timeout:15000});
  await admin.connect();
  let worker,exited,state=null;
  try{
   assert.equal(admin.connection.stream.authorized,true);
-  // neondb is the fresh fixture's empty management DB, never an application DB.
+  // The production-named database is on the disposable internal fixture only.
   assert.equal((await admin.query("SELECT count(*)::int AS n FROM pg_tables WHERE schemaname='public'")).rows[0].n,0);
   const {applyMigrationPlan}=await import('/app/dist/src/services/migration-plan.js');
   const {provisionApplicationRole}=await import('/app/dist/src/services/database-role.js');
   const password=randomBytes(48).toString('hex');
   await admin.query('BEGIN');
-  try{await applyMigrationPlan(admin);await provisionApplicationRole(admin,password);await admin.query('COMMIT');}
+  try{await applyMigrationPlan(admin);await provisionApplicationRole(admin,password,'onesa_portal_api');await admin.query('COMMIT');}
   catch(error){await admin.query('ROLLBACK');throw error;}
-  const database=new URL(url);database.hostname=productionAlias;database.username='onesa_portal_app';database.password=password;
+  const database=new URL(url);database.hostname=productionAlias;database.username='onesa_portal_api';database.password=password;database.pathname='/onesa_portal_production';database.search='?sslmode=verify-full&sslrootcert=/run/onesa/portal-db-ca.crt';
   const runtime={...values,PUBLIC_ORIGIN:'https://engineering.onesa.eu',DATABASE_URL:database.href,WORKER_PROFILE:'production',WORKER_IDLE_MAX_MS:'5000'};
   const raw=Object.entries(runtime).map(([key,value])=>key+'='+value+'\n').join('');
   const fixture=randomUUID(),operation=randomUUID();

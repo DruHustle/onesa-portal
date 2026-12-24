@@ -827,7 +827,66 @@ def _verify_invocation(binding, context, phase, plan, *, dependency=False,
     return records
 
 
-def source_inventory(archive_path, binding, *, frontend_trees=None):
+# Separate, exact-source profile for the December Intranet API release.
+# The rewritten Git commit has the exact backend tree retained from the
+# running original-labelled image. Never use this profile for another tree.
+INTRANET_BASELINE = {
+    "profile": "intranet-december-2026-v1",
+    "candidate_commit": "a7cdd9015592802f3a4d4b38d2213da82b436914",
+    "source_tree": "48f1b9633c53e8328be39abe947201af8015be99",
+    "backend_tree": "a6a64e1923a3872a3873b2902a9cea4cbba856f8",
+    "candidate_backend_tree": "abaeb771124a774384603bc7efeaa1c380328bbd",
+}
+
+
+def git_tree_digest(node):
+    value = b""
+    for name, entry in sorted(
+        node.items(),
+        key=lambda p: (p[0] + ("/" if isinstance(p[1], dict) else "")).encode(),
+    ):
+        mode, digest = (
+            (b"40000", git_tree_digest(entry)) if isinstance(entry, dict) else entry
+        )
+        value += mode + b" " + name.encode() + b"\0" + digest
+    return hashlib.sha1(
+        b"tree " + str(len(value)).encode() + b"\0" + value
+    ).digest()
+
+
+def retained_backend_tree(path, uid=0):
+    """Hash an existing non-writable, symlink-free retained source tree."""
+    path = Path(path)
+    require(path.is_absolute(), "RETAINED_SOURCE_ABSOLUTE")
+    for parent in [path, *path.parents]:
+        st = parent.lstat()
+        require(stat.S_ISDIR(st.st_mode) and st.st_uid == uid and not st.st_mode & 0o022,
+                "RETAINED_SOURCE_CUSTODY")
+    total = entries = 0
+    def read_tree(directory):
+        nonlocal total, entries
+        node = {}
+        for child in directory.iterdir():
+            st = child.lstat()
+            entries += 1
+            require(entries < 20000 and st.st_uid == uid and not st.st_mode & 0o022,
+                    "RETAINED_SOURCE_CUSTODY")
+            if stat.S_ISDIR(st.st_mode):
+                node[child.name] = read_tree(child)
+            else:
+                total += st.st_size
+                require(stat.S_ISREG(st.st_mode) and st.st_nlink == 1
+                        and st.st_size <= 32 * 1024 * 1024 and total <= 512 * 1024 * 1024,
+                        "RETAINED_SOURCE_TYPE_OR_SIZE")
+                data = child.read_bytes()
+                require(len(data) == st.st_size, "RETAINED_SOURCE_CHANGED")
+                node[child.name] = (b"100755" if st.st_mode & 0o111 else b"100644",
+                                    hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).digest())
+        return node
+    return git_tree_digest(read_tree(path)).hex()
+
+
+def source_inventory(archive_path, binding, *, frontend_trees=None, backend_tree=None, legacy_paths=False):
     expected = {}
     files = {}
     tree = {}
@@ -863,7 +922,7 @@ def source_inventory(archive_path, binding, *, frontend_trees=None):
                     b"100755" if member.mode & 0o111 else b"100644",
                     blob,
                 )
-            prefix = "onesa-portal-frontend/"
+            prefix = ("onesa-company-portal-frontend/" if legacy_paths else "onesa-portal-frontend/")
             if member.isfile() and member.name.startswith(prefix):
                 rel = member.name[len(prefix) :]
                 if rel in {
@@ -873,29 +932,19 @@ def source_inventory(archive_path, binding, *, frontend_trees=None):
                     require(member.size < 8 * 1024 * 1024, "SOURCE_FILE_BOUND")
                     expected[rel] = hashlib.sha256(data).hexdigest()
 
-    def git_tree(node):
-        value = b""
-        for name, entry in sorted(
-            node.items(),
-            key=lambda p: (p[0] + ("/" if isinstance(p[1], dict) else "")).encode(),
-        ):
-            mode, digest = (
-                (b"40000", git_tree(entry)) if isinstance(entry, dict) else entry
-            )
-            value += mode + b" " + name.encode() + b"\0" + digest
-        return hashlib.sha1(
-            b"tree " + str(len(value)).encode() + b"\0" + value
-        ).digest()
-
     if frontend_trees is not None:
         frontend = tree.get("onesa-portal-frontend")
-        require(isinstance(frontend, dict) and git_tree(frontend).hex() in frontend_trees,
+        require(isinstance(frontend, dict) and git_tree_digest(frontend).hex() in frontend_trees,
                 "FRONTEND_IDENTITY_V2_EXACT_SOURCE_TREE_REQUIRED")
+    if backend_tree is not None:
+        backend = tree.get("onesa-company-portal-backend" if legacy_paths else "onesa-portal-backend")
+        require(isinstance(backend, dict) and git_tree_digest(backend).hex() == backend_tree,
+                "EXACT_BACKEND_SUBTREE_REQUIRED")
     expected_tree = binding["source_tree"]
     if binding.get("repository") == CANONICAL_REPOSITORY:
         expected_tree = portal_source_binding(binding)["product_source_tree"]
     require(
-        git_tree(tree).hex() == expected_tree,
+        git_tree_digest(tree).hex() == expected_tree,
         "ARCHIVE_DIFFERS_FROM_QUALIFIED_GIT_TREE",
     )
     require(

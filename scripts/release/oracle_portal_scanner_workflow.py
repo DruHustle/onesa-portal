@@ -587,13 +587,17 @@ def observe(
             and value["application_binding"] == application
             and value["ci_run_id"] == request["worker_probe"]["ci_run_id"]
             and isinstance(value["checks"], dict)
-            and len(value["checks"]) == (20 if api else 19)
+            and len(value["checks"]) == (25 if api else 19)
             and (
                 not api
-                or value["checks"].get(
-                    "api_idle_connection_recovery_with_saved_sessions"
-                )
-                is True
+                or all(value["checks"].get(name) is True for name in (
+                    "api_idle_connection_recovery_with_saved_sessions",
+                    "api_literal_search_and_invalid_input",
+                    "api_restricted_admin_search_denied",
+                    "api_stale_record_edit_preserved",
+                    "api_renewed_session_preserves_grant",
+                    "api_document_download_audit",
+                ))
             )
             and all(
                 type(passed) is bool and passed for passed in value["checks"].values()

@@ -165,7 +165,7 @@ test('Worker/scanner observations cannot be converted into API evidence',async()
  const value=apiInput(),ops=operations(result());await assert.rejects(observe(value.request,value.raw,value.values,ops));assert.equal(ops.calls.at(-1).action,'cleanup');
 });
 test('Missing failed or skipped idle-recovery check cannot qualify the API',async()=>{
- for(const value of [undefined,false,'SKIP']){const request=apiInput(),observed=apiResult();if(value===undefined)delete observed.checks.api_idle_connection_recovery_with_saved_sessions;else observed.checks.api_idle_connection_recovery_with_saved_sessions=value;const ops=operations(observed);await assert.rejects(observe(request.request,request.raw,request.values,ops));assert.equal(ops.calls.at(-1).action,'cleanup');}
+ for(const key of apiRequiredChecks.filter(key=>!requiredChecks.includes(key)))for(const value of [undefined,false,'SKIP']){const request=apiInput(),observed=apiResult();if(value===undefined)delete observed.checks[key];else observed.checks[key]=value;const ops=operations(observed);await assert.rejects(observe(request.request,request.raw,request.values,ops));assert.equal(ops.calls.at(-1).action,'cleanup');}
 });
 
 test('Canonical scanner and dependent application cannot substitute any independent source dimension',()=>{

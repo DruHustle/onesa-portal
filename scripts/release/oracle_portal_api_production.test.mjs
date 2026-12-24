@@ -56,3 +56,21 @@ test('Canonical Portal observations require every source dimension and retain th
   assert.throws(()=>validate(changed,value.raw,value.values));
  }
 });
+
+test('Private Oracle PostgreSQL attachment requires its exact role, database, CA and verified observation',async()=>{
+ const value=input();
+ const target='postgresql://onesa_portal_api:synthetic@portal-postgres-production/onesa_portal_production?sslmode=verify-full&sslrootcert=/run/onesa/portal-db-ca.crt';
+ function bind(url){value.values.DATABASE_URL=url;value.raw=Object.entries(value.values).map(([k,v])=>k+'='+v+'\n').join('');value.request.runtime_sha256=createHash('sha256').update(value.raw).digest('hex');}
+ bind(target);
+ const valid={database:'onesa_portal_production',role:'onesa_portal_api',tls_verified:true,application_role_safe:true,schema_current:true,transaction_read_only:true};
+ assert.deepEqual(validate(value.request,value.raw,value.values).databaseIdentity,{database:valid.database,role:valid.role});
+ for(const changed of [{}, {database:'neondb'}, {role:'onesa_portal_app'}, {tls_verified:false}, {transaction_read_only:false}, {schema_current:false}, {application_role_safe:false}]){
+  const io=fixture();io.identity=async()=>({...valid,...changed});
+  if(Object.keys(changed).length)await assert.rejects(observe(value.request,value.raw,value.values,io));
+  else assert.equal((await observe(value.request,value.raw,value.values,io)).production_writes,0);
+  assert.equal(io.calls.at(-1),'close');
+ }
+ for(const invalid of [target.replace('portal-postgres-production','foreign.invalid'),target.replace('onesa_portal_api','owner'),target.replace('/onesa_portal_production','/neondb'),target.replace('verify-full','require'),target.replace('/run/onesa/portal-db-ca.crt','/tmp/false-ca.crt'),target.split('&')[0],target+'&sslmode=verify-full',target+'&channel_binding=require',target.replace('portal-postgres-production/','portal-postgres-production:5433/')]){
+  bind(invalid);assert.throws(()=>validate(value.request,value.raw,value.values));
+ }
+});

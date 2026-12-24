@@ -18,7 +18,7 @@ export const requiredChecks=Object.freeze([
  'stale_lock_and_retry_exhaustion','staging_idle_backoff_observed',
  'sigterm_interrupts_idle_wait','real_login_sessions_survive_worker_restarts',
 ]);
-export const apiRequiredChecks=Object.freeze([...requiredChecks,'api_idle_connection_recovery_with_saved_sessions']);
+export const apiRequiredChecks=Object.freeze([...requiredChecks,'api_idle_connection_recovery_with_saved_sessions','api_literal_search_and_invalid_input','api_restricted_admin_search_denied','api_stale_record_edit_preserved','api_renewed_session_preserves_grant','api_document_download_audit']);
 
 const sourceFields=['schema_version','repository_id','product','source_path','product_source_tree','branch'];
 function canonicalSource(b){

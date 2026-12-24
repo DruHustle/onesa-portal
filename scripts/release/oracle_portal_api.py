@@ -171,10 +171,46 @@ def validate_plan(binding, plan):
     return r.component_artifact_folder(ROOT, binding)
 
 
+INTRANET_BASELINE = r.INTRANET_BASELINE
+INTRANET_STAGE_CHECKS = frozenset({
+    "api_literal_search_and_invalid_input",
+    "api_restricted_admin_search_denied",
+    "api_stale_record_edit_preserved",
+    "api_renewed_session_preserves_grant",
+    "api_document_download_audit",
+})
+def intranet_source_equivalence(folder, binding, plan, baseline):
+    common.exact(baseline, [*INTRANET_BASELINE, "source_sha256", "runtime_source", "artifact_digest", "retained_backend_path"], "API_INTRANET_BASELINE_SCHEMA")
+    r.require(all(baseline[key] == value for key, value in INTRANET_BASELINE.items())
+              and plan["baseline"][TARGET]["source"] == baseline["runtime_source"]
+              and plan["baseline"][TARGET]["image"] == baseline["artifact_digest"],
+              "API_INTRANET_RETAINED_RUNTIME_NOT_EXACT")
+    # Live source label and image digest remain private commissioned policy fields.
+    retained_path = baseline["retained_backend_path"]
+    r.require(re.fullmatch(r"/var/lib/onesa/portal-api-main-[0-9]{8}/src-[a-f0-9]{40}/onesa-company-portal-backend", retained_path)
+              and Path(retained_path).parent.name == "src-" + baseline["runtime_source"]
+              and r.retained_backend_tree(retained_path) == baseline["backend_tree"],
+              "API_INTRANET_RETAINED_SOURCE_NOT_EXACT")
+    archive = r.private(folder / "baseline-source.tar")
+    r.require(r.sha(archive) == baseline["source_sha256"], "API_INTRANET_BASELINE_ARCHIVE_CHANGED")
+    _, old_files = r.source_inventory(archive, baseline, backend_tree=baseline["backend_tree"], legacy_paths=True)
+    _, new_files = r.source_inventory(folder / "source.tar", binding, backend_tree=baseline["candidate_backend_tree"])
+    def migrations(files, prefix):
+        return {path[len(prefix):]: sha for path, sha in files.items() if path.startswith(prefix)}
+    old = migrations(old_files, "onesa-company-portal-backend/migrations/")
+    new = migrations(new_files, "onesa-portal-backend/migrations/")
+    r.require(old and old == new, "API_INTRANET_MIGRATION_CHANGE_REFUSED")
+    return {"state": "EXACT_INTRANET_SOURCE_REQUIRES_BROADER_STAGING", "baseline_source": baseline["runtime_source"],
+            "backend_tree": baseline["candidate_backend_tree"], "migrations_unchanged": True,
+            "new_processing_authorized": False}
+
+
 def source_equivalence(folder, binding, plan):
     import tarfile
 
     baseline = r.trusted_toolchain(plan)["accepted_api_baseline"]
+    if baseline.get("profile") == INTRANET_BASELINE["profile"]:
+        return intranet_source_equivalence(folder, binding, plan, baseline)
     common.exact(
         baseline,
         ["candidate_commit", "source_tree", "source_sha256", "artifact_digest"],
@@ -482,6 +518,9 @@ def staging(binding, plan, context, folder, records):
                 SOCKET,
                 target,
             )
+            if r.trusted_toolchain(plan)["accepted_api_baseline"].get("profile") == INTRANET_BASELINE["profile"]:
+                r.require(all(observed["checks"].get(name) is True for name in INTRANET_STAGE_CHECKS),
+                          "API_INTRANET_BROADER_STAGING_REQUIRED")
             conditional = observed["provider_conditional_ownership"]
             r.require(
                 conditional["conditional_object_ownership"] is True
@@ -548,6 +587,9 @@ def operations(binding, plan, records):
         and observed["existing_application_data_unchanged"] is True,
         "API_STAGING_EVIDENCE_MISSING",
     )
+    if r.trusted_toolchain(plan)["accepted_api_baseline"].get("profile") == INTRANET_BASELINE["profile"]:
+        r.require(all(observed["workflows"]["checks"].get(name) is True for name in INTRANET_STAGE_CHECKS),
+                  "API_INTRANET_SIGNED_BROADER_STAGING_REQUIRED")
     for qualified in [
         record for record in records if record["kind"] == "qualification"
     ]:

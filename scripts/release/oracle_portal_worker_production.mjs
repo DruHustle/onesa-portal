@@ -38,19 +38,24 @@ export function validate(request,raw,actual){
  need(!values.NODE_TLS_REJECT_UNAUTHORIZED||values.NODE_TLS_REJECT_UNAUTHORIZED==='1');
  let database,storage;
  try{database=new URL(values.DATABASE_URL);storage=new URL(values.S3_ENDPOINT);}catch{need(false);}
- need(['postgres:','postgresql:'].includes(database.protocol)&&database.hostname==='ep-dark-boat-b91lg22g-pooler.c-7.eu-central-1.aws.neon.tech'&&database.pathname==='/neondb'&&database.username==='onesa_portal_app'&&database.password&&!database.hash&&(!database.port||database.port==='5432'));
+ // The retained Compose network and read-only CA are independently pinned by the host adapter.
+ const localDatabase=database.hostname==='portal-postgres-production'&&database.pathname==='/onesa_portal_production'&&database.username==='onesa_portal_api';
+ const legacyDatabase=database.hostname==='ep-dark-boat-b91lg22g-pooler.c-7.eu-central-1.aws.neon.tech'&&database.pathname==='/neondb'&&database.username==='onesa_portal_app';
+ need(['postgres:','postgresql:'].includes(database.protocol)&&(localDatabase||legacyDatabase)&&database.password&&!database.hash&&(!database.port||database.port==='5432'));
  need(database.searchParams.getAll('sslmode').length===1&&database.searchParams.get('sslmode')==='verify-full'&&![...database.searchParams.keys()].some(key=>!['sslmode','channel_binding','connect_timeout','sslrootcert'].includes(key)));
+ if(localDatabase)need(JSON.stringify([...database.searchParams])===JSON.stringify([['sslmode','verify-full'],['sslrootcert','/run/onesa/portal-db-ca.crt']]));
+ const databaseIdentity={database:database.pathname.slice(1),role:database.username};
  need(storage.protocol==='https:'&&!storage.username&&!storage.password&&!storage.search&&!storage.hash&&storage.pathname==='/'&&/^[a-z0-9][a-z0-9.-]{0,62}$/.test(values.S3_BUCKET));
  need(/^\/run\/onesa-scanner\/[A-Za-z0-9_-]+\.sock$/.test(values.CLAMAV_SOCKET));
  const bytes=Buffer.from('Onesa disposable worker canary v1\n'+request.operation_id+'\n'+b.candidate_commit+'\n');
- return {values,bytes,sha256:hash(bytes),key:request.fixture_id};
+ return {values,bytes,sha256:hash(bytes),key:request.fixture_id,databaseIdentity};
 }
 
 export async function observe(request,raw,actual,io){
  const checked=validate(request,raw,actual);
  try{
   const target=await io.identity();
-  need(target.database==='neondb'&&target.role==='onesa_portal_app'&&target.tls_verified===true&&target.application_role_safe===true&&target.schema_current===true);
+  need(target.database===checked.databaseIdentity.database&&target.role===checked.databaseIdentity.role&&target.tls_verified===true&&target.application_role_safe===true&&target.schema_current===true);
   if(request.mode==='prepare'){
    // Both the row and object must be fresh. Conditional PUT refuses collisions;
    // neither an existing object nor an existing outbox entry is overwritten.

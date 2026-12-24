@@ -21,7 +21,7 @@ POSTGRES = (
     "postgres@sha256:2ad58d61b036d41f2613302e8c0fee03f6fe51e94d68087327ac45d1cebd4b5e"
 )
 HOST = "ep-morning-shadow-b9jkzgsz.c-7.eu-central-1.aws.neon.tech"
-PRODUCTION_ALIAS = "ep-dark-boat-b91lg22g-pooler.c-7.eu-central-1.aws.neon.tech"
+PRODUCTION_ALIAS = "portal-postgres-production"
 FILES = [
     "oracle_portal_worker_fixture.mjs",
     "oracle_portal_worker_fixture.integration.mjs",
@@ -272,6 +272,8 @@ def main():
                     "CREATE ROLE neondb_owner LOGIN NOSUPERUSER CREATEDB CREATEROLE "
                     "NOREPLICATION NOBYPASSRLS PASSWORD '" + password + "';\n"
                     "ALTER DATABASE neondb OWNER TO neondb_owner;\n"
+                    + ("CREATE DATABASE onesa_portal_production OWNER neondb_owner;\n"
+                       if args.worker_production or args.api_runtime else "")
                 ).encode(),
                 timeout=15,
             )
@@ -291,6 +293,8 @@ def main():
                     "/private:rw,mode=700,uid=1000,gid=1000,size=8m",
                     "-v",
                     str(root / "server.crt") + ":/private/tls/cert.pem:ro",
+                    "-v",
+                    str(root / "server.crt") + ":/run/onesa/portal-db-ca.crt:ro",
                     "-v",
                     str(root / "server.key") + ":/private/tls/key.pem:ro",
                 ]
