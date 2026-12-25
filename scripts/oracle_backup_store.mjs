@@ -9,6 +9,9 @@ const MINIMUM_ARCHIVES = 3;
 const PORTAL_ARCHIVE = /^\.onesa-portal-backups\/v1\/[a-f0-9]{32}\.json$/;
 // Daily product archives. A product missing here keeps every archive it has.
 const PRODUCT_RETENTION_DAYS = {farmer: 30, security: 30};
+// Uploaded files, one object each. file_snapshots.py decides what to add and remove.
+const FILE_PREFIXES = {'farmer-files': '.onesa-file-backups/v1/farmer/'};
+const FILE_PAGES = 60;
 function olderArchives(entries, currentObject, now, archive, retentionDays) {
  const timestamps = new Map();
  for (const {Key, LastModified} of entries) {
@@ -31,8 +34,57 @@ const s3=new S3Client({endpoint:process.env.S3_ENDPOINT,region:process.env.S3_RE
 const bucket=process.env.S3_BUCKET;
 require(new URL(process.env.S3_ENDPOINT).hostname==='br-red-morning-b9d1sxnz.storage.c-7.eu-central-1.aws.neon.tech'&&bucket);
 const get=async key=>{const r=await s3.send(new GetObjectCommand({Bucket:bucket,Key:key}));require(Number(r.ContentLength)<=MAX*2);return Buffer.from(await r.Body.transformToByteArray());};
+// Encrypt, store and read back each file. A copy that fails readback is not kept.
+async function storeFiles(prefix, files, sealFile, publicKey) {
+ const stored = {};
+ for (const {key, body} of files) {
+  const sealed = sealFile(input.product, key, Buffer.from(body, 'base64'), publicKey);
+  const object = prefix + key;
+  await s3.send(new PutObjectCommand({Bucket: bucket, Key: object, Body: sealed,
+   IfNoneMatch: '*', ServerSideEncryption: 'AES256', ContentType: 'application/octet-stream'}));
+  if (digest(await get(object)) !== digest(sealed)) {
+   await s3.send(new DeleteObjectCommand({Bucket: bucket, Key: object}));
+   throw Error('File copy readback failed');
+  }
+  stored[key] = sealed.length;
+ }
+ return stored;
+}
+async function listFiles(prefix, valid) {
+ const files = {};
+ let token, pages = 0;
+ do {
+  const page = await s3.send(new ListObjectsV2Command({Bucket: bucket, Prefix: prefix, ContinuationToken: token}));
+  for (const {Key, Size} of page.Contents || []) {
+   const key = Key.slice(prefix.length);
+   require(Key.startsWith(prefix) && valid.test(key) && Number(Size) > 0);
+   files[key] = Number(Size);
+  }
+  token = page.NextContinuationToken;
+  require(++pages <= FILE_PAGES);
+ } while (token);
+ return files;
+}
+async function fileAction() {
+ const {FILE_KEY, sealFile} = await import('./oracle_backup_payload.mjs');
+ require(Object.hasOwn(FILE_PREFIXES, input.product));
+ const prefix = FILE_PREFIXES[input.product];
+ const publicKey = fs.readFileSync('/recovery/public.pem');
+ if (input.action === 'file-inventory') {
+  return {key_id: digest(publicKey), files: await listFiles(prefix, FILE_KEY)};
+ }
+ if (input.action === 'file-backup') {
+  require(Array.isArray(input.files) && input.files.length >= 1 && input.files.length <= 100);
+  return {files: await storeFiles(prefix, input.files, sealFile, publicKey)};
+ }
+ require(input.action === 'file-expire' && Array.isArray(input.keys) && input.keys.every(key => FILE_KEY.test(key)));
+ for (const key of input.keys) await s3.send(new DeleteObjectCommand({Bucket: bucket, Key: prefix + key}));
+ return {removed: input.keys.length};
+}
 try{
- if(input.action==='database-backup'){
+ if(String(input.action).startsWith('file-')){
+  console.log(JSON.stringify({passed: true, product: input.product, ...await fileAction()}));
+ }else if(input.action==='database-backup'){
   const {sealDatabaseSnapshot}=await import('./oracle_backup_payload.mjs');
   const sealed=sealDatabaseSnapshot(input,fs.readFileSync('/recovery/public.pem'));
   const prefix='.onesa-database-backups/v1/'+input.product+'/';
@@ -72,7 +124,7 @@ try{
   }
   console.log(JSON.stringify({passed:true,id:input.id,object_key:object,ciphertext_sha256:digest(body),dump_sha256:digest(dump),object_count:objects.length,source_bytes:total,key_id:keyId,retention_days:RETENTION_DAYS,retention_minimum_archives:MINIMUM_ARCHIVES,expired_archives_removed:removed,off_instance_storage_verified:true}));
  }else if(input.action==='read'){
-  require(new RegExp('^'+PREFIX.replaceAll('.','\\.')+'(?:[a-f0-9]{32}\\.json|keys/[a-f0-9]{64}\\.enc)$').test(input.key)||/^\.onesa-database-backups\/v1\/(?:ai|robot|farmer|security)\/[a-f0-9]{32}\.json$/.test(input.key));
+  require(new RegExp('^'+PREFIX.replaceAll('.','\\.')+'(?:[a-f0-9]{32}\\.json|keys/[a-f0-9]{64}\\.enc)$').test(input.key)||/^\.onesa-database-backups\/v1\/(?:ai|robot|farmer|security)\/[a-f0-9]{32}\.json$/.test(input.key)||/^\.onesa-file-backups\/v1\/farmer\/[0-9a-f-]{36}\/[0-9a-f-]{36}-[0-9a-f]{64}$/.test(input.key));
   const bytes=await get(input.key);
   await new Promise((resolve,reject)=>process.stdout.write(bytes,error=>error?reject(error):resolve()));
  }else if(input.action==='escrow'){
