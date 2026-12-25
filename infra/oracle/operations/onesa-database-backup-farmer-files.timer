@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Onesa Farmer uploaded files backup, kept 30 days after removal
+
+[Timer]
+OnCalendar=*-*-* 02:45:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=onesa-database-backup@farmer-files.service
+
+[Install]
+WantedBy=timers.target

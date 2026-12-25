@@ -239,7 +239,11 @@ BACKUP_PRODUCTS = {
     "robot": "Robot journal",
     "farmer": "Farmer database",
     "security": "Security database",
+    "farmer-files": "Farmer uploaded files",
+    "production-databases": "monthly AI, Portal and Logistics copy",
 }
+# Copies kept only on this server, by their own freshness window: a month and two days.
+SERVER_COPIES = {"production-databases": 33 * 86400}
 
 
 def backup_max_age(config):
@@ -295,12 +299,17 @@ def database_backup_health(products, state, now, max_age=BACKUP_MAX_AGE_SECONDS)
                 now
                 - datetime.datetime.fromisoformat(receipt["verified_at"]).timestamp()
             )
+            stored = (
+                receipt["encrypted"] is True
+                if product in SERVER_COPIES
+                else receipt["off_instance_storage_verified"] is True
+                and receipt["consistent_snapshot"] is True
+            )
             valid = (
                 receipt["product"] == product
                 and receipt["passed"] is True
-                and receipt["off_instance_storage_verified"] is True
-                and receipt["consistent_snapshot"] is True
-                and 0 <= age <= max_age
+                and stored
+                and 0 <= age <= SERVER_COPIES.get(product, max_age)
             )
             ages[product] = max(0, int(age))
         except (OSError, ValueError, TypeError, KeyError, OverflowError):
