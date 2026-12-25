@@ -271,7 +271,10 @@ def retained(plan, *, replacement=False):
     observed = r.inventory()
     r.require(set(observed) == set(plan["baseline"]), "WORKER_WORKLOAD_SET_CHANGED")
     for name, row in observed.items():
-        r.require(r.healthy(row), "WORKER_PRESERVED_WORKLOAD_UNHEALTHY")
+        r.require(
+            r.healthy(row) if name == TARGET else r.preserved(row),
+            "WORKER_PRESERVED_WORKLOAD_UNHEALTHY",
+        )
         if name != TARGET or not replacement:
             r.require(
                 r.summary(row) == plan["baseline"][name],

@@ -15,6 +15,7 @@ from uuid import uuid4
 import oracle_portal as r
 import oracle_portal_scanner as common
 import oracle_portal_api as worker
+import oracle_portal_worker as background
 import test_oracle_portal_scanner as scanner_fixtures
 from test_oracle_portal_scanner import inputs as scanner_inputs
 
@@ -76,6 +77,46 @@ def inputs():
     }
     seal(binding, plan)
     return binding, plan
+
+
+def with_intranet(plan, overlay_sha256="7" * 64):
+    """Add the separate sign-in file and its secret mount to a synthetic plan."""
+    plan["runtime"]["mounts"].append(
+        {
+            "Type": "bind",
+            "Name": None,
+            "Source": str(
+                worker.ROOT
+                / "deployments"
+                / ("intranet-" + "a" * 40)
+                / "intranet-client-secret"
+            ),
+            "Destination": worker.INTRANET_CREDENTIAL_PATH,
+            "RW": False,
+        }
+    )
+    plan["recipe"]["files"].append(
+        {
+            "path": "/var/lib/onesa/portal-api-main-20261212/portal-api-main-compose.json",
+            "sha256": overlay_sha256,
+        }
+    )
+
+
+def workload(**state):
+    """A synthetic container without any health check."""
+    return {
+        "Config": {},
+        "State": {
+            "Status": "running",
+            "Running": True,
+            "Paused": False,
+            "Restarting": False,
+            "OOMKilled": False,
+            "Dead": False,
+            **state,
+        },
+    }
 
 
 def seal(binding, plan):
@@ -158,6 +199,256 @@ class ContractTests(unittest.TestCase):
                     )
                 docker.assert_not_called()
                 command.assert_not_called()
+
+
+class IntranetOverlayTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.enterContext(patch.object(worker, "ROOT", self.root))
+        # Only ownership by root is synthetic; every other custody rule is real.
+        self.private = self.enterContext(
+            patch.object(r, "private", side_effect=lambda p, **kw: Path(p))
+        )
+        self.binding, self.plan = inputs()
+        with_intranet(self.plan)
+        self.item = self.plan["recipe"]["files"][1]
+        self.secret = Path(self.plan["runtime"]["mounts"][2]["Source"])
+        self.secret.parent.mkdir(parents=True)
+        self.secret.write_text("synthetic-secret")
+        self.secret.chmod(0o400)
+        self.overlay = {
+            "services": {
+                "production": {
+                    "image": "synthetic:previous",
+                    "labels": {
+                        "org.onesa.source-commit": "f" * 40,
+                        "org.onesa.release-operation": "synthetic-previous",
+                    },
+                    "environment": {
+                        **{name: "synthetic" for name in worker.INTRANET_SETTINGS},
+                        "ONESA_IDENTITY_PORTAL_CLIENT_SECRET_FILE": worker.INTRANET_CREDENTIAL_PATH,
+                    },
+                    "volumes": [
+                        {
+                            "type": "bind",
+                            "source": str(self.secret),
+                            "target": worker.INTRANET_CREDENTIAL_PATH,
+                            "read_only": True,
+                            "bind": {"create_host_path": False},
+                        }
+                    ],
+                }
+            }
+        }
+
+    def check(self):
+        path = self.root / "overlay.json"
+        path.write_text(json.dumps(self.overlay))
+        worker.intranet_overlay(
+            self.plan, {"path": str(path), "sha256": r.sha(path)}
+        )
+
+    def test_plan_accepts_the_overlay_only_together_with_its_secret_mount(self):
+        seal(self.binding, self.plan)
+        worker.validate_plan(self.binding, self.plan)
+        for change in [
+            lambda p: p["recipe"]["files"].pop(1),
+            lambda p: p["runtime"]["mounts"].pop(2),
+        ]:
+            plan = copy.deepcopy(self.plan)
+            change(plan)
+            seal(self.binding, plan)
+            with (
+                self.subTest(change=change),
+                self.assertRaisesRegex(r.Refused, "API_INTRANET_OVERLAY_REQUIRED"),
+            ):
+                worker.validate_plan(self.binding, plan)
+
+    def test_plan_refuses_any_other_mount_or_recipe_file(self):
+        extra = {**self.plan["runtime"]["mounts"][2], "Destination": "/run/other"}
+        for change in [
+            lambda p: p["runtime"]["mounts"][2].update(RW=True),
+            lambda p: p["runtime"]["mounts"][2].update(Type="volume"),
+            lambda p: p["runtime"]["mounts"][2].update(Name="synthetic-volume"),
+            lambda p: p["runtime"]["mounts"][2].update(Source="/etc/shadow"),
+            lambda p: p["runtime"]["mounts"][2].update(
+                Source=str(self.root / "deployments/../intranet-client-secret")
+            ),
+            lambda p: p["runtime"]["mounts"].append(p["runtime"]["mounts"][2]),
+            lambda p: p["runtime"]["mounts"].append(extra),
+            lambda p: p["recipe"]["files"].reverse(),
+            lambda p: p["recipe"]["files"].append(p["recipe"]["files"][1]),
+            lambda p: p["recipe"]["files"].clear(),
+            lambda p: p["recipe"]["files"][1].update(path="/tmp/compose.json"),
+            lambda p: p["recipe"]["files"][1].update(
+                path="/var/lib/onesa/portal-api-main-20261212/../portal-api-main-compose.json"
+            ),
+            lambda p: p["recipe"]["files"][1].update(sha256="short"),
+            lambda p: p["recipe"]["files"][1].update(note="unreviewed"),
+        ]:
+            plan = copy.deepcopy(self.plan)
+            change(plan)
+            seal(self.binding, plan)
+            with self.subTest(change=change), self.assertRaises(r.Refused):
+                worker.validate_plan(self.binding, plan)
+
+    def test_changed_overlay_bytes_cannot_reuse_the_configuration(self):
+        seal(self.binding, self.plan)
+        self.item["sha256"] = "8" * 64
+        with self.assertRaisesRegex(r.Refused, "API_CONFIGURATION_CHANGED"):
+            worker.validate_plan(self.binding, self.plan)
+
+    def test_overlay_can_only_carry_the_sign_in_settings_and_secret(self):
+        self.check()
+        original = copy.deepcopy(self.overlay)
+        for change in [
+            lambda o, s: o.update(networks={}),
+            lambda o, s: o["services"].update(worker={}),
+            lambda o, s: s.update(privileged=True),
+            lambda o, s: s.update(command=["sh"]),
+            lambda o, s: s.pop("volumes"),
+            lambda o, s: s["labels"].update(unreviewed="1"),
+            lambda o, s: s["environment"].update(PUBLISH_ENABLED="true"),
+            lambda o, s: s["environment"].pop("ONESA_IDENTITY_ISSUER"),
+            lambda o, s: s["environment"].update(ONESA_IDENTITY_ISSUER=None),
+            lambda o, s: s["environment"].update(ONESA_IDENTITY_ISSUER=""),
+            lambda o, s: s["environment"].update(
+                ONESA_IDENTITY_PORTAL_CLIENT_SECRET_FILE="/run/other"
+            ),
+            lambda o, s: s["volumes"][0].update(read_only=False),
+            lambda o, s: s["volumes"][0].update(source="/etc"),
+            lambda o, s: s["volumes"][0]["bind"].update(create_host_path=True),
+            lambda o, s: s["volumes"].append(dict(s["volumes"][0])),
+        ]:
+            self.overlay = copy.deepcopy(original)
+            change(self.overlay, self.overlay["services"]["production"])
+            with (
+                self.subTest(change=change),
+                self.assertRaisesRegex(r.Refused, "API_INTRANET_OVERLAY"),
+            ):
+                self.check()
+
+    def test_unsafe_missing_or_changed_files_stop_before_any_container_change(self):
+        self.secret.chmod(0o444)
+        with self.assertRaisesRegex(r.Refused, "API_INTRANET_SECRET_CUSTODY"):
+            self.check()
+        self.secret.unlink()
+        self.secret.symlink_to(self.root / "elsewhere")
+        with self.assertRaisesRegex(r.Refused, "API_INTRANET_SECRET_CUSTODY"):
+            self.check()
+        self.secret.unlink()
+        with self.assertRaises(FileNotFoundError):
+            self.check()
+        path = self.root / "overlay.json"
+        with self.assertRaisesRegex(r.Refused, "API_INTRANET_OVERLAY_CHANGED"):
+            worker.intranet_overlay(self.plan, {"path": str(path), "sha256": "0" * 64})
+
+    def test_compose_command_layers_and_checks_the_overlay(self):
+        with (
+            patch.object(r, "sha", return_value="6" * 64),
+            patch.object(r, "pinned_public_file") as pinned,
+            patch.object(worker, "intranet_overlay") as overlay,
+        ):
+            command = worker.recipe_command(self.plan, Path("/synthetic/override.json"))
+        files = [v["path"] for v in self.plan["recipe"]["files"]]
+        self.assertEqual(
+            command[-6:],
+            ["-f", files[0], "-f", files[1], "-f", "/synthetic/override.json"],
+        )
+        self.assertEqual(
+            [str(call.args[0]) for call in pinned.call_args_list], files
+        )
+        overlay.assert_called_once_with(self.plan, self.item)
+
+    def test_only_the_pinned_secret_folder_is_not_a_release_operation(self):
+        worker.previous_operations(self.plan)
+        other = self.secret.parent.with_name("intranet-" + "b" * 40)
+        other.mkdir()
+        with self.assertRaises(ValueError):
+            worker.previous_operations(self.plan)
+        other.rmdir()
+        (self.secret.parent / "request.json").write_text("{}")
+        with self.assertRaises(ValueError):
+            worker.previous_operations(self.plan)
+        (self.secret.parent / "request.json").unlink()
+        self.plan["runtime"]["mounts"].pop(2)
+        with self.assertRaises(ValueError):
+            worker.previous_operations(self.plan)
+
+
+class PreservedWorkloadTests(unittest.TestCase):
+    def test_no_health_check_is_accepted_only_while_plainly_running(self):
+        self.assertTrue(r.preserved(workload()))
+        disabled = workload()
+        disabled["Config"]["Healthcheck"] = {"Test": ["NONE"]}
+        self.assertTrue(r.preserved(disabled))
+        for state in [
+            {"Running": False},
+            {"Status": "exited"},
+            {"Paused": True, "Status": "paused"},
+            {"Restarting": True, "Status": "restarting"},
+            {"OOMKilled": True},
+            {"Dead": True},
+        ]:
+            with self.subTest(state=state):
+                self.assertFalse(r.preserved(workload(**state)))
+
+    def test_configured_health_check_must_still_pass(self):
+        for health, expected in [
+            ({"Status": "healthy"}, True),
+            ({"Status": "starting"}, False),
+            ({"Status": "unhealthy"}, False),
+            (None, False),
+        ]:
+            row = workload()
+            row["Config"]["Healthcheck"] = {"Test": ["CMD", "check"]}
+            if health:
+                row["State"]["Health"] = health
+            with self.subTest(health=health):
+                self.assertEqual(bool(r.preserved(row)), expected)
+        unlisted = workload(Health={"Status": "unhealthy"})
+        self.assertFalse(r.preserved(unlisted))
+
+    def test_release_target_needs_a_passing_check_and_bystanders_stay_pinned(self):
+        for module, code in [
+            (worker, "API_PRESERVED_WORKLOAD_UNHEALTHY"),
+            (background, "WORKER_PRESERVED_WORKLOAD_UNHEALTHY"),
+        ]:
+            def row(identity):
+                value = workload()
+                value.update(Id=identity, Image="sha256:" + "a" * 64, RestartCount=0)
+                value["Config"]["Env"] = []
+                value["State"]["StartedAt"] = "2026-12-01T00:00:00Z"
+                return value
+
+            rows = {module.TARGET: row("1" * 64), "bystander": row("2" * 64)}
+            rows[module.TARGET]["State"]["Health"] = {"Status": "healthy"}
+            plan = {
+                "baseline": {name: r.summary(value) for name, value in rows.items()},
+                "runtime": {},
+                "production_probe": {"runtime_sha256": "4" * 64},
+            }
+            with (
+                self.subTest(module=module.__name__),
+                patch.object(r, "inventory", return_value=rows),
+                patch.object(module, "profile", return_value={}),
+                patch.object(r, "private", side_effect=lambda p, **kw: Path(p)),
+                patch.object(r, "sha", return_value="4" * 64),
+            ):
+                module.retained(plan)
+                rows["bystander"]["RestartCount"] = 1
+                with self.assertRaisesRegex(r.Refused, "INDEPENDENT_RUNTIME_CHANGED"):
+                    module.retained(plan)
+                rows["bystander"]["RestartCount"] = 0
+                rows["bystander"]["State"]["Paused"] = True
+                with self.assertRaisesRegex(r.Refused, code):
+                    module.retained(plan)
+                rows["bystander"]["State"]["Paused"] = False
+                del rows[module.TARGET]["State"]["Health"]
+                with self.assertRaisesRegex(r.Refused, code):
+                    module.retained(plan)
 
 
 class EffectiveEnvironmentTests(unittest.TestCase):
@@ -339,7 +630,7 @@ class JournalTests(unittest.TestCase):
             r, "verify_historical_operation", side_effect=r.Refused("PREVIOUS_NOT_ACCEPTED")
         ) as verify:
             with self.assertRaisesRegex(r.Refused, "PREVIOUS_NOT_ACCEPTED"):
-                worker.previous_operations()
+                worker.previous_operations(self.plan)
             self.assertTrue(verify.call_args.kwargs["require_accepted"])
 
 

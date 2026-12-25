@@ -430,6 +430,26 @@ def healthy(row):
     )
 
 
+def preserved(row):
+    """A bystander workload is healthy, or has no health check and is plainly up.
+
+    Docker never reports such a container as healthy. The caller still compares
+    its exact ID, image, start time and restart count with the pinned baseline,
+    so a restart or replacement is refused. A configured check must be passing.
+    """
+    if healthy(row):
+        return True
+    state = row["State"]
+    test = (row["Config"].get("Healthcheck") or {}).get("Test") or ["NONE"]
+    return (
+        state.get("Health") is None
+        and test == ["NONE"]
+        and state["Running"] is True
+        and state["Status"] == "running"
+        and not any(state[key] for key in ("Paused", "Restarting", "Dead", "OOMKilled"))
+    )
+
+
 def unchanged(before, after, except_names=()):
     require(
         all(

@@ -1692,6 +1692,10 @@ The new API adapter retains the existing runtime recipe, loopback ingress, stora
 
 Run the complete release Python tests and `node --test scripts/release/oracle_portal_api_production.test.mjs scripts/release/oracle_portal_scanner_workflows.test.mjs`. The mandatory backend image fixture adds `worker_fixture_smoke.py --worker-workflows --synthetic-scanner --api-runtime` using an isolated internal PostgreSQL alias and synthetic TLS only. Local parser tests confer no hosted acceptance. Source-specific external installation, explicit commissioning and fresh source-bound qualification/authorization are still required.
 
+Staff sign-in on the Intranet adds a second private Compose file and one read-only secret mount to the running API. When the runtime has that mount, the plan must pin the file after `portal.yaml`; the adapter refuses either one without the other. The file may hold only the seven sign-in settings, the pinned mount and the earlier image and labels, which the deployment override replaces. The secret file is checked before Compose runs, and its folder is the only one in the deployment history that is not read as a release operation. The effective settings must still equal the running container's, so a release cannot change or drop them.
+
+The API and worker adapters accept a preserved container without a health check only while it is plainly running and its ID, image, start time and restart count equal the pinned baseline. A configured health check must pass, and the released component always needs one. `test_oracle_portal_api.py` covers both rules with synthetic data only.
+
 
 ## Preview session and distinct product views
 
