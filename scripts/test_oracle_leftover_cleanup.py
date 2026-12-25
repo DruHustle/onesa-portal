@@ -113,7 +113,7 @@ class LeftoverCleanup(unittest.TestCase):
         self.assertEqual({first, second, third}, set(kept))
 
     def test_keeps_database_copies_and_keys_but_not_examples(self):
-        for name in ("live.dump", "copy.sqlite", "router.key", ".env.production", "api_token", "x.dump.aes256gcm"):
+        for name in ("x.dump.aes256gcm", "live.dump", "copy.sqlite", ".env.production", "router.key", "api_token"):
             path = self.add(self.releases, "pasofi-release-20261101-" + name.strip("."), (f"deep/{name}",))
             self.assertIn("holds private data", self.decide()[1][path], name)
         plain = self.add(self.releases, "pasofi-release-20261101-plain", ("router.example.env", "token.ts"))
