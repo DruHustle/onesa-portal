@@ -1,0 +1,15 @@
+[Unit]
+Description=Encrypted backups for production Docker databases
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/onesa-production-db-backup
+User=root
+UMask=0077
+TimeoutStartSec=3h
+Nice=10
+MemoryMax=768M
+StandardOutput=journal
+StandardError=journal
