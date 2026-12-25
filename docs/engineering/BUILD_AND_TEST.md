@@ -1551,6 +1551,14 @@ unresolved requests, and the scanner's completed, explicitly revoked exception.
 The reader validates the retained closure against its own source; it never
 imports that code, opens an issuing Store, or rewrites the old ledger/trust.
 
+The API and worker history checks also read releases signed under the former
+repository name `DruHustle/onesa-company-portal`, with its former folder names.
+New plans, contexts and deployments still refuse that name. A system update
+replaces the OpenSSL an old installation pinned, so every old signature is
+checked again with the OpenSSL pinned by the commissioned installation that is
+running now. Unaccepted, revoked or altered releases still block. Run
+`python3 -m unittest discover -s scripts/release -p 'test_oracle_portal_history.py'`.
+
 Run the complete release suite and the five affected Node suites:
 `oracle_portal_worker_probe.test.mjs`, `oracle_portal_worker_production.test.mjs`,
 `oracle_portal_api_production.test.mjs`, `oracle_portal_scanner_workflows.test.mjs`,

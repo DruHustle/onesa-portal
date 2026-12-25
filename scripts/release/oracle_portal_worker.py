@@ -444,7 +444,7 @@ def deployment_folder(operation):
     return ROOT / "deployments" / common.identifier(operation)
 
 
-def previous_operations():
+def previous_operations(plan):
     parent = ROOT / "deployments"
     if not parent.exists():
         return
@@ -459,12 +459,13 @@ def previous_operations():
         request = r.read(path / "request.json")
         r.require(
             request["binding"]["component"] == "worker"
-            and bool(r.portal_component_scope(request["binding"], "worker"))
+            and bool(r.historical_component_scope(request["binding"], "worker"))
             and request["context"]["operation_id"] == path.name,
             "WORKER_PREVIOUS_OPERATION_SCOPE",
         )
         r.verify_historical_operation(request["binding"], path.name,
-                                      request["verifier_store"], require_accepted=True)
+                                      request["verifier_store"], require_accepted=True,
+                                      current_store=plan["verifier_store"])
 
 
 def production_probe(binding, plan, context, records, target, *, prepare=False):
@@ -578,7 +579,7 @@ def deploy(binding, plan, context, folder, records):
     with component_lock():
         target = deployment_folder(context["operation_id"])
         r.require(not target.exists(), "WORKER_OPERATION_EXISTS_INSPECT_ONLY")
-        previous_operations()
+        previous_operations(plan)
         retained(plan)
         workflows.verify_application(binding, plan, folder)
         effective_environment(binding, plan)

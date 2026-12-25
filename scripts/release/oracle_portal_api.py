@@ -755,12 +755,13 @@ def previous_operations(plan):
         request = r.read(path / "request.json")
         r.require(
             request["binding"]["component"] == "api"
-            and bool(r.portal_component_scope(request["binding"], "api"))
+            and bool(r.historical_component_scope(request["binding"], "api"))
             and request["context"]["operation_id"] == path.name,
             "API_PREVIOUS_OPERATION_SCOPE",
         )
         r.verify_historical_operation(request["binding"], path.name,
-                                      request["verifier_store"], require_accepted=True)
+                                      request["verifier_store"], require_accepted=True,
+                                      current_store=plan["verifier_store"])
 
 
 def production_probe(binding, plan, context, records, target, observer_tool=None):
