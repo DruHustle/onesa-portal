@@ -1266,7 +1266,8 @@ label. A failed or timed-out Docker client must positively identify and remove i
 own exact container ID before starting the fallback; an automatic-removal race is
 accepted only for that already inspected ID. An absent name does not prove that an
 interrupted create request cannot appear later, so it retains unresolved custody
-until absence has been seen across the bounded window described below.
+until absence has been seen across the bounded window described below, unless
+Docker had already recorded that invocation's container ID.
 The private pending-probe record is exclusively created and flushed before Docker
 runs, and cleared durably after completion. A later timer tick reconciles only
 that retained invocation after interruption; it does not start another probe in
@@ -1274,7 +1275,18 @@ the same recovery tick. A nonblocking kernel lock prevents a concurrent observer
 from treating a running invocation as interrupted; process exit releases the lock.
 Changed, malformed, aliased or unresolved custody holds
 future probe creation, preserving the record for owner inspection.
-An interrupted invocation that never becomes visible stays held until its absence
+`docker run --rm` returns only after the daemon removes the container, which can
+outlast the client's deadline on a busy disk although the probe has finished. The
+probe prints one JSON object as its last step, so a complete, valid object from a
+timed-out client is accepted as that sample's reading and needs no fallback. Partial,
+repeated or invalid output is still a failed acquisition. If cleanup is unresolved,
+the record is retained and the next tick settles it before probing.
+Docker also writes each invocation's container ID to a private
+`dependency-probe.<owner>.cid` file once its create request finishes. A valid ID proves
+that nothing can register later, so one definitive absence ends custody on that
+recovery-only tick. A missing, partial, shared or aliased ID file proves nothing.
+Probes run at 0.5 CPU; at 0.1 CPU client startup alone used over five seconds.
+An invocation without a recorded ID that never becomes visible stays held until its absence
 has been seen on timer ticks spanning ten minutes; absence is never recorded as
 successful cleanup. Definitive absence means a "No such container" answer for the
 exact name plus a successful, empty owner-label listing. The first tick that sees
