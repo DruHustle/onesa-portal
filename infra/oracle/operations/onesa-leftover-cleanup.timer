@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly removal of old release leftovers
+
+[Timer]
+OnCalendar=Sun *-*-* 05:30:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=onesa-leftover-cleanup.service
+
+[Install]
+WantedBy=timers.target

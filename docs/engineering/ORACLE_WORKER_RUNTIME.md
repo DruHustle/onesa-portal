@@ -176,6 +176,30 @@ drop-ins also run these jobs one at a time in a low-priority slice.
 
 The AI and Robot profiles are retired; other recovery jobs cover both products.
 
+### Weekly cleanup of release leftovers
+
+`onesa-leftover-cleanup.timer` runs `leftover_cleanup.py`, installed as
+`/usr/local/sbin/onesa-leftover-cleanup`, every Sunday at 05:30 UTC. It removes four
+kinds of folder: release test output with a run identifier, PasoFi release and working
+copies, and replaced Factory downloads. The rules at the top of the file are the full
+list; nothing else on the server can be removed.
+
+A folder stays when any of these is true:
+
+- It is newer than 30 days, counted from when it was put on the server.
+- It is one of the newest two PasoFi releases or Factory downloads.
+- It holds a database copy, key or saved setting. Factory downloads may hold a copy of
+  the settings they replaced.
+- A container, mount or process uses it, or a setting, service, tool, rollback record or
+  any other folder that stays mentions it.
+
+The run removes nothing when it cannot read one of those places, or when it finds more
+than 12 GB or 150 folders. A failed run sends one alert, under the name
+`pasofi-server-cleanup` because the shared sender only accepts PasoFi names. Without
+`--apply` the command only reports. Each removal is recorded in
+`/var/lib/onesa/leftover-cleanup/history.jsonl`; a removed folder cannot be restored.
+Old container images are not covered.
+
 [Open the protected guide](https://docs.internal.onesa.eu/docs/ecosystem/PORTAL_WORKER_RUNTIME).
 Access requires Onesa Identity and permission to read this document.
 
