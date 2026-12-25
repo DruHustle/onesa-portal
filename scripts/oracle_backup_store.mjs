@@ -5,20 +5,22 @@ import {S3Client,PutObjectCommand,GetObjectCommand,ListObjectsV2Command,DeleteOb
 const MAX=64*1024*1024,PREFIX='.onesa-portal-backups/v1/';
 // Matches the retention operated on the VM since November 2026 (90 days).
 const RETENTION_DAYS = 90;
-const MINIMUM_PORTAL_ARCHIVES = 3;
+const MINIMUM_ARCHIVES = 3;
 const PORTAL_ARCHIVE = /^\.onesa-portal-backups\/v1\/[a-f0-9]{32}\.json$/;
-function olderPortalArchives(entries, currentObject, now) {
+// Daily product archives. A product missing here keeps every archive it has.
+const PRODUCT_RETENTION_DAYS = {farmer: 30, security: 30};
+function olderArchives(entries, currentObject, now, archive, retentionDays) {
  const timestamps = new Map();
  for (const {Key, LastModified} of entries) {
-  if (Key === currentObject || !PORTAL_ARCHIVE.test(Key) || !(LastModified instanceof Date)) continue;
+  if (Key === currentObject || !archive.test(Key) || !(LastModified instanceof Date)) continue;
   const timestamp = LastModified.valueOf();
   if (!Number.isFinite(timestamp)) continue;
   timestamps.set(Key, Math.max(timestamp, timestamps.get(Key) ?? timestamp));
  }
  const eligible = [...timestamps].sort((left, right) =>
   right[1] - left[1] || left[0].localeCompare(right[0]));
- const cutoff = now - RETENTION_DAYS * 86400000;
- return eligible.slice(MINIMUM_PORTAL_ARCHIVES - 1)
+ const cutoff = now - retentionDays * 86400000;
+ return eligible.slice(MINIMUM_ARCHIVES - 1)
   .filter(([, timestamp]) => timestamp < cutoff)
   .map(([key]) => key);
 }
@@ -34,11 +36,20 @@ try{
   const {sealDatabaseSnapshot}=await import('./oracle_backup_payload.mjs');
   const sealed=sealDatabaseSnapshot(input,fs.readFileSync('/recovery/public.pem'));
   const prefix='.onesa-database-backups/v1/'+input.product+'/';
-  let token,total=0,pages=0;do{const page=await s3.send(new ListObjectsV2Command({Bucket:bucket,Prefix:prefix,ContinuationToken:token}));for(const item of page.Contents||[])total+=Number(item.Size||0);token=page.NextContinuationToken;require(++pages<=10);}while(token);
+  let token,total=0,pages=0;const listed=[];do{const page=await s3.send(new ListObjectsV2Command({Bucket:bucket,Prefix:prefix,ContinuationToken:token}));for(const item of page.Contents||[]){total+=Number(item.Size||0);listed.push(item);}token=page.NextContinuationToken;require(++pages<=10);}while(token);
   require(total+sealed.body.length<=64*1024*1024);
   await s3.send(new PutObjectCommand({Bucket:bucket,Key:sealed.object,Body:sealed.body,IfNoneMatch:'*',ServerSideEncryption:'AES256',ContentType:'application/json'}));
   require(digest(await get(sealed.object))===digest(sealed.body));
-  console.log(JSON.stringify({passed:true,product:input.product,id:input.id,object_key:sealed.object,ciphertext_sha256:digest(sealed.body),snapshot_sha256:sealed.meta.snapshot_sha256,key_id:sealed.meta.key_id,database_tables:input.manifest.length,off_instance_storage_verified:true,expired_archives_removed:0,retention:'NO_AUTOMATIC_DELETION_PENDING_APPROVED_POLICY'}));
+  // Expire only after the new archive has been read back.
+  const days=Object.hasOwn(PRODUCT_RETENTION_DAYS,input.product)?PRODUCT_RETENTION_DAYS[input.product]:null;
+  const archive=new RegExp('^'+prefix.replaceAll('.','\\.')+'[a-f0-9]{32}\\.json$');
+  let removed=0;
+  if(days)for(const key of olderArchives(listed,sealed.object,Date.now(),archive,days)){
+   await s3.send(new DeleteObjectCommand({Bucket:bucket,Key:key}));
+   removed++;
+  }
+  const retention=days?{retention_days:days,retention_minimum_archives:MINIMUM_ARCHIVES}:{retention:'NO_AUTOMATIC_DELETION_PENDING_APPROVED_POLICY'};
+  console.log(JSON.stringify({passed:true,product:input.product,id:input.id,object_key:sealed.object,ciphertext_sha256:digest(sealed.body),snapshot_sha256:sealed.meta.snapshot_sha256,key_id:sealed.meta.key_id,database_tables:input.manifest.length,off_instance_storage_verified:true,expired_archives_removed:removed,...retention}));
  }else if(input.action==='backup'){
   require(/^[a-f0-9]{32}$/.test(input.id)&&Array.isArray(input.files)&&input.files.length<=1000);
   const dump=Buffer.from(input.dump,'base64');require(dump.subarray(0,5).toString()==='PGDMP'&&dump.length<MAX);
@@ -55,13 +66,13 @@ try{
   require(digest(await get(object))===digest(body));
   let token,listed=[],pages=0;do{const page=await s3.send(new ListObjectsV2Command({Bucket:bucket,Prefix:PREFIX,ContinuationToken:token}));listed.push(...(page.Contents||[]));token=page.NextContinuationToken;require(++pages<10);}while(token);
   let removed = 0;
-  for (const key of olderPortalArchives(listed, object, Date.now())) {
+  for (const key of olderArchives(listed, object, Date.now(), PORTAL_ARCHIVE, RETENTION_DAYS)) {
    await s3.send(new DeleteObjectCommand({Bucket:bucket,Key:key}));
    removed++;
   }
-  console.log(JSON.stringify({passed:true,id:input.id,object_key:object,ciphertext_sha256:digest(body),dump_sha256:digest(dump),object_count:objects.length,source_bytes:total,key_id:keyId,retention_days:RETENTION_DAYS,retention_minimum_archives:MINIMUM_PORTAL_ARCHIVES,expired_archives_removed:removed,off_instance_storage_verified:true}));
+  console.log(JSON.stringify({passed:true,id:input.id,object_key:object,ciphertext_sha256:digest(body),dump_sha256:digest(dump),object_count:objects.length,source_bytes:total,key_id:keyId,retention_days:RETENTION_DAYS,retention_minimum_archives:MINIMUM_ARCHIVES,expired_archives_removed:removed,off_instance_storage_verified:true}));
  }else if(input.action==='read'){
-  require(new RegExp('^'+PREFIX.replaceAll('.','\\.')+'(?:[a-f0-9]{32}\\.json|keys/[a-f0-9]{64}\\.enc)$').test(input.key)||/^\.onesa-database-backups\/v1\/(?:ai|robot)\/[a-f0-9]{32}\.json$/.test(input.key));
+  require(new RegExp('^'+PREFIX.replaceAll('.','\\.')+'(?:[a-f0-9]{32}\\.json|keys/[a-f0-9]{64}\\.enc)$').test(input.key)||/^\.onesa-database-backups\/v1\/(?:ai|robot|farmer|security)\/[a-f0-9]{32}\.json$/.test(input.key));
   const bytes=await get(input.key);
   await new Promise((resolve,reject)=>process.stdout.write(bytes,error=>error?reject(error):resolve()));
  }else if(input.action==='escrow'){
