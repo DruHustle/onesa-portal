@@ -363,19 +363,19 @@ class IntranetOverlayTests(unittest.TestCase):
         overlay.assert_called_once_with(self.plan, self.item)
 
     def test_only_the_pinned_secret_folder_is_not_a_release_operation(self):
-        worker.previous_operations(self.plan)
+        worker.previous_operations(self.binding, self.plan)
         other = self.secret.parent.with_name("intranet-" + "b" * 40)
         other.mkdir()
         with self.assertRaises(ValueError):
-            worker.previous_operations(self.plan)
+            worker.previous_operations(self.binding, self.plan)
         other.rmdir()
         (self.secret.parent / "request.json").write_text("{}")
         with self.assertRaises(ValueError):
-            worker.previous_operations(self.plan)
+            worker.previous_operations(self.binding, self.plan)
         (self.secret.parent / "request.json").unlink()
         self.plan["runtime"]["mounts"].pop(2)
         with self.assertRaises(ValueError):
-            worker.previous_operations(self.plan)
+            worker.previous_operations(self.binding, self.plan)
 
 
 class PreservedWorkloadTests(unittest.TestCase):
@@ -630,7 +630,7 @@ class JournalTests(unittest.TestCase):
             r, "verify_historical_operation", side_effect=r.Refused("PREVIOUS_NOT_ACCEPTED")
         ) as verify:
             with self.assertRaisesRegex(r.Refused, "PREVIOUS_NOT_ACCEPTED"):
-                worker.previous_operations(self.plan)
+                worker.previous_operations(self.binding, self.plan)
             self.assertTrue(verify.call_args.kwargs["require_accepted"])
 
 

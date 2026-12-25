@@ -732,7 +732,65 @@ def deployment_folder(operation):
     return ROOT / "deployments" / common.identifier(operation)
 
 
-def previous_operations(plan):
+def closed_request(path, request, releases, plan):
+    """A completed request that was never accepted needs the owner's signed closure.
+
+    It stays unaccepted and cannot be repeated. Missing, failed and interrupted
+    provider outcomes remain blocking, and so does a release that still runs.
+    """
+    binding, current = request["binding"], releases[0][0]
+    r.require(
+        current["candidate_commit"] != binding["candidate_commit"]
+        and current["source_tree"] != binding["source_tree"]
+        and plan["baseline"][TARGET]["image"] != binding["artifact_digest"],
+        "PREVIOUS_API_RELEASE_NOT_REPLACED",
+    )
+    result = path / "provider-command-result.json"
+    r.require(
+        result.exists()
+        and r.canonical(r.read(result))
+        == r.canonical({"returncode": 0, "automatic_retry": False}),
+        "PREVIOUS_API_PROVIDER_OUTCOME_UNRESOLVED",
+    )
+    records = r.verify_historical_operation(
+        binding,
+        path.name,
+        request["verifier_store"],
+        require_accepted=False,
+        current_store=plan["verifier_store"],
+    )
+    intent = next(item for item in records if item["id"] == path.name)
+    r.require(
+        request["context"]
+        == {"operation_id": path.name, "authorization_id": intent["parent"]}
+        and request["request_budget"] == 1
+        and request["automatic_retry"] is False
+        and r.sha(r.private(path / "api-override.json")) == request["override_sha256"],
+        "PREVIOUS_API_REQUEST_IDENTITY_CHANGED",
+    )
+    details = {
+        "operation_id": path.name,
+        "verifier_store": request["verifier_store"],
+        "request_sha256": r.sha(r.private(path / "request.json")),
+        "provider_result_sha256": r.sha(r.private(result)),
+        "outcome": "COMPLETED_NEVER_ACCEPTED",
+    }
+    for owner_binding, store in releases:
+        closure = r.verify_closure(
+            owner_binding, store, details, current_store=plan["verifier_store"]
+        )
+        if closure is not None:
+            r.require(
+                dt.datetime.fromisoformat(intent["issued_at"])
+                < dt.datetime.fromisoformat(closure["issued_at"])
+                <= r.now(),
+                "API_CLOSURE_CHRONOLOGY",
+            )
+            return
+    raise r.Refused("SIGNED_API_CLOSURE_REQUIRED")
+
+
+def previous_operations(binding, plan):
     parent = ROOT / "deployments"
     secret = intranet_secret(plan["runtime"])
     if not parent.exists():
@@ -740,6 +798,8 @@ def previous_operations(plan):
     r.private(parent, directory=True)
     paths = list(parent.iterdir())
     r.require(len(paths) < 1000, "API_DEPLOYMENT_HISTORY_BOUND")
+    # A closure counts when signed for this release or for a later accepted one.
+    releases, unaccepted = [(binding, plan["verifier_store"])], []
     for path in paths:
         r.private(path, directory=True)
         if (
@@ -759,9 +819,18 @@ def previous_operations(plan):
             and request["context"]["operation_id"] == path.name,
             "API_PREVIOUS_OPERATION_SCOPE",
         )
-        r.verify_historical_operation(request["binding"], path.name,
-                                      request["verifier_store"], require_accepted=True,
-                                      current_store=plan["verifier_store"])
+        try:
+            r.verify_historical_operation(request["binding"], path.name,
+                                          request["verifier_store"], require_accepted=True,
+                                          current_store=plan["verifier_store"])
+        except r.Refused as error:
+            if str(error) != "ACCEPTED_API_VERIFICATION_REQUIRED":
+                raise
+            unaccepted.append((path, request))
+        else:
+            releases.append((request["binding"], request["verifier_store"]))
+    for path, request in unaccepted:
+        closed_request(path, request, releases, plan)
 
 
 def production_probe(binding, plan, context, records, target, observer_tool=None):
@@ -877,7 +946,7 @@ def deploy(binding, plan, context, folder, records):
     with component_lock():
         target = deployment_folder(context["operation_id"])
         r.require(not target.exists(), "API_OPERATION_EXISTS_INSPECT_ONLY")
-        previous_operations(plan)
+        previous_operations(binding, plan)
         retained(plan)
         workflows.verify_application(binding, plan, folder)
         effective_environment(binding, plan)

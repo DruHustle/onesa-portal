@@ -1556,7 +1556,18 @@ repository name `DruHustle/onesa-company-portal`, with its former folder names.
 New plans, contexts and deployments still refuse that name. A system update
 replaces the OpenSSL an old installation pinned, so every old signature is
 checked again with the OpenSSL pinned by the commissioned installation that is
-running now. Unaccepted, revoked or altered releases still block. Run
+running now. Unaccepted, revoked or altered releases still block.
+
+One API case has a signed way out: a request that completed but was never
+accepted and no longer runs. The owner signs `close-previous` in the new
+installation, naming that request's folder with `--previous` and an unexpired
+context, qualification or authorization of the new release with `--record`. An
+older installation cannot sign this itself once its OpenSSL pin is outdated, and
+`revoke` would add a lasting maintenance hold. The closure pins the exact
+request and provider-result bytes. The API adapter checks the original
+signatures, those bytes and the closure again, and refuses failed, interrupted
+or still-running releases. The old request stays unaccepted. The closure keeps
+counting for later releases once the release that signed it is accepted. Run
 `python3 -m unittest discover -s scripts/release -p 'test_oracle_portal_history.py'`.
 
 Run the complete release suite and the five affected Node suites:

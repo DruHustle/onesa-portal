@@ -7,9 +7,11 @@ no provider is contacted and the reader never opens an issuing Store.
 import copy
 import json
 import os
+import sqlite3
 import stat
 import subprocess
 import unittest
+from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
@@ -46,14 +48,28 @@ class HistoricalJournalTests(unittest.TestCase):
         repository=portal.FORMER_REPOSITORY,
         folder=None,
         accepted=True,
+        base=None,
     ):
-        """One accepted old release, a newer installation and an updated OpenSSL."""
+        """One old release, a newer installation and an updated OpenSSL.
+
+        With base, the release joins the history and installations of base.
+        """
         fixture = owner_fixture.OwnerStoreTests()
         fixture.setUp()
         self.addCleanup(fixture.doCleanups)
         fixture.store.db.close()
         root = fixture.root
+        fixture.current_policy = copy.deepcopy(fixture.policy)
+        fixture.next_binding = {
+            **copy.deepcopy(fixture.binding),
+            "candidate_commit": "7" * 40,
+            "source_tree": "8" * 40,
+            "artifact_digest": "sha256:" + "6" * 64,
+        }
+        fixture.roots = [root, *(base.roots if base else [])]
         fixture.binding.update(repository=repository, component=component)
+        if base:
+            fixture.binding["artifact_digest"] = "sha256:" + "4" * 64
         # Old installations lack helpers that were added later.
         mapping = {
             local: upstream
@@ -67,7 +83,7 @@ class HistoricalJournalTests(unittest.TestCase):
             "onesa-company-portal-frontend" if former else "onesa-portal-frontend"
         )
         for name in ("src/config/products.ts", "src/components/home-products.tsx"):
-            files[folder + "/" + name] = b"// retained synthetic source\n"
+            files[folder + "/" + name] = b"// synthetic " + str(uuid4()).encode()
         archive = root / "retained-source.tar"
         source = root / "source"
         source.mkdir(mode=0o700)
@@ -81,7 +97,8 @@ class HistoricalJournalTests(unittest.TestCase):
             "source_tree": tree,
             "source_sha256": portal.sha(archive),
         }
-        installations = root / "installations"
+        installations = base.installations if base else root / "installations"
+        fixture.installations = installations
         directory = installations / ("portal-" + component + "-" + tree)
         (directory / "runners").mkdir(mode=0o700, parents=True)
         for path in (installations, directory):
@@ -126,9 +143,15 @@ class HistoricalJournalTests(unittest.TestCase):
             },
         )
         fixture.commission_fixture()
+        if base:
+            registry = json.loads(fixture.anchor.read_bytes())
+            older = json.loads(base.anchor.read_bytes())
+            registry["installations"].update(older["installations"])
+            write_fixture(fixture.anchor, registry)
         fixture.store = fixture.open()
         self.addCleanup(fixture.store.db.close)
         fixture.directory = directory
+        fixture.journal = base.journal if base else root / "journal"
         self.sign(fixture, accepted=accepted)
 
         # The system update came after that release was signed.
@@ -142,7 +165,8 @@ class HistoricalJournalTests(unittest.TestCase):
             # Only root ownership is synthetic; type, mode and alias rules are real.
             path = Path(path)
             portal.require(
-                path == root or root in path.parents, "FIXTURE_CUSTODY_SCOPE"
+                any(item in [path, *path.parents] for item in fixture.roots),
+                "FIXTURE_CUSTODY_SCOPE",
             )
             portal.require(not path.is_symlink(), "CUSTODY_PATH_ALIAS")
             info = path.stat()
@@ -198,49 +222,97 @@ class HistoricalJournalTests(unittest.TestCase):
         if accepted:
             store.put("production-verification", binding, {}, parent=parent)
         fixture.operation = parent
-        fixture.journal = fixture.root / "journal"
-        path = fixture.journal / "deployments" / parent
+        fixture.authorization = records["authorization"]["id"]
+        path = fixture.path = fixture.journal / "deployments" / parent
         path.mkdir(mode=0o700, parents=True)
         for item in (path.parent, fixture.journal):
             item.chmod(0o700)
+        override = path / (binding["component"] + "-override.json")
+        write_fixture(override, {"services": {}})
         write_fixture(
             path / "request.json",
             {
                 "binding": binding,
-                "context": {"operation_id": parent},
+                "context": {
+                    "operation_id": parent,
+                    "authorization_id": fixture.authorization,
+                },
                 "verifier_store": str(fixture.root),
+                "request_budget": 1,
+                "automatic_retry": False,
+                "override_sha256": portal.sha(override),
             },
+        )
+        write_fixture(
+            path / "provider-command-result.json",
+            {"returncode": 0, "automatic_retry": False},
         )
 
     def commission_current(self, fixture, verifier):
         store = fixture.root / "current-store"
         store.mkdir(mode=0o700)
-        fixture.current = store
-        for name in ("public.pem", "records.sqlite"):
-            (store / name).write_bytes(b"synthetic " + name.encode())
-            (store / name).chmod(0o600)
-        write_fixture(store / "policy.json", {"schema_version": 1})
+        fixture.current, fixture.verifier = store, verifier
+        subprocess.run(
+            [owner.OPENSSL, "genpkey", "-algorithm", "ED25519", "-out"]
+            + [str(store / "signing.pem")],
+            check=True,
+            capture_output=True,
+        )
+        (store / "public.pem").write_bytes(
+            subprocess.check_output(
+                [owner.OPENSSL, "pkey", "-in", str(store / "signing.pem"), "-pubout"]
+            )
+        )
+        write_fixture(store / "policy.json", fixture.current_policy)
+        db = sqlite3.connect(store / "records.sqlite")
+        db.executescript(owner_fixture.SCHEMA)
+        db.close()
+        for path in store.iterdir():
+            path.chmod(0o600)
         trust = {
             "installation_id": str(uuid4()),
             "key_id": portal.sha(store / "public.pem"),
             "verifier_sha256": portal.sha(verifier),
             "policy_sha256": portal.sha(store / "policy.json"),
             "openssl_sha256": portal.sha(portal.OPENSSL),
+            "runner_root": str(fixture.root),
         }
         write_fixture(store / "trust.json", trust)
         registry = json.loads(fixture.anchor.read_bytes())
         registry["installations"][str(store)] = {**trust, "active": True}
         write_fixture(fixture.anchor, registry)
 
-    def history(self, fixture):
-        module = MODULES[fixture.binding["component"]]
-        plan = {"verifier_store": str(fixture.current), "runtime": {"mounts": []}}
+    def current_store(self, fixture, **options):
+        with patch.object(owner, "__file__", str(fixture.verifier)):
+            store = owner.Store(
+                fixture.current, owner_fixture.CI(), uid=os.getuid(), **options
+            )
+        self.addCleanup(store.db.close)
+        return store
+
+    def close(self, fixture, *, binding=None, path=None):
+        store = self.current_store(fixture)
+        context = store.put("context", binding or fixture.next_binding, {})["record"]
+        closure = store.close_previous(context["id"], path or fixture.path)["record"]
+        return store, closure
+
+    def history(self, fixture, *, binding=None, image="sha256:" + "5" * 64):
+        component = fixture.binding["component"]
+        module = MODULES[component]
+        plan = {
+            "verifier_store": str(fixture.current),
+            "runtime": {"mounts": []},
+            "baseline": {module.TARGET: {"image": image}},
+        }
+        arguments = (plan,)
+        if component == "api":
+            arguments = (binding or fixture.next_binding, plan)
         with (
             patch.object(module, "ROOT", fixture.journal),
             patch.object(owner, "Store", side_effect=AssertionError("issuing Store")),
             patch.object(portal, "docker", side_effect=AssertionError("provider")),
         ):
-            module.previous_operations(plan)
+            module.previous_operations(*arguments)
 
     def change(self, path, **values):
         value = json.loads(path.read_bytes())
@@ -297,13 +369,14 @@ class HistoricalJournalTests(unittest.TestCase):
                 self.history(fixture)
 
     def test_unaccepted_or_revoked_release_still_blocks(self):
-        for component in MODULES:
+        for component, code in [
+            ("api", "SIGNED_API_CLOSURE_REQUIRED"),
+            ("worker", "ACCEPTED_API_VERIFICATION_REQUIRED"),
+        ]:
             fixture = self.fixture(component, accepted=False)
             with (
                 self.subTest(component=component),
-                self.assertRaisesRegex(
-                    portal.Refused, "ACCEPTED_API_VERIFICATION_REQUIRED"
-                ),
+                self.assertRaisesRegex(portal.Refused, code),
             ):
                 self.history(fixture)
         fixture = self.fixture()
@@ -388,6 +461,180 @@ class HistoricalJournalTests(unittest.TestCase):
             self.assertRaisesRegex(portal.Refused, "PORTAL_COMPONENT_REPOSITORY"),
         ):
             scanner.previous_operations()
+
+    def test_signed_closure_releases_one_completed_unaccepted_api_request(self):
+        fixture = self.fixture(accepted=False)
+        with self.assertRaisesRegex(portal.Refused, "SIGNED_API_CLOSURE_REQUIRED"):
+            self.history(fixture)
+        ledger = portal.sha(fixture.root / "records.sqlite")
+        _, closure = self.close(fixture)
+        self.assertEqual(closure["details"]["outcome"], "COMPLETED_NEVER_ACCEPTED")
+        self.history(fixture)
+        # The old request is neither accepted, repeated nor revoked.
+        self.assertEqual(portal.sha(fixture.root / "records.sqlite"), ledger)
+        self.assertEqual(
+            fixture.store.db.execute("SELECT state FROM deployments").fetchall(),
+            [("request-recorded",)],
+        )
+
+    def test_closure_names_exact_files_and_a_replaced_release(self):
+        fixture = self.fixture(accepted=False)
+        self.close(fixture)
+        self.history(fixture)
+        result = fixture.path / "provider-command-result.json"
+        request = fixture.path / "request.json"
+        for path, value, code in [
+            (result, {"returncode": 1, "automatic_retry": False}, "OUTCOME"),
+            (result, {"returncode": False, "automatic_retry": False}, "OUTCOME"),
+            (result, {"returncode": 0, "automatic_retry": True}, "OUTCOME"),
+            (result, {"state": "TIMED_OUT_OUTCOME_UNCERTAIN"}, "OUTCOME"),
+            (result, None, "OUTCOME"),
+            (
+                fixture.path / "api-override.json",
+                {"services": {"other": {}}},
+                "PREVIOUS_API_REQUEST_IDENTITY_CHANGED",
+            ),
+            (
+                request,
+                {**portal.read(request), "request_budget": 2},
+                "PREVIOUS_API_REQUEST_IDENTITY_CHANGED",
+            ),
+            (
+                request,
+                {**portal.read(request), "note": "added later"},
+                "SIGNED_API_CLOSURE_REQUIRED",
+            ),
+        ]:
+            original = path.read_bytes()
+            path.unlink() if value is None else write_fixture(path, value)
+            with self.subTest(value=value), self.assertRaisesRegex(portal.Refused, code):
+                self.history(fixture)
+            path.write_bytes(original)
+            path.chmod(0o600)
+        with self.assertRaisesRegex(portal.Refused, "RELEASE_NOT_REPLACED"):
+            self.history(fixture, image=fixture.binding["artifact_digest"])
+        for key in ("candidate_commit", "source_tree"):
+            same = {**fixture.next_binding, key: fixture.binding[key]}
+            with self.assertRaisesRegex(portal.Refused, "RELEASE_NOT_REPLACED"):
+                self.history(fixture, binding=same)
+
+    def test_revoked_foreign_or_altered_closure_does_not_count(self):
+        fixture = self.fixture(accepted=False)
+        store, closure = self.close(
+            fixture, binding={**fixture.next_binding, "build_sha256": "2" * 64}
+        )
+        with self.assertRaisesRegex(portal.Refused, "SIGNED_API_CLOSURE_REQUIRED"):
+            self.history(fixture)
+        store, closure = self.close(fixture)
+        self.history(fixture)
+        for identity, code in [
+            (closure["id"], "SIGNED_API_CLOSURE_REQUIRED"),
+            (closure["parent"], "MISSING_OR_REVOKED"),
+        ]:
+            store.db.execute("UPDATE records SET revoked=1 WHERE id=?", (identity,))
+            with self.subTest(code=code), self.assertRaisesRegex(portal.Refused, code):
+                self.history(fixture)
+            store.db.execute("UPDATE records SET revoked=0 WHERE id=?", (identity,))
+        row = store.db.execute(
+            "SELECT envelope FROM records WHERE id=?", (closure["id"],)
+        ).fetchone()[0]
+        envelope = json.loads(row)
+        envelope["record"]["expires_at"] = envelope["record"]["issued_at"]
+        store.db.execute(
+            "UPDATE records SET envelope=? WHERE id=?",
+            (portal.canonical(envelope).decode(), closure["id"]),
+        )
+        with self.assertRaisesRegex(portal.Refused, "PINNED_COMMAND_FAILED"):
+            self.history(fixture)
+
+    def test_closure_cannot_hide_a_damaged_old_release(self):
+        fixture = self.fixture(accepted=False)
+        self.close(fixture)
+        fixture.store.db.execute(
+            "UPDATE records SET envelope=replace(envelope,'\"details\":{}','\"details\":{\"x\":1}') WHERE kind='qualification'"
+        )
+        with self.assertRaisesRegex(portal.Refused, "PINNED_COMMAND_FAILED"):
+            self.history(fixture)
+
+    def test_closure_stays_valid_only_through_a_later_accepted_release(self):
+        for accepted in (True, False):
+            older = self.fixture(accepted=False)
+            later = self.fixture(repository=CURRENT, accepted=accepted, base=older)
+            context = later.store.put("context", later.binding, {})["record"]["id"]
+            later.store.close_previous(context, older.path)
+            with self.subTest(accepted=accepted):
+                if accepted:
+                    self.history(later)
+                else:
+                    with self.assertRaisesRegex(
+                        portal.Refused, "SIGNED_API_CLOSURE_REQUIRED"
+                    ):
+                        self.history(later)
+
+    def test_owner_tool_closes_only_a_completed_older_api_request(self):
+        fixture = self.fixture(accepted=False)
+        store = self.current_store(fixture)
+        context = store.put("context", fixture.next_binding, {})["record"]["id"]
+        request = fixture.path / "request.json"
+        original = portal.read(request)
+        for changed in [
+            {"verifier_store": str(fixture.current)},
+            {"binding": {**original["binding"], "component": "worker"}},
+            {"binding": {**original["binding"], "target_environment": "staging"}},
+            {"context": {**original["context"], "operation_id": str(uuid4())}},
+        ]:
+            write_fixture(request, {**original, **changed})
+            with self.subTest(changed=list(changed)), self.assertRaises(owner.Rejected):
+                store.close_previous(context, fixture.path)
+        write_fixture(request, original)
+        result = fixture.path / "provider-command-result.json"
+        for value in [
+            {"returncode": 1, "automatic_retry": False},
+            {"state": "TIMED_OUT_OUTCOME_UNCERTAIN", "automatic_retry": False},
+        ]:
+            write_fixture(result, value)
+            with self.subTest(value=value), self.assertRaises(owner.Rejected):
+                store.close_previous(context, fixture.path)
+        write_fixture(result, {"returncode": 0, "automatic_retry": False})
+        request.chmod(0o644)
+        with self.assertRaises(owner.Rejected):
+            store.close_previous(context, fixture.path)
+        request.chmod(0o600)
+        intent = store.put("deployment-intent", fixture.next_binding, {})["record"]["id"]
+        for record in (intent, str(uuid4())):
+            with self.assertRaises(owner.Rejected):
+                store.close_previous(record, fixture.path)
+        late = self.current_store(
+            fixture, clock=lambda: owner.timestamp() + timedelta(hours=2)
+        )
+        with self.assertRaisesRegex(owner.Rejected, "expired"):
+            late.close_previous(context, fixture.path)
+        count = "SELECT count(*) FROM records WHERE kind='previous-operation-closure'"
+        self.assertEqual(store.db.execute(count).fetchone()[0], 0)
+        store.close_previous(context, fixture.path)
+        self.assertEqual(store.db.execute(count).fetchone()[0], 1)
+
+    def test_closure_phase_is_not_a_release_invocation(self):
+        for phase in ("closure", "unknown"):
+            with self.assertRaisesRegex(portal.Refused, "RUNNER_PHASE_SCOPE"):
+                portal.verify_invocation(
+                    {}, {"closure_id": str(uuid4())}, phase, {}, dependency=True
+                )
+
+    def test_command_line_takes_the_older_folder_for_closing_only(self):
+        for arguments in (
+            ["revoke", "--record", str(uuid4()), "--previous", "/synthetic"],
+            ["close-previous", "--record", str(uuid4())],
+        ):
+            with (
+                self.subTest(action=arguments[0]),
+                patch("sys.argv", ["oracle_owner.py", *arguments, "--store", "/none"]),
+                patch.object(owner.os, "geteuid", return_value=0),
+                patch.dict(os.environ, {"GITHUB_ACTIONS": ""}),
+                patch.object(owner, "Store", side_effect=AssertionError("opened")),
+                self.assertRaisesRegex(owner.Rejected, "close-previous only"),
+            ):
+                owner.main()
 
 
 if __name__ == "__main__":

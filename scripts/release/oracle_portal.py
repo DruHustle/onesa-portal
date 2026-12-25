@@ -22,6 +22,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from contextlib import closing
 from pathlib import Path
 from uuid import UUID
 
@@ -656,6 +657,10 @@ def historical_verifier(binding, store, trust):
     return verifier
 
 
+# Signed by a newer installation about one completed, never accepted request.
+CLOSURE = "previous-operation-closure"
+
+
 def commissioned_trust(store):
     """Return the trust record of one commissioned installation."""
     for name in ["trust.json", "public.pem", "policy.json", "records.sqlite"]:
@@ -684,16 +689,17 @@ def verify_historical_operation(binding, operation_id, store, *, require_accepte
                                 current_store=None):
     """Only inspect retained shared journals; this entry point issues no authority.
 
-    The scanner alone may inspect a completed, explicitly revoked request before
-    its separate exact provider-result and signed-revocation checks. Current
-    staging/deployment invocations always retain the current verifier pin.
+    The scanner may inspect a completed, explicitly revoked request, and the API
+    a completed, never accepted one, before their separate exact provider-result
+    and signed-disposition checks. Current staging/deployment invocations always
+    retain the current verifier pin.
 
     A system update replaces the OpenSSL that an older installation pinned. With
     current_store, every old signature is checked again with the OpenSSL pinned
     by the commissioned installation that is running now.
     """
     require(type(require_accepted) is bool
-            and (require_accepted or binding.get("component") == "scanner"),
+            and (require_accepted or binding.get("component") in {"api", "scanner"}),
             "HISTORICAL_ACCEPTANCE_SCOPE")
     return _verify_invocation(
         binding, {"operation_id": operation_id, "read_only": True}, "production",
@@ -702,7 +708,32 @@ def verify_historical_operation(binding, operation_id, store, *, require_accepte
     )
 
 
+def verify_closure(binding, store, details, *, current_store):
+    """Return the owner's signed closure of one exact older request, or None."""
+    store = private(Path(store), directory=True)
+    ledger = private(store / "records.sqlite")
+    with closing(
+        sqlite3.connect("file:" + str(ledger) + "?mode=ro", uri=True, timeout=20)
+    ) as db:
+        rows = db.execute(
+            "SELECT id,envelope FROM records WHERE kind=? AND revoked=0 "
+            "ORDER BY sequence LIMIT 1001", (CLOSURE,),
+        ).fetchall()
+    require(len(rows) <= 1000, "CLOSURE_HISTORY_BOUND")
+    older = str(store) != str(current_store)
+    for identifier, envelope in rows:
+        found = json.loads(envelope)["record"]
+        if found["binding"] == binding and found["details"] == details:
+            return _verify_invocation(
+                binding, {"closure_id": identifier}, "closure",
+                {"verifier_store": store}, dependency=True, historical_custody=older,
+                current_store=current_store if older else None,
+            )[0]
+    return None
+
+
 def verify_invocation(binding, context, phase, plan, *, dependency=False):
+    require(phase in CHECKS, "RUNNER_PHASE_SCOPE")
     return _verify_invocation(binding, context, phase, plan, dependency=dependency)
 
 
@@ -730,6 +761,9 @@ def _verify_invocation(binding, context, phase, plan, *, dependency=False,
             and context["before_deployment"] is True,
             "OPERATIONS_SIGNED_INVOCATION_ONLY",
         )
+    elif phase == "closure":
+        require(set(context) == {"closure_id"} and dependency is True,
+                "SIGNED_CLOSURE_ONLY")
     else:
         raise Refused("RUNNER_PHASE_SCOPE")
     store = private(Path(plan["verifier_store"]), directory=True)
@@ -830,7 +864,7 @@ def _verify_invocation(binding, context, phase, plan, *, dependency=False,
         return r
 
     try:
-        historical = phase == "production"
+        historical = phase in {"production", "closure"}
         if "operation_id" in context:
             if dependency:
                 child = db.execute(
@@ -863,6 +897,8 @@ def _verify_invocation(binding, context, phase, plan, *, dependency=False,
                     row[1] == context["authorization_id"] and op["parent"] == row[1],
                     "AUTHORIZATION_OPERATION_MISMATCH",
                 )
+        elif "closure_id" in context:
+            record(context["closure_id"], CLOSURE, historical)
         elif "context_id" in context:
             r = record(context["context_id"], "context")
             state = db.execute(
