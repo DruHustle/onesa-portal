@@ -28,6 +28,40 @@ export function sealDatabaseSnapshot(input,publicKey,now=new Date()){
  return {object:`.onesa-database-backups/v1/${input.product}/${input.id}.json`,body:Buffer.from(JSON.stringify(sealed)),meta};
 }
 
+// One uploaded file per object: a JSON header line, then the ciphertext and its tag.
+const MAX_FILE=16*1024*1024;
+export const FILE_KEY=/^[0-9a-f-]{36}\/[0-9a-f-]{36}-[0-9a-f]{64}$/;
+const sha256=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
+const oaep=key=>({key,oaepHash:'sha256',padding:crypto.constants.RSA_PKCS1_OAEP_PADDING});
+export function sealFile(product,key,bytes,publicKey,now=new Date()){
+ // A product names each file after its own SHA-256, so the name proves the content.
+ if(!FILE_KEY.test(key)||!bytes.length||bytes.length>MAX_FILE||sha256(bytes)!==key.slice(-64))throw Error('Invalid uploaded file');
+ const publicObject=crypto.createPublicKey(publicKey);
+ if(publicObject.asymmetricKeyType!=='rsa'||publicObject.asymmetricKeyDetails.modulusLength<2048)throw Error('RSA recovery key required');
+ const secret=crypto.randomBytes(32),nonce=crypto.randomBytes(12);
+ const meta={format:'onesa-file-backup-v1',product,key,key_id:sha256(publicKey),created_at:now.toISOString()};
+ const wrapped_key=crypto.publicEncrypt(oaep(publicObject),secret).toString('base64');
+ const header=Buffer.from(JSON.stringify({meta,wrapped_key,nonce:nonce.toString('base64')})+'\n');
+ const cipher=crypto.createCipheriv('aes-256-gcm',secret,nonce);cipher.setAAD(header);
+ const body=Buffer.concat([header,cipher.update(bytes),cipher.final(),cipher.getAuthTag()]);
+ secret.fill(0);
+ return body;
+}
+
+export function openFile(body,privateKey,product,key){
+ const end=body.indexOf(10)+1;
+ if(!FILE_KEY.test(key)||end<2||body.length<=end+16||body.length>MAX_FILE+8192)throw Error('Unverified file copy');
+ const header=body.subarray(0,end),{meta,wrapped_key,nonce}=JSON.parse(header);
+ if(meta?.format!=='onesa-file-backup-v1'||meta.product!==product||meta.key!==key)throw Error('File copy binding mismatch');
+ const secret=crypto.privateDecrypt(oaep(crypto.createPrivateKey(privateKey)),Buffer.from(wrapped_key,'base64'));
+ const decipher=crypto.createDecipheriv('aes-256-gcm',secret,Buffer.from(nonce,'base64'),{authTagLength:16});
+ decipher.setAAD(header);decipher.setAuthTag(body.subarray(-16));
+ const bytes=Buffer.concat([decipher.update(body.subarray(end,-16)),decipher.final()]);
+ secret.fill(0);
+ if(sha256(bytes)!==key.slice(-64))throw Error('File copy verification failed');
+ return bytes;
+}
+
 export function openDatabaseSnapshot(body,privateKey,product,expectedCiphertextSha256){
  const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
  if(!Buffer.isBuffer(body)||body.length>MAX*2||!PRODUCTS.includes(product)||!/^[a-f0-9]{64}$/.test(expectedCiphertextSha256)||sha(body)!==expectedCiphertextSha256)throw Error('Unverified archive');

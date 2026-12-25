@@ -2,6 +2,7 @@
 
 No restore, live SQL mutation, account change or application restart. The transport
 expires old Farmer and Security archives; AI and Robot archives are never deleted.
+The files people upload are copied one by one instead; see file_snapshots.py.
 """
 
 import argparse
@@ -24,6 +25,7 @@ from pathlib import Path
 
 import backup
 import database_target
+import file_snapshots
 
 STATE = Path("/var/lib/onesa/operations")
 CONFIG = Path("/etc/onesa/database-backups.json")
@@ -51,6 +53,7 @@ CONTAINERS = {
         "database": "onesa_security",
     },
 }
+PRODUCTS = (*TARGETS, *CONTAINERS, *file_snapshots.SOURCES)
 POSTGRES_DATA = "/var/lib/postgresql/data"
 # A stuck reader must never hold a production lock or transaction open.
 READ_ONLY = (
@@ -281,13 +284,12 @@ def consistent_dump(docker, target, login, env, deadline):
             pipe.wait(timeout=15)
 
 
-def container_binding(product):
-    """Confirm the enrolled container still serves the enrolled volume."""
-    source = CONTAINERS[product]
+def volume_binding(source, destination):
+    """Confirm the expected container still serves the expected named volume."""
     container = database_target.inspect("container", source["container"])
     volume = database_target.inspect("volume", source["volume"])
     labels = container["Config"].get("Labels") or {}
-    mounts = [m for m in container["Mounts"] if m["Destination"] == POSTGRES_DATA]
+    mounts = [m for m in container["Mounts"] if m["Destination"] == destination]
     if (
         not database_target.pin(container["Id"])
         or container["Name"] != "/" + source["container"]
@@ -296,7 +298,7 @@ def container_binding(product):
         or not container["State"]["Running"]
         or len(mounts) != 1
     ):
-        raise ValueError("Product database container binding changed")
+        raise ValueError("Product container binding changed")
     mount = mounts[0]
     if (
         mount["Type"] != "volume"
@@ -307,7 +309,13 @@ def container_binding(product):
         or volume["Scope"] != "local"
         or volume.get("Options")
     ):
-        raise ValueError("Product database volume binding changed")
+        raise ValueError("Product volume binding changed")
+    return container, volume
+
+
+def container_binding(product):
+    source = CONTAINERS[product]
+    container, volume = volume_binding(source, POSTGRES_DATA)
     return container["Id"], database_target.digest({
         "type": "container-postgresql-v1",
         "volume": database_target.volume_identity(volume),
@@ -323,6 +331,45 @@ def container_target(product, config):
     if target_sha256 != config["products"][product]["target_sha256"]:
         raise ValueError("Database target mismatch")
     return container_id
+
+
+def files_binding(product):
+    """The folder holding the uploaded files, and the digest that enrolls it."""
+    source = file_snapshots.SOURCES[product]
+    container, volume = volume_binding(source, source["destination"])
+    environment = dict(
+        entry.split("=", 1) for entry in container["Config"].get("Env") or [] if "=" in entry)
+    if (
+        environment.get("MEDIA_ROOT") != source["destination"]
+        or environment.get("MEDIA_PROVIDER", "file") != "file"
+    ):
+        raise ValueError("Uploaded files moved to another store")
+    return Path(volume["Mountpoint"]), database_target.digest({
+        "type": "container-files-v1",
+        "volume": database_target.volume_identity(volume),
+        "destination": source["destination"],
+    })
+
+
+def files_target(product, config):
+    database = container_target(file_snapshots.SOURCES[product]["database"], config)
+    root, target_sha256 = files_binding(product)
+    if target_sha256 != config["products"][product]["target_sha256"]:
+        raise ValueError("Uploaded files target mismatch")
+    return database, root
+
+
+def container_query(product, container_id, sql):
+    source = CONTAINERS[product]
+    return checked(
+        [
+            *database_target.DOCKER, "exec", "-e", "PGOPTIONS=" + READ_ONLY, container_id,
+            "psql", "-U", source["user"], "-d", source["database"],
+            "-XqAt", "-v", "ON_ERROR_STOP=1", "-c", sql,
+        ],
+        60,
+        database_target.PROCESS_ENV,
+    ).decode()
 
 
 def container_snapshot(product, container_id):
@@ -540,7 +587,78 @@ def robot_snapshot(values, uri):
     ).encode(), manifest
 
 
+def send(payload, *, cpus="0.1"):
+    """Hand one request to the encrypting transport and return its evidence."""
+    backup.checked_env()
+    transport = private_json(Path("/etc/onesa/operations.json"))["image"]
+    if not re.fullmatch(r"onesa-portal-worker:[a-f0-9]{40}", transport):
+        raise ValueError("Unreviewed backup transport image")
+    scripts = Path(__file__).parents[3] / "scripts"
+    result = subprocess.run(
+        [
+            "docker", "run", "--rm", "-i", "--pull=never", "--read-only", "--tmpfs", "/tmp",
+            "--memory", "256m", "--cpus", cpus, "--cap-drop", "ALL",
+            "--security-opt", "no-new-privileges", "--env-file", str(backup.ENV),
+            "-v", "/etc/onesa/recovery-public.pem:/recovery/public.pem:ro",
+            "-v", str(scripts / "oracle_backup_store.mjs") + ":/app/backup.mjs:ro",
+            "-v", str(scripts / "oracle_backup_payload.mjs")
+            + ":/app/oracle_backup_payload.mjs:ro",
+            "--entrypoint", "node", transport, "backup.mjs",
+        ],
+        input=json.dumps(payload).encode(),
+        capture_output=True,
+        timeout=90,
+        check=False,
+    )
+    if result.returncode:
+        raise ValueError("Encrypted transport failed")
+    return json.loads(result.stdout)
+
+
+def record_success(product, receipt):
+    temp = STATE / ("database-backup-" + product + "-success.tmp")
+    temp.write_text(json.dumps(receipt, indent=2))
+    temp.chmod(0o600)
+    temp.replace(STATE / ("database-backup-" + product + "-success.json"))
+    (STATE / ("database-backup-" + product + "-failure.json")).unlink(missing_ok=True)
+    print(json.dumps(
+        {"event": "database_backup_success", "product": product, "id": receipt["id"]}))
+
+
+def back_up_files(product):
+    if os.geteuid() != 0:
+        raise ValueError("Root-only backup")
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    config = private_json(CONFIG)
+    source = file_snapshots.SOURCES[product]
+    database, root = files_target(product, config)
+    with (STATE / ("database-backup-" + product + ".lock")).open("w") as lock:
+        os.chmod(lock.name, 0o600)
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        def listed_files():
+            return file_snapshots.references(
+                source, lambda sql: container_query(source["database"], database, sql))
+
+        receipt = file_snapshots.back_up(
+            product, listed_files, root, lambda payload: send(payload, cpus="0.5"),
+            STATE / ("file-backup-" + product + "-removed.json"),
+            datetime.datetime.now(datetime.timezone.utc),
+        )
+        if private_json(CONFIG) != config or files_target(product, config) != (database, root):
+            raise ValueError("Uploaded files profile changed")
+        receipt.update(
+            verified_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            # Every file the product database lists now has a verified copy.
+            consistent_snapshot=True,
+            automatic_deletion=True,
+        )
+        record_success(product, receipt)
+
+
 def main(product):
+    if product in file_snapshots.SOURCES:
+        return back_up_files(product)
     if os.geteuid() != 0:
         raise ValueError("Root-only backup")
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -581,11 +699,6 @@ def main(product):
         else:
             dump, manifest = robot_snapshot(values, target)
         verify_current_binding()
-        backup.checked_env()
-        transport = private_json(Path("/etc/onesa/operations.json"))["image"]
-        if not re.fullmatch(r"onesa-portal-worker:[a-f0-9]{40}", transport):
-            raise ValueError("Unreviewed backup transport image")
-        scripts = Path(__file__).parents[3] / "scripts"
         payload = {
             "action": "database-backup",
             "product": product,
@@ -593,46 +706,7 @@ def main(product):
             "snapshot": base64.b64encode(dump).decode(),
             "manifest": manifest,
         }
-        result = subprocess.run(
-            [
-                "docker",
-                "run",
-                "--rm",
-                "-i",
-                "--pull=never",
-                "--read-only",
-                "--tmpfs",
-                "/tmp",
-                "--memory",
-                "256m",
-                "--cpus",
-                "0.1",
-                "--cap-drop",
-                "ALL",
-                "--security-opt",
-                "no-new-privileges",
-                "--env-file",
-                str(backup.ENV),
-                "-v",
-                "/etc/onesa/recovery-public.pem:/recovery/public.pem:ro",
-                "-v",
-                str(scripts / "oracle_backup_store.mjs") + ":/app/backup.mjs:ro",
-                "-v",
-                str(scripts / "oracle_backup_payload.mjs")
-                + ":/app/oracle_backup_payload.mjs:ro",
-                "--entrypoint",
-                "node",
-                transport,
-                "backup.mjs",
-            ],
-            input=json.dumps(payload).encode(),
-            capture_output=True,
-            timeout=90,
-            check=False,
-        )
-        if result.returncode:
-            raise ValueError("Encrypted transport failed")
-        receipt = json.loads(result.stdout)
+        receipt = send(payload)
         if (
             not receipt["passed"]
             or receipt["product"] != product
@@ -647,22 +721,7 @@ def main(product):
             schedule_verified=False,
             automatic_deletion=contained,
         )
-        temp = STATE / ("database-backup-" + product + "-success.tmp")
-        temp.write_text(json.dumps(receipt, indent=2))
-        temp.chmod(0o600)
-        temp.replace(STATE / ("database-backup-" + product + "-success.json"))
-        (STATE / ("database-backup-" + product + "-failure.json")).unlink(
-            missing_ok=True
-        )
-        print(
-            json.dumps(
-                {
-                    "event": "database_backup_success",
-                    "product": product,
-                    "id": receipt["id"],
-                }
-            )
-        )
+        record_success(product, receipt)
 
 
 if __name__ == "__main__":
@@ -672,7 +731,7 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGTERM, terminated)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--product", required=True, choices=(*TARGETS, *CONTAINERS))
+    parser.add_argument("--product", required=True, choices=PRODUCTS)
     args = parser.parse_args()
     try:
         main(args.product)

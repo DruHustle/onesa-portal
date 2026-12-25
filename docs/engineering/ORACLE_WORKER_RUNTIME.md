@@ -136,24 +136,41 @@ names each backup that needs attention.
 | --- | --- | --- | --- | --- |
 | Portal database and files | `onesa-portal-backup.timer` | daily 02:15 | encrypted, off-instance | 90 days, at least 3 |
 | Farmer database | `onesa-database-backup-farmer.timer` | daily 02:40 | encrypted, off-instance | 30 days, at least 3 |
+| Farmer uploaded files | `onesa-database-backup-farmer-files.timer` | daily 02:45 | encrypted, off-instance | while in use, then 30 days |
 | Security database | `onesa-database-backup-security.timer` | daily 02:50 | encrypted, off-instance | 30 days, at least 3 |
 | AI, Portal and Logistics databases | `onesa-production-db-backup.timer` | 12th of the month, 02:15 | encrypted, this server only | 90 days |
 
 `database_snapshots.py` reads Farmer and Security over the local socket of their own
 PostgreSQL container, so no database password is read. The session is read-only, with
 lock, statement and idle limits. Row counts, row digests and the dump come from one
-exported snapshot. Farmer keeps no uploaded files at present; its media volume is
-outside this backup and needs its own copy once it holds any.
+exported snapshot.
+
+`file_snapshots.py` copies the photos and accounting documents people upload to
+Farmer. Farmer never rewrites a stored file and names it after its own SHA-256, so
+each file is encrypted, uploaded and read back once, as its own object under
+`.onesa-file-backups/v1/farmer/`. Every table with an `object_key` column counts, so a
+new kind of upload is included without a change here. Camera footage is left out: it
+expires inside Farmer after the period the farm chose. The run fails, and alerts, when
+a listed file is missing or damaged on disk, when the copies would pass 2 GB, or when
+Farmer moves its files to another store. A copy is deleted 30 days after Farmer stops
+listing the file. To restore one, fetch the object with the transport's `read` action,
+open it with `openFile` from `oracle_backup_payload.mjs` and the private recovery key,
+and write it to the same path in Farmer's media volume.
 
 A product is enrolled in the root-private `/etc/onesa/database-backups.json` by the
-digest `container_binding()` returns. That digest covers the named volume, database
-and role, so an application release keeps it valid. A recreated volume does not: the
+digest `container_binding()` returns, or `files_binding()` for uploaded files. That
+digest covers the named volume with the database and role or folder, so an
+application release keeps it valid. A recreated volume does not: the
 backup fails and alerts until someone reviews and enrolls the new volume. The monitor
 treats a listed product with no recent receipt as failed, so take the first backup
 before adding the product to that file.
 
 `onesa-production-db-backup` is the script installed at
-`/usr/local/sbin/onesa-production-db-backup`. It has no failure alert. The unrelated
+`/usr/local/sbin/onesa-production-db-backup`. List it as `production-databases` with
+an empty profile. It records each result for the monitor, which alerts when a run fails,
+times out or is stopped, and when the last good copy is over 33 days old. After fixing
+the cause, start the service once by hand: only a new success clears the alert, and a
+failed backup also holds Portal releases. The unrelated
 `scripts/oracle_production_backup.py` is a recovery rehearsal. On the live server,
 drop-ins also run these jobs one at a time in a low-priority slice.
 
