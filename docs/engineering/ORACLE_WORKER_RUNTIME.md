@@ -30,7 +30,13 @@ requires that exact name, label, image and metrics command before removing the
 inspected container ID. A private, durable intent precedes Docker; interrupted or
 ambiguous cleanup retains it and holds new probes across timer ticks. A recovery
 tick only reconciles that recorded invocation before ordinary sampling resumes.
-An absent name cannot resolve a create request that may still be registering in
+Docker records each invocation's container ID in a private
+`dependency-probe.<owner>.cid` file once its create request finishes. With that
+proof, one definitive absence means the probe was removed, and the next recovery
+tick clears its intent. A timed-out client whose probe had already printed its
+complete result still supplies that reading while Docker finishes the removal.
+Without a recorded ID, an absent name cannot resolve a create request that may
+still be registering in
 the daemon, so absence is never recorded as successful cleanup. The observer
 releases a probe that never became visible only after Docker has definitively
 answered "No such container" for its exact name, with an empty owner-label
