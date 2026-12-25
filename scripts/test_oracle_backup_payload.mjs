@@ -26,3 +26,16 @@ test('local Robot snapshot authenticates tasks and rejects session history', () 
 });
 
 test('maintained recovery reader requires receipt hash, product and key and rejects tamper',()=>{const e=sealDatabaseSnapshot(input(),publicKey);assert.equal(openDatabaseSnapshot(e.body,privateKey,'ai',hash(e.body)).plaintext.toString(),'PGDMPsynthetic');assert.throws(()=>openDatabaseSnapshot(e.body,privateKey,'robot',hash(e.body)));assert.throws(()=>openDatabaseSnapshot(e.body,privateKey,'ai','0'.repeat(64)));const changed=Buffer.from(e.body);changed[changed.length-5]^=1;assert.throws(()=>openDatabaseSnapshot(changed,privateKey,'ai',hash(e.body)));});
+
+test('Farmer and Security archives open only as their own PostgreSQL product', () => {
+ const tables = Array.from({length: 120}, (_, index) => ({table: `t${index}`, count: 0, sha256: hash('')}));
+ for (const [product, other] of [['farmer', 'security'], ['security', 'farmer']]) {
+  const sealed = sealDatabaseSnapshot({...input(), product, manifest: tables}, publicKey);
+  assert.match(sealed.object, new RegExp(`^\\.onesa-database-backups/v1/${product}/[a-f0-9]{32}\\.json$`));
+  assert.equal(openDatabaseSnapshot(sealed.body, privateKey, product, hash(sealed.body)).plaintext.toString(), 'PGDMPsynthetic');
+  assert.throws(() => openDatabaseSnapshot(sealed.body, privateKey, other, hash(sealed.body)), /binding mismatch/);
+  assert.throws(() => sealDatabaseSnapshot({...input(), product, snapshot: Buffer.from('not pgdump').toString('base64')}, publicKey), /snapshot format/);
+ }
+ const excess = Array.from({length: 501}, (_, index) => ({table: `t${index}`, count: 0, sha256: hash('')}));
+ assert.throws(() => sealDatabaseSnapshot({...input(), product: 'farmer', manifest: excess}, publicKey), /Invalid database snapshot/);
+});

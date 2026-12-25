@@ -1,6 +1,7 @@
-"""Root-only AI/Robot snapshots using the existing encrypted off-instance transport.
+"""Root-only product snapshots using the existing encrypted off-instance transport.
 
-No restore, live SQL mutation, backup deletion, account change or application restart.
+No restore, live SQL mutation, account change or application restart. The transport
+expires old Farmer and Security archives; AI and Robot archives are never deleted.
 """
 
 import argparse
@@ -30,7 +31,34 @@ TARGETS = {
     "ai": Path("/etc/onesa/backends/ai-production.env"),
     "robot": Path("/etc/onesa/backends/robot-production.env"),
 }
+# PostgreSQL containers without TLS. Each is read over its own local socket, so no
+# database credential is read, copied or placed on a command line.
+CONTAINERS = {
+    "farmer": {
+        "container": "smart-farmer-onesa-db-1",
+        "project": "smart-farmer-onesa",
+        "service": "db",
+        "volume": "smart-farmer-onesa_farmer_postgres",
+        "user": "smart_farmer",
+        "database": "smart_farmer",
+    },
+    "security": {
+        "container": "onesa-security-db",
+        "project": "onesa-security-production",
+        "service": "db",
+        "volume": "onesa-security-production_pgdata",
+        "user": "postgres",
+        "database": "onesa_security",
+    },
+}
+POSTGRES_DATA = "/var/lib/postgresql/data"
+# A stuck reader must never hold a production lock or transaction open.
+READ_ONLY = (
+    "-c default_transaction_read_only=on -c lock_timeout=5000 "
+    "-c statement_timeout=90000 -c idle_in_transaction_session_timeout=120000"
+)
 MAX = 64 * 1024 * 1024
+MAX_TABLES = 500
 TABLES = ("robot_simulation_tasks_v1", "robot_simulation_lease_v1")
 ROBOT_CONTAINER = "onesa-robot-oracle-api-production-1"
 ROBOT_VOLUME = "onesa-robot-oracle-api_production_storage"
@@ -160,6 +188,154 @@ def robot_local_snapshot(container_id):
     }]
 
 
+def remaining(deadline, maximum):
+    value = min(maximum, deadline - time.monotonic())
+    if value <= 0:
+        raise ValueError("Snapshot observation deadline")
+    return value
+
+
+def checked(command, timeout, env):
+    result = subprocess.run(command, capture_output=True, timeout=timeout, check=False, env=env)
+    if result.returncode:
+        raise ValueError("Snapshot command failed")
+    return result.stdout
+
+
+def consistent_dump(docker, target, login, env, deadline):
+    """Dump and count every public table inside one exported read-only snapshot.
+
+    `target` ends with the container to enter; options for `docker exec` precede it.
+    """
+    pipe = None
+    try:
+        pipe = subprocess.Popen(
+            [*docker, "exec", "-i", *target, "psql", *login, "-XqAt", "-v", "ON_ERROR_STOP=1"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            bufsize=0,
+            env=env,
+        )
+        buffered = bytearray()
+
+        def line():
+            while b"\n" not in buffered:
+                if not select.select([pipe.stdout], [], [], remaining(deadline, 30))[0]:
+                    raise ValueError("Snapshot read deadline")
+                chunk = os.read(pipe.stdout.fileno(), 65536)
+                if not chunk or len(buffered) + len(chunk) > MAX:
+                    raise ValueError("Snapshot read bound")
+                buffered.extend(chunk)
+            index = buffered.index(b"\n")
+            value = bytes(buffered[:index])
+            del buffered[: index + 1]
+            if not value:
+                raise ValueError("Empty snapshot response")
+            return value.decode().strip()
+
+        pipe.stdin.write(
+            b"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSELECT pg_export_snapshot();\n"
+        )
+        pipe.stdin.flush()
+        snapshot = line()
+        if not re.fullmatch("[A-Fa-f0-9-]{3,100}", snapshot):
+            raise ValueError("Invalid snapshot identity")
+        sql = "SELECT format('SELECT json_build_object(''table'',%L,''count'',count(*),''sha256'',encode(sha256(convert_to(coalesce(string_agg(to_jsonb(t)::text,E''\\n'' ORDER BY to_jsonb(t)::text),''''),''UTF8'')),''hex'')) FROM public.%I t;',tablename,tablename) FROM pg_tables WHERE schemaname='public' ORDER BY tablename\n\\gexec\nSELECT 'END';\n"
+        pipe.stdin.write(sql.encode())
+        pipe.stdin.flush()
+        manifest = []
+        while True:
+            value = line()
+            if value == "END":
+                break
+            manifest.append(json.loads(value))
+            if len(manifest) > MAX_TABLES:
+                raise ValueError("Table bound exceeded")
+        dump = checked(
+            [
+                *docker,
+                "exec",
+                *target,
+                "pg_dump",
+                *login,
+                "-Fc",
+                "--no-owner",
+                "--no-acl",
+                "--snapshot=" + snapshot,
+            ],
+            remaining(deadline, 90),
+            env,
+        )
+        if not dump.startswith(b"PGDMP") or len(dump) > MAX:
+            raise ValueError("Invalid bounded PostgreSQL snapshot")
+        pipe.stdin.write(b"ROLLBACK;\n")
+        pipe.stdin.close()
+        pipe.wait(timeout=15)
+        if pipe.returncode:
+            raise ValueError("Snapshot transaction failed")
+        return dump, manifest
+    finally:
+        if pipe and pipe.poll() is None:
+            pipe.kill()
+            pipe.wait(timeout=15)
+
+
+def container_binding(product):
+    """Confirm the enrolled container still serves the enrolled volume."""
+    source = CONTAINERS[product]
+    container = database_target.inspect("container", source["container"])
+    volume = database_target.inspect("volume", source["volume"])
+    labels = container["Config"].get("Labels") or {}
+    mounts = [m for m in container["Mounts"] if m["Destination"] == POSTGRES_DATA]
+    if (
+        not database_target.pin(container["Id"])
+        or container["Name"] != "/" + source["container"]
+        or labels.get("com.docker.compose.project") != source["project"]
+        or labels.get("com.docker.compose.service") != source["service"]
+        or not container["State"]["Running"]
+        or len(mounts) != 1
+    ):
+        raise ValueError("Product database container binding changed")
+    mount = mounts[0]
+    if (
+        mount["Type"] != "volume"
+        or mount["Name"] != source["volume"]
+        or mount["Source"] != volume["Mountpoint"]
+        or volume["Name"] != source["volume"]
+        or volume["Driver"] != "local"
+        or volume["Scope"] != "local"
+        or volume.get("Options")
+    ):
+        raise ValueError("Product database volume binding changed")
+    return container["Id"], database_target.digest({
+        "type": "container-postgresql-v1",
+        "volume": database_target.volume_identity(volume),
+        "user": source["user"],
+        "database": source["database"],
+    })
+
+
+def container_target(product, config):
+    if config.get("schema") != 1:
+        raise ValueError("Unsupported snapshot profile")
+    container_id, target_sha256 = container_binding(product)
+    if target_sha256 != config["products"][product]["target_sha256"]:
+        raise ValueError("Database target mismatch")
+    return container_id
+
+
+def container_snapshot(product, container_id):
+    source = CONTAINERS[product]
+    return consistent_dump(
+        database_target.DOCKER,
+        ["-e", "PGOPTIONS=" + READ_ONLY, container_id],
+        ["-U", source["user"], "-d", source["database"]],
+        database_target.PROCESS_ENV,
+        time.monotonic() + 120,
+    )
+
+
 def private_postgres_binding(profile):
     if not isinstance(profile, dict) or set(profile) != {"network_id", "ca_path", "ca_sha256"}:
         raise ValueError("Invalid private PostgreSQL binding")
@@ -227,22 +403,7 @@ def pg_snapshot(uri, *, binding=None):
             "[snapshot]\n" + "\n".join(k + "=" + v for k, v in fields.items()) + "\n"
         )
     client = "onesa-ai-snapshot-" + uid
-    pipe = None
     deadline = time.monotonic() + 120
-
-    def remaining(maximum):
-        value = min(maximum, deadline - time.monotonic())
-        if value <= 0:
-            raise ValueError("Snapshot observation deadline")
-        return value
-
-    def checked(command, maximum):
-        result = subprocess.run(
-            command, capture_output=True, timeout=remaining(maximum), check=False, env=process_env,
-        )
-        if result.returncode:
-            raise ValueError("Snapshot command failed")
-        return result.stdout
 
     try:
         network_arguments = []
@@ -285,90 +446,23 @@ def pg_snapshot(uri, *, binding=None):
                 backup.PG,
                 "180",
             ],
-            15,
+            remaining(deadline, 15),
+            process_env,
         )
-        pipe = subprocess.Popen(
-            [*docker, "exec", "-i", client, "psql", "-XqAt", "-v", "ON_ERROR_STOP=1"],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            bufsize=0,
-            env=process_env,
-        )
-        buffered = bytearray()
-
-        def line():
-            while b"\n" not in buffered:
-                if not select.select([pipe.stdout], [], [], remaining(30))[0]:
-                    raise ValueError("Snapshot read deadline")
-                chunk = os.read(pipe.stdout.fileno(), 65536)
-                if not chunk or len(buffered) + len(chunk) > MAX:
-                    raise ValueError("Snapshot read bound")
-                buffered.extend(chunk)
-            index = buffered.index(b"\n")
-            value = bytes(buffered[:index])
-            del buffered[: index + 1]
-            if not value:
-                raise ValueError("Empty snapshot response")
-            return value.decode().strip()
-
-        pipe.stdin.write(
-            b"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSELECT pg_export_snapshot();\n"
-        )
-        pipe.stdin.flush()
-        snapshot = line()
-        if not re.fullmatch("[A-Fa-f0-9-]{3,100}", snapshot):
-            raise ValueError("Invalid snapshot identity")
-        sql = "SELECT format('SELECT json_build_object(''table'',%L,''count'',count(*),''sha256'',encode(sha256(convert_to(coalesce(string_agg(to_jsonb(t)::text,E''\\n'' ORDER BY to_jsonb(t)::text),''''),''UTF8'')),''hex'')) FROM public.%I t;',tablename,tablename) FROM pg_tables WHERE schemaname='public' ORDER BY tablename\n\\gexec\nSELECT 'END';\n"
-        pipe.stdin.write(sql.encode())
-        pipe.stdin.flush()
-        manifest = []
-        while True:
-            value = line()
-            if value == "END":
-                break
-            manifest.append(json.loads(value))
-            if len(manifest) > 100:
-                raise ValueError("Table bound exceeded")
-        dump = checked(
-            [
-                *docker,
-                "exec",
-                client,
-                "pg_dump",
-                "-Fc",
-                "--no-owner",
-                "--no-acl",
-                "--snapshot=" + snapshot,
-            ],
-            90,
-        )
-        if not dump.startswith(b"PGDMP") or len(dump) > MAX:
-            raise ValueError("Invalid bounded PostgreSQL snapshot")
-        pipe.stdin.write(b"ROLLBACK;\n")
-        pipe.stdin.close()
-        pipe.wait(timeout=15)
-        if pipe.returncode:
-            raise ValueError("Snapshot transaction failed")
-        return dump, manifest
+        return consistent_dump(docker, [client], [], process_env, deadline)
     finally:
         try:
-            if pipe and pipe.poll() is None:
-                pipe.kill()
-                pipe.wait(timeout=15)
+            subprocess.run(
+                [*docker, "rm", "-f", "--volumes", client],
+                capture_output=True,
+                timeout=20,
+                check=False,
+                env=process_env,
+            )
         finally:
-            try:
-                subprocess.run(
-                    [*docker, "rm", "-f", "--volumes", client],
-                    capture_output=True,
-                    timeout=20,
-                    check=False,
-                    env=process_env,
-                )
-            finally:
-                service.unlink(missing_ok=True)
-                if certificate is not None:
-                    certificate.unlink(missing_ok=True)
+            service.unlink(missing_ok=True)
+            if certificate is not None:
+                certificate.unlink(missing_ok=True)
 
 
 def robot_snapshot(values, uri):
@@ -451,7 +545,12 @@ def main(product):
         raise ValueError("Root-only backup")
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
     config = private_json(CONFIG)
-    values, target = settings_for(product, config)
+    contained = product in CONTAINERS
+
+    def settings(current):
+        return ({}, container_target(product, current)) if contained else settings_for(product, current)
+
+    values, target = settings(config)
     profile = config["products"][product]
     private_postgres = "private_postgres" in profile
     local_robot = product == "robot" and values.get("ROBOT_STORAGE_MODE") == "persistent"
@@ -465,14 +564,17 @@ def main(product):
         )
 
         def verify_current_binding():
-            if binding is not None or local_robot:
-                if private_json(CONFIG) != config or settings_for(product, config)[1] != target:
-                    resource = "Local Robot" if local_robot else "Private PostgreSQL"
+            if binding is not None or local_robot or contained:
+                if private_json(CONFIG) != config or settings(config)[1] != target:
+                    resource = "Local Robot" if local_robot else (
+                        "Product container" if contained else "Private PostgreSQL")
                     raise ValueError(resource + " snapshot profile changed")
             if binding is not None and private_postgres_binding(profile["private_postgres"]) != binding:
                 raise ValueError("Private PostgreSQL snapshot resources changed")
 
-        if local_robot:
+        if contained:
+            dump, manifest = container_snapshot(product, target)
+        elif local_robot:
             dump, manifest = robot_local_snapshot(target)
         elif product == "ai":
             dump, manifest = pg_snapshot(target, binding=binding)
@@ -543,7 +645,7 @@ def main(product):
             verified_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
             consistent_snapshot=True,
             schedule_verified=False,
-            automatic_deletion=False,
+            automatic_deletion=contained,
         )
         temp = STATE / ("database-backup-" + product + "-success.tmp")
         temp.write_text(json.dumps(receipt, indent=2))
@@ -570,7 +672,7 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGTERM, terminated)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--product", required=True, choices=tuple(TARGETS))
+    parser.add_argument("--product", required=True, choices=(*TARGETS, *CONTAINERS))
     args = parser.parse_args()
     try:
         main(args.product)

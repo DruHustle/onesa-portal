@@ -1,0 +1,11 @@
+[Unit]
+Description=Monthly encrypted Docker database backup
+
+[Timer]
+OnCalendar=*-*-12 02:15:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=onesa-production-db-backup.service
+
+[Install]
+WantedBy=timers.target

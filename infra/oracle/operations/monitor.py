@@ -233,6 +233,13 @@ def drone_pending_hold(pending, metrics):
 # /etc/onesa/operations.json ("backup_max_age_seconds") to match a less frequent
 # reviewed schedule; it can never be shorter than two hours or longer than 35 days.
 BACKUP_MAX_AGE_SECONDS = 7200
+# Products database_snapshots.py can enroll, with the name used in operator mail.
+BACKUP_PRODUCTS = {
+    "ai": "AI database",
+    "robot": "Robot journal",
+    "farmer": "Farmer database",
+    "security": "Security database",
+}
 
 
 def backup_max_age(config):
@@ -275,10 +282,10 @@ def run(command, timeout=35):
 
 def database_backup_health(products, state, now, max_age=BACKUP_MAX_AGE_SECONDS):
     """Fail closed for missing, failed, stale or malformed configured snapshots."""
-    if not products or not set(products) <= {"ai", "robot"}:
+    if not products or not set(products) <= set(BACKUP_PRODUCTS):
         raise ValueError("Invalid configured backup products")
     ages = {}
-    failed = False
+    failures = []
     for product in products:
         try:
             receipt = json.loads(
@@ -299,10 +306,13 @@ def database_backup_health(products, state, now, max_age=BACKUP_MAX_AGE_SECONDS)
         except (OSError, ValueError, TypeError, KeyError, OverflowError):
             valid = False
             ages[product] = None
-        failed |= (
-            not valid or (state / f"database-backup-{product}-failure.json").exists()
-        )
-    return {"database_backup_failed": failed, "database_backup_age_seconds": ages}
+        if not valid or (state / f"database-backup-{product}-failure.json").exists():
+            failures.append(product)
+    return {
+        "database_backup_failed": bool(failures),
+        "database_backup_failures": sorted(failures),
+        "database_backup_age_seconds": ages,
+    }
 
 
 def probe_backend_attempt(name):
@@ -1393,6 +1403,23 @@ def worker_notification_detail(alerts, metrics):
     ) + health + "."
 
 
+def backup_notification_detail(alerts, metrics):
+    """Name the backups behind this event; an unreadable profile names none."""
+    if "backup-failed" not in alerts or not isinstance(metrics, dict):
+        return ""
+    names = []
+    age = metrics.get("backup_age_seconds")
+    window = metrics.get("backup_max_age_seconds", BACKUP_MAX_AGE_SECONDS)
+    if metrics.get("backup_failed") is True or (
+        isinstance(age, (int, float)) and age > window
+    ):
+        names.append("Portal")
+    failures = metrics.get("database_backup_failures")
+    if isinstance(failures, list):
+        names.extend(BACKUP_PRODUCTS[name] for name in BACKUP_PRODUCTS if name in failures)
+    return "\nBackup needing attention: " + ", ".join(names) + "." if names else ""
+
+
 def unique_mail_object(pairs):
     result = {}
     for key, value in pairs:
@@ -1661,6 +1688,7 @@ def prepare_notification_request(
         )
         + "\n".join(alerts)
         + worker_notification_detail(alerts, metrics)
+        + backup_notification_detail(alerts, metrics)
         + ("\nObserved at (UTC): " + checked_at if checked_at else "")
         + "".join(
             "\nAffected API: "
