@@ -1102,6 +1102,7 @@ Run the credential-free target and backup regressions from the Portal directory:
 python3 -m unittest discover -s scripts -p 'test_oracle_database_target.py'
 python3 -m unittest discover -s scripts -p 'test_oracle_backup*.py'
 python3 -m unittest discover -s scripts -p 'test_oracle_database_snapshots.py'
+python3 -m unittest discover -s scripts -p 'test_oracle_file_snapshots.py'
 node --test scripts/test_oracle_backup_payload.mjs
 ```
 
