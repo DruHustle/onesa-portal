@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
-import datetime,hashlib,json,os,re,shutil,struct,subprocess
+import datetime,hashlib,json,os,re,shutil,struct,subprocess,sys
 from pathlib import Path
 from cryptography.hazmat.primitives import hashes,serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.ciphers import Cipher,algorithms,modes
 R=Path("/var/backups/onesa/production-databases"); K=Path("/etc/onesa/recovery-public.pem")
 T=[("ai","onesa-ai-postgres-production","onesa","onesa"),("portal","onesa-portal-postgres-production","onesa_portal_app","onesa_portal_production"),("logistics","onesa-logistics-postgres-production","onesa_db_admin","logistics_prod"),("logistics","onesa-logistics-postgres-production","onesa_db_admin","logistics_node"),("logistics","onesa-logistics-postgres-production","onesa_db_admin","logistics_dotnet")]
+STATE=Path("/var/lib/onesa/operations"); RECORD="database-backup-production-databases-"
+def record(result,**details):
+ """Leave the outcome where monitor.py looks for it; only a later success clears a failure."""
+ STATE.mkdir(mode=0o700,parents=True,exist_ok=True); path=STATE/(RECORD+result+".json"); temporary=path.with_suffix(".tmp")
+ temporary.write_text(json.dumps({"product":"production-databases",**details})); temporary.chmod(0o600); temporary.replace(path)
+def service_stopped():
+ """ExecStopPost: also covers a timeout, a crash and a backup lock that stayed busy."""
+ if os.environ.get("SERVICE_RESULT")!="success": record("failure",at=datetime.datetime.now(datetime.timezone.utc).isoformat(),event="database_backup_failed")
 def main():
  if os.geteuid()!=0: raise SystemExit("root required")
  pub=serialization.load_pem_public_key(K.read_bytes()); R.mkdir(mode=0o700,parents=True,exist_ok=True); os.chmod(R,0o700)
@@ -34,5 +42,7 @@ def main():
  cutoff=datetime.datetime.now(datetime.timezone.utc).timestamp()-90*86400; removed=0
  for p in R.iterdir():
   if p.is_dir() and not p.is_symlink() and re.fullmatch(r"\d{8}T\d{6}Z",p.name) and p.stat().st_mtime<cutoff: shutil.rmtree(p); removed+=1
+ record("success",passed=True,encrypted=True,archives=len(T),backup_set=stamp,verified_at=datetime.datetime.now(datetime.timezone.utc).isoformat())
+ (STATE/(RECORD+"failure.json")).unlink(missing_ok=True)
  print(json.dumps({"backup_set":stamp,"encrypted":True,"archives":len(T),"retention_days":90,"expired_sets_removed":removed}))
-if __name__=="__main__": main()
+if __name__=="__main__": service_stopped() if sys.argv[1:]==["--service-stopped"] else main()

@@ -462,8 +462,8 @@ class ProductContainerSafety(unittest.TestCase):
             self.assertTrue(receipt["automatic_deletion"])
 
     def test_every_enrollable_product_is_monitored_and_named_in_mail(self):
-        products = {*snapshots.TARGETS, *snapshots.CONTAINERS}
-        self.assertEqual(products, set(monitor.BACKUP_PRODUCTS))
+        products = set(snapshots.PRODUCTS)
+        self.assertEqual(products | set(monitor.SERVER_COPIES), set(monitor.BACKUP_PRODUCTS))
         now = datetime.datetime.now(datetime.timezone.utc)
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory)
