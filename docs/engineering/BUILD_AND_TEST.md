@@ -1111,6 +1111,12 @@ history, including committed WAL records. Sessions and execution authority are
 excluded. The checks verify that a replaced volume or an unexpected table fails
 the backup and that the encrypted archive can be decrypted with the recovery key.
 
+The Farmer and Security checks run the capture against a stand-in for Docker. They
+verify one shared read-only snapshot, no password on a command line, a refused partial
+dump, and a binding that survives an application release but not another volume. The
+retention tests use an in-memory provider: archives expire only after the new one is
+read back, the three newest always stay, and products without a policy lose nothing.
+
 The target tests use synthetic environment files, resource observations and a public
 certificate fixture. They reject changed source/role/database/TLS settings, unequal
 API/worker credentials, unreviewed runtime hashes, duplicate keys, unsafe file custody,

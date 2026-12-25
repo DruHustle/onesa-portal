@@ -144,7 +144,9 @@ def install(sha):
         "source_commit": sha,
         "image": "onesa-portal-worker:" + runtime,
         "worker_required": False,
-        "backup_frequency_seconds": 3600,
+        "backup_frequency_seconds": 86400,
+        # Daily schedule: alert once a run is a full day late.
+        "backup_max_age_seconds": 172800,
         "backup_retention_days": 90,
         "archive_size_limit_bytes": 64 * 1024 * 1024,
         "recovery_key_id": key_id,

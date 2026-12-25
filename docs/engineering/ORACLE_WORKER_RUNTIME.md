@@ -114,7 +114,7 @@ alias, and must serve exactly `/etc/onesa/production-databases/portal/server.crt
 (read-only) as its TLS certificate. The read-only client joins only that network,
 trusts only that certificate and takes one repeatable-read snapshot. Any drift
 before or after the encrypted upload keeps the previous success receipt. Off-instance
-archives are kept for 90 days. The live server (PostgreSQL 18.7) stores `pg_attver`
+archives are kept for 90 days, and the three newest are always kept. The live server (PostgreSQL 18.7) stores `pg_attver`
 column options that a stock 18.6 server refuses, so restore archives with the live
 server's pinned image or a newer release.
 
@@ -127,7 +127,37 @@ worker's own read-only bind mount of the database server certificate (an
 any other mount, a writable one or a source outside `/etc/onesa` is ignored. Its backup
 freshness window defaults to two hours; `backup_max_age_seconds` in the private
 operations configuration may widen it (at most 35 days) to match a reviewed
-backup schedule. A failed backup still raises the alert immediately.
+backup schedule. A failed backup still raises the alert immediately, and the email
+names each backup that needs attention.
+
+### Scheduled database backups
+
+| Data | Unit | Schedule (UTC) | Copy | Retention |
+| --- | --- | --- | --- | --- |
+| Portal database and files | `onesa-portal-backup.timer` | daily 02:15 | encrypted, off-instance | 90 days, at least 3 |
+| Farmer database | `onesa-database-backup-farmer.timer` | daily 02:40 | encrypted, off-instance | 30 days, at least 3 |
+| Security database | `onesa-database-backup-security.timer` | daily 02:50 | encrypted, off-instance | 30 days, at least 3 |
+| AI, Portal and Logistics databases | `onesa-production-db-backup.timer` | 12th of the month, 02:15 | encrypted, this server only | 90 days |
+
+`database_snapshots.py` reads Farmer and Security over the local socket of their own
+PostgreSQL container, so no database password is read. The session is read-only, with
+lock, statement and idle limits. Row counts, row digests and the dump come from one
+exported snapshot. Farmer keeps no uploaded files at present; its media volume is
+outside this backup and needs its own copy once it holds any.
+
+A product is enrolled in the root-private `/etc/onesa/database-backups.json` by the
+digest `container_binding()` returns. That digest covers the named volume, database
+and role, so an application release keeps it valid. A recreated volume does not: the
+backup fails and alerts until someone reviews and enrolls the new volume. The monitor
+treats a listed product with no recent receipt as failed, so take the first backup
+before adding the product to that file.
+
+`onesa-production-db-backup` is the script installed at
+`/usr/local/sbin/onesa-production-db-backup`. It has no failure alert. The unrelated
+`scripts/oracle_production_backup.py` is a recovery rehearsal. On the live server,
+drop-ins also run these jobs one at a time in a low-priority slice.
+
+The AI and Robot profiles are retired; other recovery jobs cover both products.
 
 [Open the protected guide](https://docs.internal.onesa.eu/docs/ecosystem/PORTAL_WORKER_RUNTIME).
 Access requires Onesa Identity and permission to read this document.
