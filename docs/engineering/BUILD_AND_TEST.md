@@ -1552,6 +1552,25 @@ unresolved requests, and the scanner's completed, explicitly revoked exception.
 The reader validates the retained closure against its own source; it never
 imports that code, opens an issuing Store, or rewrites the old ledger/trust.
 
+The API and worker history checks also read releases signed under the former
+repository name `DruHustle/onesa-company-portal`, with its former folder names.
+New plans, contexts and deployments still refuse that name. A system update
+replaces the OpenSSL an old installation pinned, so every old signature is
+checked again with the OpenSSL pinned by the commissioned installation that is
+running now. Unaccepted, revoked or altered releases still block.
+
+One API case has a signed way out: a request that completed but was never
+accepted and no longer runs. The owner signs `close-previous` in the new
+installation, naming that request's folder with `--previous` and an unexpired
+context, qualification or authorization of the new release with `--record`. An
+older installation cannot sign this itself once its OpenSSL pin is outdated, and
+`revoke` would add a lasting maintenance hold. The closure pins the exact
+request and provider-result bytes. The API adapter checks the original
+signatures, those bytes and the closure again, and refuses failed, interrupted
+or still-running releases. The old request stays unaccepted. The closure keeps
+counting for later releases once the release that signed it is accepted. Run
+`python3 -m unittest discover -s scripts/release -p 'test_oracle_portal_history.py'`.
+
 Run the complete release suite and the five affected Node suites:
 `oracle_portal_worker_probe.test.mjs`, `oracle_portal_worker_production.test.mjs`,
 `oracle_portal_api_production.test.mjs`, `oracle_portal_scanner_workflows.test.mjs`,
@@ -1692,6 +1711,10 @@ The same credential-free backend image job also selects `worker_fixture_smoke.py
 The new API adapter retains the existing runtime recipe, loopback ingress, storage volume, resource limits and effective configuration. Its source comparison is anchored to an owner-commissioned baseline and rejects business/authentication/migration changes. Disposable staging exercises the existing password/MFA, authorization, quarantine/download, persistence and worker workflows plus a real interruption of an owned idle database connection; authenticated sessions and schema readiness must recover without a test-added error listener. The read-only production observer checks actual TLS, application role/schema and retained public/anonymous boundaries; it cannot create accounts, publish, mutate business records or repeat deployment.
 
 Run the complete release Python tests and `node --test scripts/release/oracle_portal_api_production.test.mjs scripts/release/oracle_portal_scanner_workflows.test.mjs`. The mandatory backend image fixture adds `worker_fixture_smoke.py --worker-workflows --synthetic-scanner --api-runtime` using an isolated internal PostgreSQL alias and synthetic TLS only. Local parser tests confer no hosted acceptance. Source-specific external installation, explicit commissioning and fresh source-bound qualification/authorization are still required.
+
+Staff sign-in on the Intranet adds a second private Compose file and one read-only secret mount to the running API. When the runtime has that mount, the plan must pin the file after `portal.yaml`; the adapter refuses either one without the other. The file may hold only the seven sign-in settings, the pinned mount and the earlier image and labels, which the deployment override replaces. The secret file is checked before Compose runs, and its folder is the only one in the deployment history that is not read as a release operation. The effective settings must still equal the running container's, so a release cannot change or drop them.
+
+The API and worker adapters accept a preserved container without a health check only while it is plainly running and its ID, image, start time and restart count equal the pinned baseline. A configured health check must pass, and the released component always needs one. `test_oracle_portal_api.py` covers both rules with synthetic data only.
 
 
 ## Preview session and distinct product views

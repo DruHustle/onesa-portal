@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 from contextlib import contextmanager
@@ -30,6 +31,24 @@ STORAGE = "onesa-portal-oracle-api_production_storage"
 SOCKET = "onesa-portal-oracle-staging_scanner_socket"
 PRODUCTION_TOOL = "oracle_portal_api_production.mjs"
 CHECKS = common.CHECKS
+# Staff sign-in on the Intranet needs these settings and one mounted secret.
+# They live in a separate private Compose file, so the base recipe alone would
+# remove them from the running API.
+INTRANET_CREDENTIAL_PATH = "/run/secrets/intranet_client_secret"
+INTRANET_SETTINGS = frozenset(
+    {
+        "ONESA_IDENTITY_ADMINISTRATION",
+        "ONESA_IDENTITY_ISSUER",
+        "ONESA_IDENTITY_PORTAL_AUDIENCE",
+        "ONESA_IDENTITY_PORTAL_CLIENT_ID",
+        "ONESA_IDENTITY_PORTAL_CLIENT_SECRET_FILE",
+        "ONESA_IDENTITY_PORTAL_LOGIN",
+        "ONESA_IDENTITY_PORTAL_TOKEN_AUTH_METHOD",
+    }
+)
+INTRANET_OVERLAY = re.compile(
+    r"/var/lib/onesa/portal-api-main-[0-9]{8}/portal-api-main-compose\.json"
+)
 
 
 def profile(row):
@@ -59,6 +78,80 @@ def configuration(plan, environment):
         "physical_hardware_authorized": False,
         "production_observation": "read-only-system-metadata-and-existing-public-routes",
     }
+
+
+def intranet_secret(runtime):
+    """Return the one Intranet secret mount, or None when the API has none."""
+    mounts = [m for m in runtime["mounts"] if m["Destination"] == INTRANET_CREDENTIAL_PATH]
+    if not mounts:
+        return None
+    r.require(
+        len(mounts) == 1
+        and mounts[0]["Type"] == "bind"
+        and mounts[0].get("Name") is None
+        and mounts[0]["RW"] is False
+        and re.fullmatch(
+            re.escape(str(ROOT / "deployments"))
+            + r"/intranet-[a-f0-9]{40}/intranet-client-secret",
+            mounts[0]["Source"],
+        ),
+        "API_INTRANET_SECRET_MOUNT",
+    )
+    return mounts[0]
+
+
+def intranet_overlay(plan, item):
+    """Accept only the sign-in settings and the pinned secret mount."""
+    path = r.private(Path(item["path"]))
+    r.require(r.sha(path) == item["sha256"], "API_INTRANET_OVERLAY_CHANGED")
+    value = json.loads(path.read_bytes())
+    common.exact(value, ["services"], "API_INTRANET_OVERLAY_SCOPE")
+    common.exact(value["services"], ["production"], "API_INTRANET_OVERLAY_SCOPE")
+    service = value["services"]["production"]
+    # The image and labels of the earlier release are always replaced by the
+    # deployment override, which binds the authorized artifact.
+    common.exact(
+        service,
+        ["image", "labels", "environment", "volumes"],
+        "API_INTRANET_OVERLAY_SCOPE",
+    )
+    common.exact(
+        service["labels"],
+        ["org.onesa.source-commit", "org.onesa.release-operation"],
+        "API_INTRANET_OVERLAY_SCOPE",
+    )
+    settings = service["environment"]
+    common.exact(settings, INTRANET_SETTINGS, "API_INTRANET_OVERLAY_SETTINGS")
+    source = Path(intranet_secret(plan["runtime"])["Source"])
+    r.require(
+        all(isinstance(text, str) and text for text in settings.values())
+        and settings["ONESA_IDENTITY_PORTAL_CLIENT_SECRET_FILE"] == INTRANET_CREDENTIAL_PATH,
+        "API_INTRANET_OVERLAY_SETTINGS",
+    )
+    r.require(
+        service["volumes"]
+        == [
+            {
+                "type": "bind",
+                "source": str(source),
+                "target": INTRANET_CREDENTIAL_PATH,
+                "read_only": True,
+                "bind": {"create_host_path": False},
+            }
+        ],
+        "API_INTRANET_OVERLAY_MOUNT",
+    )
+    # Compose stops the old container before a missing or replaced secret file
+    # would fail the new one. The file belongs to the API user, not to root.
+    r.private(source.parent, directory=True)
+    info = source.lstat()
+    r.require(
+        stat.S_ISREG(info.st_mode)
+        and info.st_nlink == 1
+        and not info.st_mode & 0o077
+        and info.st_size > 0,
+        "API_INTRANET_SECRET_CUSTODY",
+    )
 
 
 def validate_plan(binding, plan):
@@ -94,7 +187,12 @@ def validate_plan(binding, plan):
         "COMPLETE_API_PRESERVATION_BASELINE",
     )
     runtime = plan["runtime"]
-    own = common.production_database_attachment(runtime)
+    secret = intranet_secret(runtime)
+    own = [
+        mount
+        for mount in common.production_database_attachment(runtime)
+        if mount != secret
+    ]
     r.require(
         runtime["user"] == "node"
         and runtime["entrypoint"] == ["docker-entrypoint.sh"]
@@ -129,14 +227,26 @@ def validate_plan(binding, plan):
     r.require(
         recipe["project"] == "onesa-portal-oracle-api"
         and recipe["directory"] == prefix
-        and len(recipe["files"]) == 1,
+        and isinstance(recipe["files"], list)
+        and len(recipe["files"]) in {1, 2},
         "EXISTING_PRODUCTION_API_RECIPE_REQUIRED",
     )
-    item = recipe["files"][0]
-    common.exact(item, ["path", "sha256"], "API_RECIPE_PIN_SCHEMA")
+    # Never drop the sign-in settings of a running API, or add them to another.
     r.require(
-        item["path"] == recipe["directory"] + "/portal.yaml"
-        and re.fullmatch(r"[a-f0-9]{64}", item["sha256"]),
+        (len(recipe["files"]) == 2) == (secret is not None),
+        "API_INTRANET_OVERLAY_REQUIRED",
+    )
+    for item in recipe["files"]:
+        common.exact(item, ["path", "sha256"], "API_RECIPE_PIN_SCHEMA")
+        r.require(
+            isinstance(item["path"], str)
+            and isinstance(item["sha256"], str)
+            and re.fullmatch(r"[a-f0-9]{64}", item["sha256"]),
+            "API_RECIPE_PIN",
+        )
+    r.require(
+        recipe["files"][0]["path"] == recipe["directory"] + "/portal.yaml"
+        and all(INTRANET_OVERLAY.fullmatch(v["path"]) for v in recipe["files"][1:]),
         "API_RECIPE_PIN",
     )
     common.exact(
@@ -367,6 +477,8 @@ def recipe_command(plan, override=None):
     for item in recipe["files"]:
         r.pinned_public_file(Path(item["path"]), item["sha256"])
         args += ["-f", item["path"]]
+    for item in recipe["files"][1:]:
+        intranet_overlay(plan, item)
     return args + (["-f", str(override)] if override else [])
 
 
@@ -441,7 +553,10 @@ def retained(plan, *, replacement=False, independent=None):
     observed = r.inventory()
     r.require(set(observed) == set(plan["baseline"]), "API_WORKLOAD_SET_CHANGED")
     for name, row in observed.items():
-        r.require(r.healthy(row), "API_PRESERVED_WORKLOAD_UNHEALTHY")
+        r.require(
+            r.healthy(row) if name == TARGET else r.preserved(row),
+            "API_PRESERVED_WORKLOAD_UNHEALTHY",
+        )
         if name != TARGET or not replacement:
             r.require(
                 r.summary(row) == independent.get(name, plan["baseline"][name]),
@@ -617,27 +732,105 @@ def deployment_folder(operation):
     return ROOT / "deployments" / common.identifier(operation)
 
 
-def previous_operations():
+def closed_request(path, request, releases, plan):
+    """A completed request that was never accepted needs the owner's signed closure.
+
+    It stays unaccepted and cannot be repeated. Missing, failed and interrupted
+    provider outcomes remain blocking, and so does a release that still runs.
+    """
+    binding, current = request["binding"], releases[0][0]
+    r.require(
+        current["candidate_commit"] != binding["candidate_commit"]
+        and current["source_tree"] != binding["source_tree"]
+        and plan["baseline"][TARGET]["image"] != binding["artifact_digest"],
+        "PREVIOUS_API_RELEASE_NOT_REPLACED",
+    )
+    result = path / "provider-command-result.json"
+    r.require(
+        result.exists()
+        and r.canonical(r.read(result))
+        == r.canonical({"returncode": 0, "automatic_retry": False}),
+        "PREVIOUS_API_PROVIDER_OUTCOME_UNRESOLVED",
+    )
+    records = r.verify_historical_operation(
+        binding,
+        path.name,
+        request["verifier_store"],
+        require_accepted=False,
+        current_store=plan["verifier_store"],
+    )
+    intent = next(item for item in records if item["id"] == path.name)
+    r.require(
+        request["context"]
+        == {"operation_id": path.name, "authorization_id": intent["parent"]}
+        and request["request_budget"] == 1
+        and request["automatic_retry"] is False
+        and r.sha(r.private(path / "api-override.json")) == request["override_sha256"],
+        "PREVIOUS_API_REQUEST_IDENTITY_CHANGED",
+    )
+    details = {
+        "operation_id": path.name,
+        "verifier_store": request["verifier_store"],
+        "request_sha256": r.sha(r.private(path / "request.json")),
+        "provider_result_sha256": r.sha(r.private(result)),
+        "outcome": "COMPLETED_NEVER_ACCEPTED",
+    }
+    for owner_binding, store in releases:
+        closure = r.verify_closure(
+            owner_binding, store, details, current_store=plan["verifier_store"]
+        )
+        if closure is not None:
+            r.require(
+                dt.datetime.fromisoformat(intent["issued_at"])
+                < dt.datetime.fromisoformat(closure["issued_at"])
+                <= r.now(),
+                "API_CLOSURE_CHRONOLOGY",
+            )
+            return
+    raise r.Refused("SIGNED_API_CLOSURE_REQUIRED")
+
+
+def previous_operations(binding, plan):
     parent = ROOT / "deployments"
+    secret = intranet_secret(plan["runtime"])
     if not parent.exists():
         return
     r.private(parent, directory=True)
     paths = list(parent.iterdir())
     r.require(len(paths) < 1000, "API_DEPLOYMENT_HISTORY_BOUND")
+    # A closure counts when signed for this release or for a later accepted one.
+    releases, unaccepted = [(binding, plan["verifier_store"])], []
     for path in paths:
         r.private(path, directory=True)
+        if (
+            secret is not None
+            and path == Path(secret["Source"]).parent
+            and not (path / "request.json").exists()
+        ):
+            # Custody of the pinned sign-in secret, never a release operation.
+            continue
         common.identifier(path.name)
         if not (path / "request.json").exists():
             continue
         request = r.read(path / "request.json")
         r.require(
             request["binding"]["component"] == "api"
-            and bool(r.portal_component_scope(request["binding"], "api"))
+            and bool(r.historical_component_scope(request["binding"], "api"))
             and request["context"]["operation_id"] == path.name,
             "API_PREVIOUS_OPERATION_SCOPE",
         )
-        r.verify_historical_operation(request["binding"], path.name,
-                                      request["verifier_store"], require_accepted=True)
+        try:
+            r.verify_historical_operation(request["binding"], path.name,
+                                          request["verifier_store"], require_accepted=True,
+                                          current_store=plan["verifier_store"])
+        except r.Refused as error:
+            if str(error) != "ACCEPTED_API_VERIFICATION_REQUIRED":
+                raise
+            unaccepted.append((path, request))
+        else:
+            releases.append((request["binding"], request["verifier_store"]))
+    for path, request in unaccepted:
+        closed_request(path, request, releases, plan)
 
 
 def production_probe(binding, plan, context, records, target, observer_tool=None):
@@ -753,7 +946,7 @@ def deploy(binding, plan, context, folder, records):
     with component_lock():
         target = deployment_folder(context["operation_id"])
         r.require(not target.exists(), "API_OPERATION_EXISTS_INSPECT_ONLY")
-        previous_operations()
+        previous_operations(binding, plan)
         retained(plan)
         workflows.verify_application(binding, plan, folder)
         effective_environment(binding, plan)

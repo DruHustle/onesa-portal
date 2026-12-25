@@ -395,7 +395,7 @@ class JournalTests(unittest.TestCase):
             r, "verify_historical_operation", side_effect=r.Refused("PREVIOUS_NOT_ACCEPTED")
         ) as verify:
             with self.assertRaisesRegex(r.Refused, "PREVIOUS_NOT_ACCEPTED"):
-                worker.previous_operations()
+                worker.previous_operations(self.plan)
             self.assertTrue(verify.call_args.kwargs["require_accepted"])
 
 

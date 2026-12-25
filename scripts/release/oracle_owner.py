@@ -1507,6 +1507,54 @@ class Store:
         except module.LifecycleError as error:
             raise Rejected(str(error)) from None
 
+    def close_previous(self, record, folder):
+        """Sign that one completed request of an older installation stays closed.
+
+        An older installation cannot sign after a system update replaces its
+        pinned OpenSSL. This statement never accepts, repeats or revokes that
+        request. The API adapter checks its original signatures and exact files
+        again before a deployment.
+        """
+        current = self.get(record)["record"]
+        folder, uid = Path(folder), self.root.stat().st_uid
+        private(folder, directory=True, uid=uid)
+        raw = {}
+        for name in ("request.json", "provider-command-result.json"):
+            private(folder / name, uid=uid)
+            raw[name] = (folder / name).read_bytes()
+            require(len(raw[name]) <= 128 * 1024, "Private request size bound")
+        request = json.loads(raw["request.json"])
+        result = json.loads(raw["provider-command-result.json"])
+        binding = request["binding"]
+        require(
+            current["kind"] in {"context", "qualification", "authorization"}
+            and current["binding"]["component"] == binding["component"] == "api"
+            and binding["target_environment"] == "production"
+            and identifier(folder.name) == request["context"]["operation_id"]
+            and request["verifier_store"] != str(self.root),
+            "API request of an older installation required",
+        )
+        require(
+            canonical(result) == canonical({"returncode": 0, "automatic_retry": False}),
+            "Completed provider request required; uncertain outcomes stay blocking",
+        )
+        with self.transaction():
+            self.get(record, binding=current["binding"])
+            return self.put(
+                "previous-operation-closure",
+                current["binding"],
+                {
+                    "operation_id": folder.name,
+                    "verifier_store": request["verifier_store"],
+                    "request_sha256": hashlib.sha256(raw["request.json"]).hexdigest(),
+                    "provider_result_sha256": hashlib.sha256(
+                        raw["provider-command-result.json"]
+                    ).hexdigest(),
+                    "outcome": "COMPLETED_NEVER_ACCEPTED",
+                },
+                parent=record,
+            )
+
     def _revoke(self, record, r):
         with self.transaction():
             result = self.put("revocation", r["binding"], {"revoked_id": record})
@@ -1684,10 +1732,12 @@ def main():
             "inspect",
             "observe",
             "revoke",
+            "close-previous",
         ],
     )
     parser.add_argument("--store", type=Path, required=True)
     parser.add_argument("--record")
+    parser.add_argument("--previous", type=Path)
     parser.add_argument("--policy", type=Path)
     parser.add_argument("--source-pin")
     parser.add_argument("--policy-pin")
@@ -1698,6 +1748,10 @@ def main():
     require(
         os.geteuid() == 0 and not os.getenv("GITHUB_ACTIONS"),
         "External owner custody required",
+    )
+    require(
+        (args.previous is not None) == (args.action == "close-previous"),
+        "Older request folder belongs to close-previous only",
     )
     if args.action == "bootstrap":
         value = bootstrap(
@@ -1729,7 +1783,9 @@ def main():
                 not request and args.record,
                 "Record ID required; caller approval/evidence JSON refused",
             )
-            if args.action in ["inspect", "observe"]:
+            if args.action == "close-previous":
+                value = store.close_previous(args.record, args.previous)
+            elif args.action in ["inspect", "observe"]:
                 value = store.inspect(args.record, observe=args.action == "observe")
             else:
                 value = getattr(store, args.action)(args.record)

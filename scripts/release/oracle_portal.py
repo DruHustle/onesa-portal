@@ -22,6 +22,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from contextlib import closing
 from pathlib import Path
 from uuid import UUID
 
@@ -96,6 +97,24 @@ def portal_component_scope(binding, component=None):
     require(binding.get("repository") == "DruHustle/onesa-portal",
             "PORTAL_COMPONENT_REPOSITORY")
     return binding["repository"] + ":" + selected
+
+
+# Releases signed before the repository was renamed keep their original name.
+FORMER_REPOSITORY = "DruHustle/onesa-company-portal"
+
+
+def historical_component_scope(binding, component=None):
+    """Read a retained release under its original repository name.
+
+    Plans, contexts and deployments still require a current repository name.
+    """
+    if binding.get("repository") != FORMER_REPOSITORY:
+        return portal_component_scope(binding, component)
+    selected = binding.get("component")
+    require(selected in {"api", "worker", "scanner"}
+            and (component is None or selected == component),
+            "PORTAL_COMPONENT_SCOPE")
+    return FORMER_REPOSITORY + ":" + selected
 
 
 def component_plan_path(binding, legacy_path):
@@ -430,6 +449,26 @@ def healthy(row):
     )
 
 
+def preserved(row):
+    """A bystander workload is healthy, or has no health check and is plainly up.
+
+    Docker never reports such a container as healthy. The caller still compares
+    its exact ID, image, start time and restart count with the pinned baseline,
+    so a restart or replacement is refused. A configured check must be passing.
+    """
+    if healthy(row):
+        return True
+    state = row["State"]
+    test = (row["Config"].get("Healthcheck") or {}).get("Test") or ["NONE"]
+    return (
+        state.get("Health") is None
+        and test == ["NONE"]
+        and state["Running"] is True
+        and state["Status"] == "running"
+        and not any(state[key] for key in ("Paused", "Restarting", "Dead", "OOMKilled"))
+    )
+
+
 def unchanged(before, after, except_names=()):
     require(
         all(
@@ -544,7 +583,7 @@ def image_security(scan, identity, architecture="arm64"):
 
 def historical_verifier(binding, store, trust):
     """Read the original installation; never load its code or open its Store."""
-    scope = portal_component_scope(binding)
+    scope = historical_component_scope(binding)
     component = binding["component"]
     require(component in {"api", "worker", "scanner"}
             and binding.get("target_environment") == "production",
@@ -602,7 +641,9 @@ def historical_verifier(binding, store, trust):
             "HISTORICAL_COMPONENT_RUNNER_CHANGED")
     archive = private(directory / "tool-source.tar")
     require(sha(archive) == tool["source_sha256"], "HISTORICAL_TOOL_SOURCE_CHANGED")
-    _, upstream = source_inventory(archive, source)
+    # The folders were renamed with the repository; the exact tree is still pinned.
+    _, upstream = source_inventory(
+        archive, source, legacy_paths=binding["repository"] == FORMER_REPOSITORY)
     # Older installations retain their own closure. They need not contain
     # helpers added later, and no retained helper is imported or executed here.
     for local, pin in files.items():
@@ -616,28 +657,88 @@ def historical_verifier(binding, store, trust):
     return verifier
 
 
-def verify_historical_operation(binding, operation_id, store, *, require_accepted=True):
+# Signed by a newer installation about one completed, never accepted request.
+CLOSURE = "previous-operation-closure"
+
+
+def commissioned_trust(store):
+    """Return the trust record of one commissioned installation."""
+    for name in ["trust.json", "public.pem", "policy.json", "records.sqlite"]:
+        private(store / name)
+    trust = read(store / "trust.json")
+    registry = read(Path("/etc/onesa/oracle-release-trust.json"))
+    anchor = registry["installations"].get(str(store))
+    require(
+        anchor
+        and anchor["active"] is True
+        and all(
+            anchor[k] == trust[k]
+            for k in ["installation_id", "key_id", "verifier_sha256", "policy_sha256"]
+        ),
+        "ISSUER_NOT_COMMISSIONED",
+    )
+    require(
+        sha(store / "public.pem") == trust["key_id"]
+        and sha(store / "policy.json") == trust["policy_sha256"],
+        "ISSUER_CUSTODY_PIN_CHANGED",
+    )
+    return trust
+
+
+def verify_historical_operation(binding, operation_id, store, *, require_accepted=True,
+                                current_store=None):
     """Only inspect retained shared journals; this entry point issues no authority.
 
-    The scanner alone may inspect a completed, explicitly revoked request before
-    its separate exact provider-result and signed-revocation checks. Current
-    staging/deployment invocations always retain the current verifier pin.
+    The scanner may inspect a completed, explicitly revoked request, and the API
+    a completed, never accepted one, before their separate exact provider-result
+    and signed-disposition checks. Current staging/deployment invocations always
+    retain the current verifier pin.
+
+    A system update replaces the OpenSSL that an older installation pinned. With
+    current_store, every old signature is checked again with the OpenSSL pinned
+    by the commissioned installation that is running now.
     """
     require(type(require_accepted) is bool
-            and (require_accepted or binding.get("component") == "scanner"),
+            and (require_accepted or binding.get("component") in {"api", "scanner"}),
             "HISTORICAL_ACCEPTANCE_SCOPE")
     return _verify_invocation(
         binding, {"operation_id": operation_id, "read_only": True}, "production",
         {"verifier_store": store}, dependency=require_accepted, historical_custody=True,
+        current_store=current_store,
     )
 
 
+def verify_closure(binding, store, details, *, current_store):
+    """Return the owner's signed closure of one exact older request, or None."""
+    store = private(Path(store), directory=True)
+    ledger = private(store / "records.sqlite")
+    with closing(
+        sqlite3.connect("file:" + str(ledger) + "?mode=ro", uri=True, timeout=20)
+    ) as db:
+        rows = db.execute(
+            "SELECT id,envelope FROM records WHERE kind=? AND revoked=0 "
+            "ORDER BY sequence LIMIT 1001", (CLOSURE,),
+        ).fetchall()
+    require(len(rows) <= 1000, "CLOSURE_HISTORY_BOUND")
+    older = str(store) != str(current_store)
+    for identifier, envelope in rows:
+        found = json.loads(envelope)["record"]
+        if found["binding"] == binding and found["details"] == details:
+            return _verify_invocation(
+                binding, {"closure_id": identifier}, "closure",
+                {"verifier_store": store}, dependency=True, historical_custody=older,
+                current_store=current_store if older else None,
+            )[0]
+    return None
+
+
 def verify_invocation(binding, context, phase, plan, *, dependency=False):
+    require(phase in CHECKS, "RUNNER_PHASE_SCOPE")
     return _verify_invocation(binding, context, phase, plan, dependency=dependency)
 
 
 def _verify_invocation(binding, context, phase, plan, *, dependency=False,
-                       historical_custody=False):
+                       historical_custody=False, current_store=None):
     if phase == "staging":
         require(set(context) == {"context_id"}, "STAGING_SIGNED_CONTEXT_ONLY")
     elif phase == "deploy":
@@ -660,31 +761,20 @@ def _verify_invocation(binding, context, phase, plan, *, dependency=False,
             and context["before_deployment"] is True,
             "OPERATIONS_SIGNED_INVOCATION_ONLY",
         )
+    elif phase == "closure":
+        require(set(context) == {"closure_id"} and dependency is True,
+                "SIGNED_CLOSURE_ONLY")
     else:
         raise Refused("RUNNER_PHASE_SCOPE")
     store = private(Path(plan["verifier_store"]), directory=True)
-    for name in ["trust.json", "public.pem", "policy.json", "records.sqlite"]:
-        private(store / name)
-    trust = read(store / "trust.json")
-    registry = read(Path("/etc/onesa/oracle-release-trust.json"))
-    anchor = registry["installations"].get(str(store))
-    require(
-        anchor
-        and anchor["active"] is True
-        and all(
-            anchor[k] == trust[k]
-            for k in ["installation_id", "key_id", "verifier_sha256", "policy_sha256"]
-        ),
-        "ISSUER_NOT_COMMISSIONED",
-    )
-    require(
-        sha(store / "public.pem") == trust["key_id"]
-        and sha(store / "policy.json") == trust["policy_sha256"],
-        "ISSUER_CUSTODY_PIN_CHANGED",
-    )
+    trust = commissioned_trust(store)
     verifier = historical_verifier(binding, store, trust) if historical_custody else VERIFIER
     require(sha(verifier) == trust["verifier_sha256"], "ISSUER_CUSTODY_PIN_CHANGED")
-    require(sha(OPENSSL) == trust["openssl_sha256"], "SIGNATURE_TOOL_CHANGED")
+    pinned = trust
+    if current_store is not None:
+        pinned = commissioned_trust(private(Path(current_store), directory=True))
+        require(sha(VERIFIER) == pinned["verifier_sha256"], "ISSUER_CUSTODY_PIN_CHANGED")
+    require(sha(OPENSSL) == pinned["openssl_sha256"], "SIGNATURE_TOOL_CHANGED")
     db = sqlite3.connect(
         "file:" + str(store / "records.sqlite") + "?mode=ro", uri=True, timeout=20
     )
@@ -774,7 +864,7 @@ def _verify_invocation(binding, context, phase, plan, *, dependency=False,
         return r
 
     try:
-        historical = phase == "production"
+        historical = phase in {"production", "closure"}
         if "operation_id" in context:
             if dependency:
                 child = db.execute(
@@ -807,6 +897,8 @@ def _verify_invocation(binding, context, phase, plan, *, dependency=False,
                     row[1] == context["authorization_id"] and op["parent"] == row[1],
                     "AUTHORIZATION_OPERATION_MISMATCH",
                 )
+        elif "closure_id" in context:
+            record(context["closure_id"], CLOSURE, historical)
         elif "context_id" in context:
             r = record(context["context_id"], "context")
             state = db.execute(
