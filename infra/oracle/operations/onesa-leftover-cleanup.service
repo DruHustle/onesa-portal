@@ -1,0 +1,29 @@
+[Unit]
+Description=Remove old release leftovers that nothing uses
+After=docker.service
+Requires=docker.service
+# The shared alert sender only accepts pasofi names; the alias below leads back here.
+OnFailure=pamofi-alert@pasofi-server-cleanup.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/onesa-leftover-cleanup --apply
+User=root
+UMask=0077
+Slice=onesa-backup.slice
+TimeoutStartSec=2h
+Nice=19
+CPUWeight=25
+IOSchedulingClass=idle
+IOWeight=25
+MemoryMax=1G
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_UNIX
+# No PrivateTmp: it would hide the real /var/tmp.
+ReadWritePaths=/var/lib/onesa /home/ubuntu /var/tmp /run/onesa-backup
+
+[Install]
+Alias=pasofi-server-cleanup.service
