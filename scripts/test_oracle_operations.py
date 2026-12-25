@@ -418,8 +418,8 @@ class DependencyMonitoring(unittest.TestCase):
                 self.assertEqual(acquire.call_count, 2)
                 first, second = acquire.call_args_list
                 self.assertNotEqual(first.args[0][4], second.args[0][4])
-                self.assertEqual(second.args[0][:3] + second.args[0][7:],
-                                 first.args[0][:3] + first.args[0][7:] + ["--scanner-only"])
+                self.assertEqual(second.args[0][:3] + second.args[0][9:],
+                                 first.args[0][:3] + first.args[0][9:] + ["--scanner-only"])
                 self.assertEqual(second.kwargs["timeout"], 4)
                 self.assertIn("onesa-portal-oracle-staging_scanner_socket:/run/onesa-scanner:ro", second.args[0])
                 self.assertIn("CLAMAV_SOCKET=/run/onesa-scanner/clamd.sock", second.args[0])
@@ -683,6 +683,146 @@ class DependencyProbeCleanup(unittest.TestCase):
              patch.object(monitor, "cleanup_dependency_probe", return_value=True):
             self.assertTrue(monitor.sample_dependencies({"image": self.image})["dependency_probe_recovery_only"])
             acquire.assert_not_called()
+
+    def record_id(self, raw=None, mode=0o600):
+        path = monitor.dependency_probe_id_path(self.owner)
+        path.write_bytes(self.identifier.encode() if raw is None else raw)
+        path.chmod(mode)
+        return path
+
+    def test_invocation_asks_docker_to_record_its_container_id(self):
+        def acquire(command, *, timeout):
+            owner = command[command.index("--label") + 1].split("=", 1)[1]
+            path = Path(command[command.index("--cidfile") + 1])
+            self.assertEqual(path, monitor.STATE / ("dependency-probe." + owner + ".cid"))
+            self.assertFalse(path.exists(), "Docker refuses an ID file that already exists")
+            self.assertLess(command.index("--cidfile"), command.index("--entrypoint"))
+            self.assertEqual(command[command.index("--cpus") + 1], monitor.PROBE_CPUS)
+            path.write_bytes(self.identifier.encode())
+            path.chmod(0o600)
+            return json.dumps(DEPENDENCY_SUCCESS).encode()
+
+        with patch.object(monitor, "run", side_effect=acquire):
+            self.assertEqual(monitor.sample_dependencies({"image": self.image}), DEPENDENCY_SUCCESS)
+        self.assertEqual([p.name for p in monitor.STATE.iterdir()], ["dependency-probe.lock"])
+
+    def test_finished_reading_survives_a_slow_container_removal(self):
+        """The client printed its result, then `--rm` outlasted the deadline."""
+        for value in (DEPENDENCY_SUCCESS, {"database_available": False, "scanner_ready": True}):
+            with self.subTest(value=value):
+                calls = []
+
+                def execute(command, *, timeout, **_kwargs):
+                    calls.append(command[1])
+                    if command[1] == "run":
+                        self.owner = command[command.index("--label") + 1].split("=", 1)[1]
+                        self.name = "onesa-metrics-" + self.owner
+                        self.record_id()
+                        raise subprocess.TimeoutExpired(
+                            command, timeout, output=json.dumps(value).encode() + b"\n")
+                    # The daemon is still removing it and does not answer in time.
+                    raise subprocess.TimeoutExpired(command, timeout)
+
+                with patch.object(monitor.subprocess, "run", side_effect=execute):
+                    self.assertEqual(monitor.sample_dependencies({"image": self.image}), value)
+                self.assertEqual(calls, ["run", "inspect"], "A finished reading needs no fallback")
+                self.assertEqual(monitor.read_dependency_probe()["owner"], self.owner)
+
+                # One minute later Docker has removed it: one tick settles custody.
+                result, calls = self.tick(60)
+                self.assertEqual(result, {"database_available": False, "scanner_ready": False,
+                                          "dependency_probe_recovery_only": True})
+                self.assertEqual(calls, ["inspect", "inspect", "ps"])
+                self.assertEqual([p.name for p in monitor.STATE.iterdir()], ["dependency-probe.lock"])
+                with patch.object(monitor, "run",
+                                  return_value=json.dumps(DEPENDENCY_SUCCESS).encode()):
+                    self.assertEqual(monitor.sample_dependencies({"image": self.image}), DEPENDENCY_SUCCESS)
+
+    def test_finished_reading_is_kept_when_cleanup_succeeds_at_once(self):
+        raw = json.dumps(DEPENDENCY_SUCCESS).encode()
+        with patch.object(monitor, "run", side_effect=subprocess.TimeoutExpired(
+                ["docker"], 20, output=raw)) as acquire, \
+             patch.object(monitor, "cleanup_dependency_probe", return_value=True):
+            self.assertEqual(monitor.sample_dependencies({"image": self.image}), DEPENDENCY_SUCCESS)
+            self.assertEqual(acquire.call_count, 1)
+        self.assertIsNone(monitor.read_dependency_probe())
+
+    def test_only_a_complete_reading_from_a_timed_out_client_is_accepted(self):
+        full = json.dumps(DEPENDENCY_SUCCESS).encode()
+        for error in (
+            subprocess.TimeoutExpired(["docker"], 20),
+            subprocess.TimeoutExpired(["docker"], 20, output=b""),
+            subprocess.TimeoutExpired(["docker"], 20, output=full[:-1]),
+            subprocess.TimeoutExpired(["docker"], 20, output=full + full),
+            subprocess.TimeoutExpired(["docker"], 20, output=b'{"scanner_ready":true}'),
+            subprocess.TimeoutExpired(["docker"], 20, output=full.replace(b"}", b',"detail":"x"}')),
+            ValueError("Private metric acquisition failed"), OSError("private-provider-detail"),
+        ):
+            with self.subTest(error=repr(error)), \
+                 patch.object(monitor, "run", side_effect=error) as acquire, \
+                 patch.object(monitor, "cleanup_dependency_probe", return_value=False):
+                self.assert_held(monitor.sample_dependencies({"image": self.image}))
+                self.assertEqual(acquire.call_count, 1)
+                self.assertIsNotNone(monitor.read_dependency_probe())
+                monitor.dependency_probe_marker().unlink()
+        # The scanner-only client is held to its own single-field shape.
+        scanner_only = ["metrics.mjs", "--scanner-only"]
+        for raw, expected in ((b'{"scanner_ready":true}', b'{"scanner_ready":true}'), (full, None)):
+            self.assertEqual(monitor.completed_probe_output(
+                subprocess.TimeoutExpired(["docker"], 4, output=raw), scanner_only), expected)
+
+    def test_a_real_client_that_outlives_its_deadline_still_yields_its_output(self):
+        # subprocess.run hands over what the killed client had already printed.
+        client = ["sh", "-c", 'printf "%s\\n" "$1"; exec sleep 30', "client", json.dumps(DEPENDENCY_SUCCESS)]
+        with self.assertRaises(subprocess.TimeoutExpired) as raised:
+            monitor.run(client, timeout=2)
+        self.assertEqual(monitor.dependency_metrics(
+            monitor.completed_probe_output(raised.exception, self.command)), DEPENDENCY_SUCCESS)
+
+    def test_created_probe_still_present_or_unanswered_keeps_custody(self):
+        present = self.result(out=(self.identifier + "\n").encode())
+        cases = {
+            "refused identity": {"row": {**self.row, "auto_remove": False}, "inspect": present},
+            "present by label": {"labelled": present},
+            "daemon timeout": {"inspect": subprocess.TimeoutExpired(["docker"], 1)},
+            "daemon error": {"labelled": self.result(code=1, error=b"Cannot connect")},
+        }
+        for case, responses in cases.items():
+            with self.subTest(case=case):
+                pending = self.retain_pending(self.WINDOW + 120)
+                path = self.record_id()
+                self.assert_held(self.tick(0, **responses)[0])
+                self.assertEqual(monitor.read_dependency_probe(), pending)
+                self.assertTrue(path.exists())
+                self.assertIsNone(self.absence())
+                self.assertTrue(self.tick(60)[0]["dependency_probe_recovery_only"])
+                self.assertFalse(path.exists())
+                self.assertIsNone(monitor.read_dependency_probe())
+
+    def test_unproven_container_id_still_waits_for_the_whole_window(self):
+        for case, raw, mode in (
+            ("empty", b"", 0o600), ("partial", b"b" * 63, 0o600), ("not an ID", b"g" * 64, 0o600),
+            ("trailing data", b"b" * 64 + b"\nmore", 0o600), ("shared mode", b"b" * 64, 0o644),
+            ("another invocation", None, 0o600), ("symlink", None, 0o600),
+        ):
+            with self.subTest(case=case):
+                pending = self.retain_pending(60)
+                path = monitor.dependency_probe_id_path(self.owner)
+                other = monitor.dependency_probe_id_path("c" * 32)
+                other.write_bytes(self.identifier.encode())
+                other.chmod(0o600)
+                if raw is not None:
+                    self.record_id(raw, mode)
+                elif case == "symlink":
+                    path.symlink_to(other)
+                self.assertFalse(monitor.dependency_probe_created(pending))
+                self.assert_held(self.tick(0)[0])
+                self.assert_held(self.tick(self.WINDOW - 1)[0])
+                self.assertTrue(self.tick(self.WINDOW)[0]["dependency_probe_released_absent"])
+                self.assertFalse(path.exists() or path.is_symlink())
+                self.assertTrue(other.exists(), "Another invocation's ID is never touched")
+                for name in self.released():
+                    (monitor.STATE / name).unlink()
 
     WINDOW = monitor.PROBE_ABSENCE_WINDOW_SECONDS
     # Whole seconds keep recorded ISO times exact, so window edges are not flaky.

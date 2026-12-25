@@ -33,6 +33,9 @@ TRANSPORT_FAILURE_SECONDS = 120
 TRANSPORT_FAILURE_SAMPLES = 3
 SCANNER_FALLBACK_SECONDS = 4
 PROBE_CLEANUP_COMMAND_SECONDS = 1
+# The client needs about half a CPU-second. At 0.1 CPU that alone took over five
+# seconds of its deadline, and 10-13 on a busy VM; the total work is unchanged.
+PROBE_CPUS = "0.5"
 # A killed `docker run` can still be registered by the daemon a little later, so
 # one absent answer never releases custody. Absence by exact name and owner label
 # must be seen on repeated ticks spanning this window, counted from the first
@@ -40,6 +43,7 @@ PROBE_CLEANUP_COMMAND_SECONDS = 1
 # the shared VM took under a minute. A create that lands even later never starts,
 # because only the killed CLI would start it, so it stays visible as Created and
 # is removed through the exact-ID path rather than vanishing unseen.
+# This applies only while no container ID was recorded for the invocation.
 PROBE_ABSENCE_WINDOW_SECONDS = 10 * 60
 # While one probe's custody is unresolved nothing reads the database or scanner,
 # so those samples are "not measured", not "down". One ordinary release cycle is
@@ -553,9 +557,29 @@ def retain_dependency_probe(value):
     sync_dependency_probe_directory()
 
 
+def dependency_probe_id_path(owner):
+    """Where Docker records this invocation's container ID once its create finishes."""
+    return dependency_probe_marker().with_name("dependency-probe." + owner + ".cid")
+
+
+def dependency_probe_created(value):
+    """Whether Docker recorded a container ID for exactly this invocation.
+
+    The CLI writes the file only after the daemon answers its one create request.
+    A missing, partial, shared or otherwise unexpected file proves nothing.
+    """
+    try:
+        raw = read_private_probe_record(dependency_probe_id_path(value["owner"]))
+    except (ValueError, OSError):
+        return False
+    return raw is not None and re.fullmatch(rb"[a-f0-9]{64}\n?", raw) is not None
+
+
 def clear_dependency_probe(value):
     if read_dependency_probe() != value:
         raise ProbeCleanupFailed("Metric probe custody changed")
+    # The ID goes first: an interruption here only restores the longer hold.
+    dependency_probe_id_path(value["owner"]).unlink(missing_ok=True)
     dependency_probe_marker().unlink()
     sync_dependency_probe_directory()
 
@@ -687,6 +711,7 @@ def release_absent_dependency_probe(value, first_absent_at, written_at, now):
         Path(temporary).unlink(missing_ok=True)
     # The event is durable before custody is cleared.
     sync_dependency_probe_directory()
+    dependency_probe_id_path(value["owner"]).unlink(missing_ok=True)
     marker.unlink()
     dependency_probe_absence_marker().unlink(missing_ok=True)
     sync_dependency_probe_directory()
@@ -772,11 +797,29 @@ def cleanup_dependency_probe(name, owner, image, command):
         return False
 
 
+def completed_probe_output(error, command):
+    """A timed-out client's output, when its probe had already reported in full.
+
+    `docker run --rm` returns only after the daemon removes the container, which
+    can outlast the deadline on a busy disk. The probe prints one JSON object as
+    its last step, so a complete, valid object is a finished reading. Anything
+    else returns None and stays a failed acquisition.
+    """
+    if not isinstance(error, subprocess.TimeoutExpired) or not isinstance(error.output, bytes):
+        return None
+    try:
+        dependency_metrics(error.output, scanner_only=command[-1] == "--scanner-only")
+    except (ValueError, TypeError, OverflowError):
+        return None
+    return error.output
+
+
 def run_dependency_probe(command, *, timeout):
     owner = uuid.uuid4().hex
     name = "onesa-metrics-" + owner
     owned_command = command[:3] + [
         "--name", name, "--label", PROBE_OWNER_LABEL + "=" + owner,
+        "--cidfile", str(dependency_probe_id_path(owner)),
     ] + command[3:]
     image_index = command.index("--entrypoint") + 2
     pending = {
@@ -790,13 +833,18 @@ def run_dependency_probe(command, *, timeout):
     try:
         raw = run(owned_command, timeout=timeout)
     except BaseException as error:
+        completed = completed_probe_output(error, pending["command"])
         try:
             if not cleanup_dependency_probe(name, owner, pending["image"], pending["command"]):
                 raise ProbeCleanupFailed("Disposable metric probe cleanup unresolved")
             clear_dependency_probe(pending)
         except (ValueError, TypeError, OSError):
-            if isinstance(error, Exception):
+            # A finished reading stays valid while its container is being removed.
+            # The retained record makes the next tick settle custody before probing.
+            if completed is None and isinstance(error, Exception):
                 raise ProbeCleanupFailed("Disposable metric probe cleanup unresolved") from None
+        if completed is not None:
+            return completed
         raise
     try:
         clear_dependency_probe(pending)
@@ -856,11 +904,17 @@ def sample_dependencies_locked(config, network=()):
             if not cleanup_dependency_probe(
                 pending["name"], pending["owner"], pending["image"], pending["command"],
             ):
-                if not reconcile_absent_dependency_probe(pending, time.time()):
+                if dependency_probe_created(pending):
+                    # Its only create request finished, so nothing can register
+                    # later: one definitive absence means Docker removed it.
+                    if dependency_probe_visibility(pending["name"], pending["owner"]) != "absent":
+                        raise ProbeCleanupFailed("Pending metric probe removal unresolved")
+                elif not reconcile_absent_dependency_probe(pending, time.time()):
                     raise ProbeCleanupFailed("Pending metric probe cleanup unresolved")
-                return {"database_available": False, "scanner_ready": False,
-                        "dependency_probe_recovery_only": True,
-                        "dependency_probe_released_absent": True}
+                else:
+                    return {"database_available": False, "scanner_ready": False,
+                            "dependency_probe_recovery_only": True,
+                            "dependency_probe_released_absent": True}
             clear_dependency_probe(pending)
             forget_dependency_probe_absence()
             # Keep recovery's I/O separate from a new probe's deadline budget.
@@ -871,7 +925,7 @@ def sample_dependencies_locked(config, network=()):
                 "dependency_probe_cleanup_failed": True}
     command = [
         "docker", "run", "--rm", "-i", "--read-only", "--tmpfs", "/tmp",
-        "--memory", "128m", "--cpus", "0.1", "--cap-drop", "ALL",
+        "--memory", "128m", "--cpus", PROBE_CPUS, "--cap-drop", "ALL",
         "--security-opt", "no-new-privileges", "--env-file",
         "/etc/onesa/portal-production.env", "-e",
         "CLAMAV_SOCKET=/run/onesa-scanner/clamd.sock", "--group-add", "3000",
