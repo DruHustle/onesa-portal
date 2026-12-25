@@ -500,5 +500,58 @@ class SourceScopeTests(unittest.TestCase):
                     worker.source_equivalence(folder, {"source_tree": current}, plan)
 
 
+class IntranetSourceScopeTests(unittest.TestCase):
+    def test_rewritten_source_profile_binds_exact_backend_and_refuses_unreviewed_migrations(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            def archive(name, prefix, body, migration):
+                src = root / name
+                src.mkdir()
+                subprocess.run(["git", "init", "--quiet", str(src)], check=True)
+                backend = prefix + "backend"
+                frontend = prefix + "frontend"
+                for path, text in {
+                    backend + "/src/app.ts": body,
+                    backend + "/migrations/001.sql": migration,
+                    frontend + "/src/config/products.ts": "// fixture",
+                    frontend + "/src/components/home-products.tsx": "// fixture",
+                }.items():
+                    file = src / path
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    file.write_text(text)
+                subprocess.run(["git", "-C", str(src), "add", "."], check=True)
+                tree = subprocess.check_output(["git", "-C", str(src), "write-tree"], text=True).strip()
+                subtree = subprocess.check_output(["git", "-C", str(src), "rev-parse", tree + ":" + backend], text=True).strip()
+                data = subprocess.check_output(["git", "-C", str(src), "archive", tree])
+                return tree, subtree, data
+            old, old_backend, old_bytes = archive("old", "onesa-company-portal-", "old", "same")
+            new, new_backend, new_bytes = archive("new", "onesa-portal-", "reviewed change", "same")
+            altered, altered_backend, altered_bytes = archive("altered", "onesa-portal-", "reviewed change", "different")
+            (root / "baseline-source.tar").write_bytes(old_bytes)
+            (root / "source.tar").write_bytes(new_bytes)
+            allowed = {**worker.INTRANET_BASELINE, "source_tree": old, "backend_tree": old_backend,
+                       "candidate_backend_tree": new_backend}
+            baseline = {**allowed, "source_sha256": r.sha(root / "baseline-source.tar"),
+                        "runtime_source": "1"*40,"artifact_digest":"sha256:"+"2"*64,
+                        "retained_backend_path":"/var/lib/onesa/portal-api-main-20261212/src-"+"1"*40+"/onesa-company-portal-backend"}
+            plan = {"baseline": {worker.TARGET: {"source": baseline["runtime_source"], "image": baseline["artifact_digest"]}}}
+            with patch.object(worker, "INTRANET_BASELINE", allowed), patch.object(r, "private", side_effect=lambda p, **kw: Path(p)), patch.object(r, "retained_backend_tree", return_value=old_backend):
+                self.assertTrue(worker.intranet_source_equivalence(root, {"source_tree": new}, plan, baseline)["migrations_unchanged"])
+                for key in ("artifact_digest", "runtime_source", "candidate_backend_tree", "backend_tree"):
+                    with self.subTest(key=key), self.assertRaises(r.Refused):
+                        worker.intranet_source_equivalence(root, {"source_tree": new}, plan, {**baseline, key: "0"*40})
+                (root / "source.tar").write_bytes(altered_bytes)
+                with self.assertRaisesRegex(r.Refused, "EXACT_BACKEND_SUBTREE_REQUIRED"):
+                    worker.intranet_source_equivalence(root, {"source_tree": altered}, plan, baseline)
+                # Even a separately reviewed new exact tree cannot silently add a migration.
+                allowed["candidate_backend_tree"] = altered_backend
+                with self.assertRaisesRegex(r.Refused, "MIGRATION_CHANGE_REFUSED"):
+                    worker.intranet_source_equivalence(root, {"source_tree": altered}, plan,
+                                                       {**baseline, "candidate_backend_tree": altered_backend})
+                with self.assertRaisesRegex(r.Refused, "BASELINE_ARCHIVE_CHANGED"):
+                    worker.intranet_source_equivalence(root, {"source_tree": altered}, plan,
+                                                       {**baseline, "candidate_backend_tree": altered_backend, "source_sha256": "0"*64})
+
+
 if __name__ == "__main__":
     unittest.main()

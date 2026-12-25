@@ -113,7 +113,8 @@ async function main(){
   assert.equal(ended.code,0);assert.equal(ended.signal,null);assert.equal(err,input.api_runtime?JSON.stringify({event:'database_idle_connection_failed'})+'\n':'');
   phase='check_observed_results';
   const observed=JSON.parse(out);assert.equal(observed.state,input.api_runtime?'OWNED_STAGING_API_OBSERVATIONS_NOT_AUTHORIZATION':'OWNED_STAGING_WORKER_OBSERVATIONS_NOT_AUTHORIZATION');
-  assert.ok(Object.keys(observed.checks).length>=17);assert.ok(Object.values(observed.checks).every(value=>value===true));
+  assert.equal(Object.keys(observed.checks).length,input.api_runtime?25:19);assert.ok(Object.values(observed.checks).every(value=>value===true));
+  if(input.api_runtime)for(const key of ['api_literal_search_and_invalid_input','api_restricted_admin_search_denied','api_stale_record_edit_preserved','api_renewed_session_preserves_grant','api_document_download_audit'])assert.equal(observed.checks[key],true);
   assert.equal(observed.existing_application_databases_changed,false);assert.equal(observed.global_tick_imported,false);assert.equal(observed.inbox_delivery_verified,false);
   assert.equal(objects.size,0);assert.equal(counts.put,3);assert.ok(counts.get>=7);assert.ok(counts.delete>=3);
   let productionChecks;

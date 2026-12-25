@@ -146,3 +146,15 @@ test('Canonical Portal observations require every source dimension and retain th
   assert.throws(()=>validate(changed,value.raw,value.values,now));
  }
 });
+
+test('Private Oracle production target is exact and cannot serve as an owned staging fixture',()=>{
+ const target='postgresql://onesa_portal_api:synthetic@portal-postgres-production/onesa_portal_production?sslmode=verify-full&sslrootcert=/run/onesa/portal-db-ca.crt';
+ const production=input('production');production.values.DATABASE_URL=target;
+ assert.equal(validate(production.request,prepare(production),production.values,now).database.hostname,'portal-postgres-production');
+ for(const invalid of [target.replace('portal-postgres-production','foreign.invalid'),target.replace('onesa_portal_api','owner'),target.split('&')[0],target.replace('/run/onesa/portal-db-ca.crt','/tmp/false-ca.crt'),target+'&sslmode=verify-full']){
+  const value=input('production');value.values.DATABASE_URL=invalid;
+  assert.throws(()=>validate(value.request,prepare(value),value.values,now));
+ }
+ const staging=input('staging');staging.values.DATABASE_URL=target;
+ assert.throws(()=>validate(staging.request,prepare(staging),staging.values,now));
+});
