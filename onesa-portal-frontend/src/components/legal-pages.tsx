@@ -17,6 +17,8 @@ export function PrivacySummary({locale}: {locale: Locale}) {
     <p>Wenn Sie das Kontaktformular nutzen, speichern wir Ihren Namen, Ihre E-Mail-Adresse, Ihre Organisation (sofern angegeben), das gewählte Thema und Ihre Nachricht, um Ihre Anfrage zu bearbeiten.</p>
     <h3>Bewerbungen</h3>
     <p>Bei einer Bewerbung speichern wir zusätzlich die ausgewählte Stelle und Ihren Lebenslauf als PDF. Die Datei wird nicht öffentlich abgelegt und vor der Ansicht auf Schadsoftware geprüft.</p>
+    <h3>Onesa AI</h3>
+    <p>Was Sie an Onesa AI schreiben und was es antwortet, verarbeitet Cloudflare, wo das KI-Modell in unserem Auftrag läuft (Cloudflare Workers AI). Wenn Sie ohne Konto chatten, speichern wir das Gespräch nicht: Es bleibt in Ihrem Browser-Tab oder in der App, bis Sie sie schließen. Um das kostenlose Kontingent gerecht zu verteilen, zählen wir Ihre Fragen etwa einen Tag lang unter einem Code, der aus Ihrer Netzwerkadresse abgeleitet ist, nicht unter der Adresse selbst. Wenn Sie angemeldet sind, speichern wir Ihre Gespräche und Dokumente in Ihrem Konto, bis Sie sie löschen. Bitte geben Sie keine sensiblen personenbezogenen Daten ein.</p>
     <h3>Zugriff</h3>
     <p>Anfragen und Bewerbungen können nur berechtigte Mitarbeitende einsehen. Diese Website zeigt keine Werbung. Cloudflare liefert sie aus und misst dabei Seitenaufrufe und Ladezeiten, ohne Cookies zu setzen (Cloudflare Web Analytics). Einzelheiten zu Cookies finden Sie unter <Link href="/de/cookies">Cookies</Link>.</p>
     <h2>Ihre Anliegen</h2>
@@ -28,6 +30,8 @@ export function PrivacySummary({locale}: {locale: Locale}) {
     <p>When you use the contact form, we store your name, email address, organization (if you provide one), chosen topic and message so that we can handle your enquiry.</p>
     <h3>Applications</h3>
     <p>When you apply for a position, we also store the vacancy you selected and your CV as a PDF. The file is kept in private storage and checked for malware before anyone opens it.</p>
+    <h3>Onesa AI</h3>
+    <p>What you write to Onesa AI, and its answers, are processed by Cloudflare, which runs the AI model for us (Cloudflare Workers AI). If you chat without an account, we do not store the conversation: it stays in your browser tab, or in the app until you close it. To share the free allowance fairly, we count your questions for about a day under a code derived from your network address, not under the address itself. If you are signed in, we store your conversations and documents in your account until you delete them. Please do not enter sensitive personal data.</p>
     <h3>Access</h3>
     <p>Only authorized staff can view enquiries and applications. This website shows no advertising. Cloudflare delivers it and measures page views and loading times without setting cookies (Cloudflare Web Analytics). For details about cookies, see <Link href="/en/cookies">Cookies</Link>.</p>
     <h2>Your requests</h2>
