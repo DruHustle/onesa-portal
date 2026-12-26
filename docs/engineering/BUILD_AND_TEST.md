@@ -18,9 +18,26 @@ Secure, HttpOnly, host-only session cookie. Login transactions expire in ten
 minutes. The session expires five minutes after the ID token was issued or at
 the ID token's expiry, whichever comes first. The next sign-in can reuse the
 Onesa database session while Identity rechecks the grant. After expiry the
-status API returns 401. Access and ID tokens stay inside the callback handler.
+status API returns 401. A visible dashboard then opens `/auth/login` by itself, so
+an administrator can leave the page open while the grant is still rechecked every
+five minutes. It does so at most once a minute; if the new session did not hold, it
+shows a sign-in link instead. A hidden tab waits until it is opened again.
+Access and ID tokens stay inside the callback handler.
 Logout checks the request origin and CSRF token, clears the application cookies
 and ends the Auth0 session with a fixed return to `/signed-out`.
+
+`it-infrastructure-page.mjs` holds the page, its styles and its browser script.
+`MONITORS` in `it-infrastructure-worker.mjs` lists the service checks. Each check
+reads the product's own health address and requires the expected JSON fields, so a
+home page, redirect or sign-in page never counts as healthy. Only the company
+website, which has no health address, is checked by its page. `proves` is shown on
+the card and must not claim more than that address tests. When a product's health
+address or answer changes, update its entry. Checks run with at most six open
+connections, a 4.5-second timeout each and a 16 KiB limit on answers, and remote
+answers are never returned to the browser. PasoFi is also a problem when checkout,
+vouchers or network access is switched off. Portainer sits behind Cloudflare
+Access, so the page reports it as not checkable. **Server** opens Oracle Cloud,
+where the products run in Docker; Portainer manages only the Kubernetes cluster.
 
 Under **Delivery & observability**, **PasoFi session replays** opens PasoFi’s
 replay view in Sentry. Viewing recordings requires Sentry project access.
@@ -63,8 +80,9 @@ INFRASTRUCTURE_CHROMIUM_EXECUTABLE=/usr/bin/chromium node --test infra/monitorin
 ```
 
 It reproduces the old `no-referrer` form rejection, then checks the normal button,
-cookie removal, provider redirect, protected API denial, direct-URL confirmation
-and expired-session recovery. Chromium supplies the form's Origin and cookies;
+cookie removal, provider redirect, protected API denial, direct-URL confirmation,
+expired-session recovery and the single automatic sign-in of an open dashboard.
+Chromium supplies the form's Origin and cookies;
 the test does not inject those headers. Use `INFRASTRUCTURE_TEST_WORKER` to repeat
 the same fixture against the exact built ESM bundle. Provider behavior is synthetic
 in this test; live login, logout and return registration still require acceptance.
@@ -985,6 +1003,11 @@ grouped areas, the Onesa Intranet links, phone section menu, URL state and histo
 role fallback, CSRF on sign-out, horizontal overflow and axe in Chromium, Firefox and WebKit at desktop and
 phone widths in both appearances. `ONESA_TEST_BROWSERS` narrows the engines. It reads
 no database or provider configuration and is not hosted authorization evidence.
+
+`npm --prefix onesa-portal-frontend run test:infrastructure` checks that the
+Infrastructure section links to the IT Infrastructure page for owners and
+administrators, stays hidden for other roles and requests no observations. It then
+runs the IT Infrastructure sign-in regression described above.
 
 ## Static-first optional hero media
 
