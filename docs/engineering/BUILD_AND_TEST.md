@@ -575,6 +575,8 @@ after building the backend image. A local run uses
 `python3 scripts/release/worker_fixture_smoke.py <immutable-backend-image-ID>` with
 the pinned PostgreSQL image already downloaded. The nine guard/TLS SMTP tests run
 with `node --test scripts/release/oracle_portal_worker_fixture.test.mjs scripts/release/oracle_portal_worker_smtp.test.mjs`.
+`test_oracle_staging_database.py` checks that the setup script for the VM's staging
+database and the release runner agree on its name, network and certificate.
 SMTP accepts one named synthetic recipient over TLS and reports acceptance only.
 These checks create no release authority or hosted qualification. The owner worker
 adapter still requires separate review, commissioning and exact-source evidence.

@@ -1,10 +1,13 @@
 // Private stdin helper for the commissioned worker runner. This is not an issuer.
-// Only a fresh, source-bound, empty database on the existing staging compute is
-// eligible. Never clone or migrate an existing application database.
+// Only a fresh, source-bound, empty database on the private staging PostgreSQL
+// container is eligible. Never clone or migrate an existing application database.
 import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 
-export const stagingHost='ep-morning-shadow-b9jkzgsz.c-7.eu-central-1.aws.neon.tech';
+export const stagingHost='portal-postgres-staging',stagingOwner='onesa_portal_staging_owner',stagingDatabase='onesa_portal_staging';
+// The runner mounts only this server certificate, read-only.
+export const stagingCA='/run/onesa/portal-db-ca.crt';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const fail=()=>{throw Error('OWNED_STAGING_WORKER_FIXTURE_REFUSED');};
 const require=value=>{if(!value)fail();};
@@ -23,7 +26,7 @@ export function validate(request,now=Date.now()){
  require(/^[A-Za-z0-9_-]{40,128}$/.test(request.runtime_password));
  const uri=new URL(request.owner_uri);
  require(['postgres:','postgresql:'].includes(uri.protocol)&&uri.hostname===stagingHost);
- require(uri.username==='neondb_owner'&&uri.password.length>0&&uri.pathname==='/neondb');
+ require(uri.username===stagingOwner&&uri.password.length>0&&uri.pathname==='/'+stagingDatabase);
  require(!uri.hash&&(!uri.port||uri.port==='5432'));
  require(uri.searchParams.get('sslmode')==='verify-full');
  require(![...uri.searchParams.keys()].some(k=>!['sslmode','sslrootcert','channel_binding','connect_timeout'].includes(k)));
@@ -42,13 +45,13 @@ export function ownedDatabase(row,ownerOid){
  return row&&row.datdba===ownerOid&&row.datname?.startsWith('onesa_wq_')&&row.datname.endsWith('_test');
 }
 
-async function connect(uri,database='neondb'){
+async function connect(uri,database=stagingDatabase){
  const {default:pg}=await import('pg');
  const url=new URL(uri);url.pathname='/'+database;
- // Use the image's reviewed Node CA policy. Host-specific libpq paths are not
- // Node trust stores, and no caller may disable certificate verification.
+ // Trust only the mounted database certificate. A caller's URI cannot name
+ // another trust store or disable certificate verification.
  for(const k of [...url.searchParams.keys()])url.searchParams.delete(k);
- const client=new pg.Client({connectionString:url.href,ssl:{rejectUnauthorized:true,servername:stagingHost},enableChannelBinding:true,connectionTimeoutMillis:10000,statement_timeout:15000,query_timeout:20000});
+ const client=new pg.Client({connectionString:url.href,ssl:{ca:await readFile(stagingCA,'utf8'),rejectUnauthorized:true,servername:stagingHost},enableChannelBinding:true,connectionTimeoutMillis:10000,statement_timeout:15000,query_timeout:20000});
  await client.connect();
  require(client.connection.stream.encrypted===true&&client.connection.stream.authorized===true);
  return client;
@@ -72,7 +75,7 @@ export async function run(request){
  const plan=validate(request),client=await connect(request.owner_uri);
  try{
   const who=(await client.query('SELECT current_user,current_database(),rolcreatedb,rolcreaterole FROM pg_roles WHERE rolname=current_user')).rows[0];
-  require(who.current_user==='neondb_owner'&&who.current_database==='neondb'&&who.rolcreatedb&&who.rolcreaterole);
+  require(who.current_user===stagingOwner&&who.current_database===stagingDatabase&&who.rolcreatedb&&who.rolcreaterole);
   // Session advisory lock serializes provisioning, inspection and cleanup for
   // this unique fixture. Timeout fails closed; no duplicate DDL request follows.
   await client.query("SELECT pg_advisory_lock(hashtextextended('onesa-worker-fixture:'||$1,0))",[plan.database]);

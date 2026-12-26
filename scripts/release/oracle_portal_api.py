@@ -617,6 +617,8 @@ def staging(binding, plan, context, folder, records):
         r.docker(
             "network",
             "create",
+            "--subnet",
+            workflows.QUALIFICATION_SUBNETS["api"],
             "--label",
             "org.onesa.api-qualification=" + context["context_id"],
             network,

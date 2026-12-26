@@ -15,7 +15,7 @@ function input(environment='staging'){
   NODE_ENV:'production',PUBLISH_ENABLED:'false',SESSION_KEY:'synthetic-session-material-for-disposable-tests-only-000',PROXY_SHARED_KEY:'synthetic-proxy-material-for-disposable-tests-only',
   PUBLIC_ORIGIN:environment==='staging'?'https://portal-worker-fixture.invalid':'https://engineering.onesa.eu',
   S3_ENDPOINT:'https://synthetic.storage.invalid/',S3_BUCKET:'synthetic-test',CLAMAV_SOCKET:'/run/onesa-scanner/clamd.sock',
-  DATABASE_URL:environment==='staging'?`postgresql://onesa_wq_${suffix}_app:synthetic@ep-morning-shadow-b9jkzgsz.c-7.eu-central-1.aws.neon.tech/onesa_wq_${suffix}_test?sslmode=verify-full`:'postgresql://onesa_portal_app:synthetic@ep-dark-boat-b91lg22g-pooler.c-7.eu-central-1.aws.neon.tech/neondb?sslmode=verify-full',
+  DATABASE_URL:environment==='staging'?`postgresql://onesa_wq_${suffix}_app:synthetic@portal-postgres-staging/onesa_wq_${suffix}_test?sslmode=verify-full&sslrootcert=/run/onesa/portal-db-ca.crt`:'postgresql://onesa_portal_app:synthetic@ep-dark-boat-b91lg22g-pooler.c-7.eu-central-1.aws.neon.tech/neondb?sslmode=verify-full',
   ...(environment==='staging'?{WORKER_PROFILE:'staging',WORKER_IDLE_MAX_MS:'600000',MAIL_PROVIDER:'smtp',SMTP_HOST:'127.0.0.1',SMTP_PORT:'2525',MAIL_FROM:'qualification@example.invalid',NODE_EXTRA_CA_CERTS:'/private/tls/cert.pem'}:{}),
  };
  const request={binding:{repository:'DruHustle/onesa-portal',component:'worker',candidate_commit:'a'.repeat(40),source_tree:'b'.repeat(40),source_sha256:'c'.repeat(64),build_sha256:'d'.repeat(64),artifact_digest:'sha256:'+'e'.repeat(64),configuration_sha256:{staging:'0'.repeat(64),production:'0'.repeat(64)},target_environment:'production'},operation_id:operation,environment,ci_run_id:123,fixture_id:fixture,expires_at:new Date(now+600000).toISOString(),runtime_sha256:null,certificate_sha256:environment==='staging'?'1'.repeat(64):null,rollback:{source:'f'.repeat(40),artifact_digest:'sha256:'+'f'.repeat(64)}};
@@ -54,8 +54,12 @@ test('Foreign scope, malformed artifacts, missing CI references and expired or n
 test('No staging caller can select an existing, pooled, privileged or nonverifying database or real mail target',()=>{
  for(const [key,changed] of [
   ['DATABASE_URL','postgresql://onesa_portal_app:synthetic@ep-morning-shadow-b9jkzgsz-pooler.c-7.eu-central-1.aws.neon.tech/neondb?sslmode=verify-full'],
-  ['DATABASE_URL',`postgresql://neondb_owner:synthetic@ep-morning-shadow-b9jkzgsz.c-7.eu-central-1.aws.neon.tech/onesa_wq_${suffix}_test?sslmode=verify-full`],
-  ['DATABASE_URL',`postgresql://onesa_wq_${suffix}_app:synthetic@ep-morning-shadow-b9jkzgsz.c-7.eu-central-1.aws.neon.tech/onesa_wq_${suffix}_test?sslmode=verify-full&sslmode=disable`],
+  ['DATABASE_URL',`postgresql://onesa_portal_staging_owner:synthetic@portal-postgres-staging/onesa_wq_${suffix}_test?sslmode=verify-full&sslrootcert=/run/onesa/portal-db-ca.crt`],
+  ['DATABASE_URL',`postgresql://onesa_wq_${suffix}_app:synthetic@ep-morning-shadow-b9jkzgsz.c-7.eu-central-1.aws.neon.tech/onesa_wq_${suffix}_test?sslmode=verify-full&sslrootcert=/run/onesa/portal-db-ca.crt`],
+  ['DATABASE_URL',`postgresql://onesa_wq_${suffix}_app:synthetic@portal-postgres-production/onesa_wq_${suffix}_test?sslmode=verify-full&sslrootcert=/run/onesa/portal-db-ca.crt`],
+  ['DATABASE_URL',`postgresql://onesa_wq_${suffix}_app:synthetic@portal-postgres-staging/onesa_wq_${suffix}_test?sslmode=verify-full`],
+  ['DATABASE_URL',`postgresql://onesa_wq_${suffix}_app:synthetic@portal-postgres-staging/onesa_wq_${suffix}_test?sslmode=verify-full&sslrootcert=/tmp/other.crt`],
+  ['DATABASE_URL',`postgresql://onesa_wq_${suffix}_app:synthetic@portal-postgres-staging/onesa_wq_${suffix}_test?sslmode=verify-full&sslrootcert=/run/onesa/portal-db-ca.crt&sslmode=disable`],
   ['SMTP_HOST','smtp.example.com'],['SMTP_PORT','587'],['SMTP_USER','real-smtp-account'],['SMTP_PASSWORD','synthetic'],
   ['RESEND_API_KEY','synthetic'],['MAIL_FROM','person@example.com'],['NOTIFY_EMAIL','person@example.com'],
   ['NODE_TLS_REJECT_UNAUTHORIZED','0'],['PUBLISH_ENABLED','true'],['WORKER_PROFILE','production'],

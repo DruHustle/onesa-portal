@@ -95,7 +95,7 @@ container on the VM instead of Neon. Both tracked production recipes
 (`compose.oracle-backend.yaml` and `compose.oracle-production.yaml`) attach the
 service to the existing internal network `onesa-portal-database-production` and
 mount the database server certificate read-only at `/run/onesa/portal-db-ca.crt`
-for verify-full TLS. Staging is unchanged. The API and worker release adapters
+for verify-full TLS. The staging site keeps its own database. The API and worker release adapters
 require exactly that network and CA mount in the preserved runtime profile, so a
 release whose recipe would drop either is refused before any container changes.
 The shared identity release adapter applies the same rule to the production API and
@@ -103,6 +103,25 @@ worker (staging keeps exactly one network). Its production schema migration join
 only `onesa-portal-database-production` and trusts the same read-only CA mount,
 unless the pinned database custody supplies the CA itself. Installing an updated
 recipe or adapter on the VM still follows the protected procedure.
+
+### Database for the staging checks
+
+The owner verifier runs its API, worker and scanner staging checks on a separate
+PostgreSQL container on the VM, `onesa-portal-postgres-staging`, instead of Neon,
+whose monthly compute allowance could run out in the middle of a release. Each
+qualification creates one empty, uniquely named database there, applies the
+migrations, runs its checks and removes it. The container holds no application data.
+
+`sudo python3 infra/oracle/staging_database.py` creates it once and refuses if any
+part already exists. It uses the production database's pinned image, publishes no
+port and joins only the internal network `onesa-portal-database-staging`. The login
+used by the checks can create databases and roles but is not a superuser; its
+address is kept in the root-only file `/etc/onesa/staging-databases/portal/owner.uri`,
+so nobody has to type it. Before each run the verifier requires the container pinned
+in the plan, healthy, unpublished, on that network only and serving the certificate
+it mounts for verify-full TLS. Docker's automatic address pools on the VM are used
+up, so this network and the temporary network of each staging check have fixed ranges
+inside `10.245.251.0/24`. The staging site itself still uses its Neon database.
 
 The scheduled backup (`infra/oracle/operations/backup.py`) follows the same
 attachment when no target profile is enrolled. Both production runtime files must

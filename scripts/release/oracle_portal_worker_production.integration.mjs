@@ -5,7 +5,7 @@ import {randomUUID,randomBytes,createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {readFile,unlink} from 'node:fs/promises';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {stagingHost} from './oracle_portal_worker_fixture.mjs';
+import {stagingHost,stagingOwner,stagingCA} from './oracle_portal_worker_fixture.mjs';
 import {runStageConditional} from './oracle_portal_worker_production.mjs';
 
 const productionAlias='portal-postgres-production';
@@ -13,7 +13,7 @@ const hash=value=>createHash('sha256').update(value).digest('hex');
 
 export async function runLocal({owner_uri,values,objects,counts,stageRequest,stageRaw}){
  const url=new URL(owner_uri);
- assert.equal(url.hostname,stagingHost);assert.equal(url.username,'neondb_owner');
+ assert.equal(url.hostname,stagingHost);assert.equal(url.username,stagingOwner);
  assert.match(url.password,/^onesa_local_test_[a-f0-9]{48}$/);
  assert.equal(process.getuid(),1000);
  const stageConditional=await runStageConditional(stageRequest,stageRaw,values);
@@ -21,7 +21,7 @@ export async function runLocal({owner_uri,values,objects,counts,stageRequest,sta
  assert.equal(objects.size,0);
  const {default:pg}=await import('pg');
  const clean=new URL(url);clean.search='';clean.pathname='/onesa_portal_production';
- const admin=new pg.Client({connectionString:clean.href,ssl:{rejectUnauthorized:true,servername:stagingHost},enableChannelBinding:true,connectionTimeoutMillis:10000,statement_timeout:15000});
+ const admin=new pg.Client({connectionString:clean.href,ssl:{ca:await readFile(stagingCA,'utf8'),rejectUnauthorized:true,servername:stagingHost},enableChannelBinding:true,connectionTimeoutMillis:10000,statement_timeout:15000});
  await admin.connect();
  let worker,exited,state=null;
  try{

@@ -3,11 +3,12 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
-import {stagingHost} from './oracle_portal_worker_fixture.mjs';
+import {readFile} from 'node:fs/promises';
+import {stagingHost,stagingOwner,stagingCA} from './oracle_portal_worker_fixture.mjs';
 export async function runLocal({owner_uri,values}){
- const url=new URL(owner_uri);assert.equal(url.hostname,stagingHost);assert.equal(url.username,'neondb_owner');assert.match(url.password,/^onesa_local_test_[a-f0-9]{48}$/);assert.equal(process.getuid(),1000);
+ const url=new URL(owner_uri);assert.equal(url.hostname,stagingHost);assert.equal(url.username,stagingOwner);assert.match(url.password,/^onesa_local_test_[a-f0-9]{48}$/);assert.equal(process.getuid(),1000);
  const {default:pg}=await import('pg');const clean=new URL(url);clean.search='';clean.pathname='/onesa_portal_production';
- const admin=new pg.Client({connectionString:clean.href,ssl:{rejectUnauthorized:true,servername:stagingHost},connectionTimeoutMillis:10000,statement_timeout:15000});
+ const admin=new pg.Client({connectionString:clean.href,ssl:{ca:await readFile(stagingCA,'utf8'),rejectUnauthorized:true,servername:stagingHost},connectionTimeoutMillis:10000,statement_timeout:15000});
  await admin.connect();
  try{
   assert.equal(admin.connection.stream.authorized,true);assert.equal((await admin.query("SELECT count(*)::int AS n FROM pg_tables WHERE schemaname='public'")).rows[0].n,0);

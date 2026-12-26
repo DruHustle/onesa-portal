@@ -229,6 +229,44 @@ class WorkflowScopeTests(unittest.TestCase):
                 ]
             )
 
+    def test_only_the_pinned_private_staging_database_is_accepted(self):
+        network = {"Internal": True}
+        row = {
+            "Id": "d" * 64,
+            "NetworkSettings": {"Networks": {workflow.STAGING_DATABASE_NETWORK: {
+                "Aliases": [workflow.STAGING_DATABASE_HOST]}}},
+            "HostConfig": {"PortBindings": {}},
+            "Mounts": [{"Source": workflow.STAGING_DATABASE_CA, "Destination": "/run/tls/server.crt", "RW": False}],
+        }
+        plan = {"baseline": {workflow.STAGING_DATABASE: "d" * 64}}
+
+        def check(row, network, plan=plan, healthy=True):
+            answers = {"inspect": row, "network": network}
+            with (
+                patch.object(r, "docker", side_effect=lambda *a: r.canonical([answers[a[0]]])),
+                patch.object(r, "summary", side_effect=lambda value: value["Id"]),
+                patch.object(r, "healthy", return_value=healthy),
+            ):
+                return workflow.staging_database(plan)
+
+        self.assertEqual(check(row, network),
+                         ["-v", workflow.STAGING_DATABASE_CA + ":/run/onesa/portal-db-ca.crt:ro"])
+        attached = row["NetworkSettings"]["Networks"]
+        for change in [
+            {"Id": "e" * 64},
+            {"HostConfig": {"PortBindings": {"5432/tcp": [{"HostPort": "5432"}]}}},
+            {"NetworkSettings": {"Networks": {**attached, "onesa-portal-database-production": {"Aliases": []}}}},
+            {"NetworkSettings": {"Networks": {workflow.STAGING_DATABASE_NETWORK: {"Aliases": ["other"]}}}},
+            {"Mounts": []},
+            {"Mounts": [{**row["Mounts"][0], "RW": True}]},
+            {"Mounts": [{**row["Mounts"][0], "Source": "/etc/onesa/production-databases/portal/server.crt"}]},
+        ]:
+            with self.subTest(change=change), self.assertRaisesRegex(r.Refused, "STAGING_DATABASE_RUNTIME_CHANGED"):
+                check({**row, **change}, network)
+        for arguments in [(row, {"Internal": False}), (row, network, {"baseline": {}}), (row, network, plan, False)]:
+            with self.assertRaisesRegex(r.Refused, "STAGING_DATABASE_RUNTIME_CHANGED"):
+                check(*arguments)
+
     def test_interrupted_observation_retains_its_actual_partial_output_and_requires_inspection(
         self,
     ):
