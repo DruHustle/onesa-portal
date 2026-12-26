@@ -96,6 +96,7 @@ IT Infrastructure uses direct Onesa sign-in at the canonical
 `https://it-infrastructure.onesa.eu` origin and its own encrypted application
 session. Identity rechecks the assigned administrator grant at sign-in; the
 application session lasts at most five minutes from the ID token's issue time.
+A visible dashboard starts the next sign-in itself, which repeats that check.
 Sign out requires the exact same-origin POST and CSRF value, clears application
 cookies, and ends Auth0 SSO with the fixed return to `/signed-out`. Opening the
 logout URL only displays confirmation. After the application session expires,
