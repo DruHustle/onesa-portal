@@ -19,6 +19,7 @@ const CONSOLES = [
     ['Auth0', 'Sign-in', 'https://manage.auth0.com/dashboard/eu/onesa/'],
     ['Neon', 'Stored files and backups', 'https://console.neon.tech'],
     ['Portal administration', 'Staff access', 'https://portal.onesa.eu/admin'],
+    ['Internal docs', 'Procedures', 'https://docs.internal.onesa.eu'],
   ]},
 ];
 
@@ -28,10 +29,12 @@ const consoleLink = ([name, hint, url]) => `<li><a href="${escape(url)}" target=
 const consoleGroup = ({title, links}) =>
   `<section><h2>${escape(title)}</h2><ul>${links.map(consoleLink).join('')}</ul></section>`;
 
+const coverage = ({name, covers}) => `<li><strong>${escape(name)}</strong><span>${escape(covers)}</span></li>`;
+
 const STYLE = `
 /* The Onesa UG lockup: same geometry as .wordmark in onesa-portal-base.css. */
 @property --onesa-wordmark-em{syntax:'<length>';inherits:true;initial-value:0px}
-:root{color-scheme:dark;--bg:#081417;--line:#1d3438;--muted:#9db1b3;--mint:#7decc1;--text:#e8f6f2;--ok:#4fd6a4;--unknown:#f2c77d;--bad:#ff948e}
+:root{color-scheme:dark;--row:40px;--rows:4;--bg:#081417;--line:#1d3438;--muted:#9db1b3;--mint:#7decc1;--text:#e8f6f2;--ok:#4fd6a4;--unknown:#f2c77d;--bad:#ff948e}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;color:var(--text);background:var(--bg);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 a{color:inherit;text-decoration:none}
@@ -39,9 +42,9 @@ ul{list-style:none;margin:0;padding:0}
 a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--mint);outline-offset:3px;border-radius:4px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .wrap{max-width:960px;padding:0 28px 56px;margin:auto}
-.top{min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.top{min-height:76px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px}
 .top form{margin:0}
-.brand{display:flex;align-items:center;gap:14px;min-height:44px}
+.brand{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;min-height:44px}
 .wordmark{--onesa-wordmark-em:1em;display:flex;align-items:center;gap:.065em;font-size:27px;line-height:normal;font-weight:800;letter-spacing:-.03em}
 .wordmark>span{box-sizing:border-box;display:inline-grid;place-items:center;flex-shrink:0;inline-size:2.22em;block-size:1.8em;border:max(1px,.13em) solid currentColor;font-size:max(.14em,.375rem);line-height:1;letter-spacing:.02em;white-space:nowrap;position:relative;top:calc(var(--onesa-wordmark-em)*.4026 - .9em)}
 .brandarea{border-left:1px solid #35645b;padding-left:14px;font-size:14px;color:#b5cbc8}
@@ -56,8 +59,9 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
 h1{display:flex;align-items:center;gap:13px;font-size:clamp(25px,4vw,32px);line-height:1.25;letter-spacing:-.025em;font-weight:680;margin:0}
 h1.dot:before{width:14px;height:14px}
 .status-line{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;min-height:32px;margin:4px 0 26px 27px;font-size:14px;color:var(--muted)}
-#status-time:empty{display:none}
-.status-grid{min-height:160px}
+/* Room for the longer "Checking…", so a check never moves the page. */
+#refresh-status{min-width:4.9em;text-align:left}
+.status-grid{min-height:calc(var(--row)*var(--rows))}
 .issue{border-left:3px solid var(--unknown);padding:2px 0 2px 16px;margin-bottom:22px}
 .issue.bad{border-color:var(--bad)}
 .issue h2{font-size:16px;font-weight:650;margin:0}
@@ -67,12 +71,12 @@ h1.dot:before{width:14px;height:14px}
 .issue-links{display:flex;flex-wrap:wrap;gap:0 20px;font-size:14px;color:var(--mint)}
 .issue-links a{display:inline-flex;align-items:center;min-height:32px;text-decoration:underline;text-underline-offset:4px}
 .services{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 20px}
-.services a{display:flex;align-items:center;gap:11px;min-height:40px}
+.services a{display:flex;align-items:center;gap:11px;min-height:var(--row)}
 .services a:hover,.consoles a:hover{color:var(--mint)}
 .about{margin-top:14px;font-size:14px;color:var(--muted)}
 .about summary{display:inline-flex;align-items:center;min-height:32px;cursor:pointer}
-.about summary:before{content:"+";width:19px}
-.about[open] summary:before{content:"–"}
+.about summary:before{content:"+";content:"+" / "";width:19px}
+.about[open] summary:before{content:"–";content:"–" / ""}
 .about summary::-webkit-details-marker{display:none}
 .about summary:hover{color:var(--text)}
 .about p{margin:4px 0 12px;max-width:680px}
@@ -82,22 +86,25 @@ h1.dot:before{width:14px;height:14px}
 .consoles h2{font-size:14px;font-weight:500;color:var(--muted);margin:0 0 8px}
 .consoles a{display:block;padding:7px 0}
 .consoles small{display:block;font-size:13px;line-height:1.4;color:var(--muted)}
-@media(max-width:820px){.services{grid-template-columns:repeat(3,minmax(0,1fr))}.status-grid{min-height:200px}}
-@media(max-width:600px){.wrap{padding:0 20px 40px}.health{padding:26px 0 28px}.services{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.status-grid{min-height:280px}.about li{grid-template-columns:1fr;gap:0;padding:6px 0}.consoles{grid-template-columns:1fr;gap:26px}.consoles a{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;padding:4px 0}.consoles small{text-align:right}}
-@media(max-width:350px){.top{gap:10px}.brand{gap:9px}.brandarea{padding-left:9px;font-size:13px}.wordmark{font-size:22px}.services{grid-template-columns:1fr}}
-@media(pointer:coarse){.small-button,.services a,.issue-links a,.about summary{min-height:44px}}
+/* On narrow phones the time has a line of its own from the start, so it moves nothing. */
+@media(max-width:374px){#status-time{flex-basis:100%;min-height:1.5em}}
+@media(min-width:375px){#status-time:empty{display:none}}
+@media(max-width:820px){:root{--rows:5}.services{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){:root{--rows:7}.wrap{padding:0 20px 40px}.health{padding:26px 0 28px}.services{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.about li{grid-template-columns:1fr;gap:0;padding:6px 0}.consoles{grid-template-columns:1fr;gap:26px}.consoles a{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;padding:4px 0}.consoles small{text-align:right}}
+@media(max-width:350px){:root{--rows:13}.top{gap:0 10px}.brand{gap:0 9px}.brandarea{padding-left:9px;font-size:13px}.wordmark{font-size:22px}.services{grid-template-columns:1fr}}
+@media(pointer:coarse){:root{--row:44px}.small-button,.issue-links a,.about summary{min-height:44px}}
 @media(forced-colors:active){.dot:before{forced-color-adjust:none}}
 `;
 
 // The Worker replaces the comment in the header with the sign-out form.
-export const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#081417"><title>Onesa · IT Infrastructure</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><style>${STYLE}</style></head><body><div class="wrap">
+export const renderPage = monitors => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#081417"><title>Onesa · IT Infrastructure</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><style>${STYLE}</style></head><body><div class="wrap">
 <header class="top"><a class="brand" href="/" aria-label="Onesa UG IT Infrastructure home"><span class="wordmark">onesa<span>UG</span></span><span class="brandarea">IT Infrastructure</span></a><!--sign-out--></header>
 <main>
 <div class="health">
-<h1 id="status-heading" class="dot"><span id="status-summary" role="status">Checking services…</span></h1>
+<div role="status"><h1 id="status-heading" class="dot"><span id="status-summary">Checking services…</span></h1></div>
 <div class="status-line"><span id="status-time"></span><button class="small-button" id="refresh-status" type="button">Refresh</button></div>
 <div id="status-grid" class="status-grid"></div>
-<details class="about"><summary>What is checked</summary><p>Each service’s own health address, once a minute. Sign-in, payments and a customer’s connection are not tested.</p><ul id="status-about"></ul></details>
+<details id="status-about" class="about"><summary>What is checked</summary><p>Each service’s own health address, once a minute. Sign-in, payments and a customer’s connection are not tested.</p><ul>${monitors.map(coverage).join('')}</ul></details>
 </div>
 <div class="consoles">${CONSOLES.map(consoleGroup).join('')}</div>
 </main></div><script defer src="/dashboard.js"></script></body></html>`;
@@ -111,7 +118,7 @@ const time = document.querySelector("#status-time");
 const button = document.querySelector("#refresh-status");
 let busy = false;
 let paused = false;
-const shown = new Map();
+let shown = "";
 const esc = value => String(value).replace(/[&<>"']/g, c =>
   ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c]));
 
@@ -122,10 +129,8 @@ function say(text, state) {
 }
 // Unchanged content stays in place, so keyboard and screen reader focus is not lost
 // every minute. For the same reason the Refresh button is never disabled.
-function show(node, markup) {
-  if (markup === shown.get(node)) return;
-  shown.set(node, markup);
-  node.innerHTML = markup;
+function show(markup) {
+  if (markup !== shown) grid.innerHTML = shown = markup;
 }
 const outside = url => '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer"';
 function link(item, label, url) {
@@ -140,10 +145,6 @@ function working(item) {
   return '<li>' + outside(item.url) + ' class="dot ok"><span>' + esc(item.name) + '<span class="sr-only">, ' +
     esc(item.label) + ', opens in a new tab</span></span></a></li>';
 }
-function explain(item) {
-  return '<li><strong>' + esc(item.name) + '</strong><span>' +
-    esc((item.state === "gated" ? item.label + ". " : "") + item.detail) + '</span></li>';
-}
 // Access is rechecked every five minutes. While the person's Onesa sign-in lasts,
 // a new sign-in returns here without a password, so a page left open renews itself.
 function renewSignIn() {
@@ -152,12 +153,16 @@ function renewSignIn() {
     if (Date.now() - last < 60000) return false;
     sessionStorage.setItem("infrastructure-renewed", String(Date.now()));
     sessionStorage.setItem("infrastructure-scroll", String(window.scrollY));
+    sessionStorage.setItem("infrastructure-open", about.open ? "yes" : "");
   } catch { return false; }
   location.assign("/auth/login");
   return true;
 }
-function restoreScroll() {
+// Back where the reader was: the open list first, because it decides the page's height.
+function restorePlace() {
   try {
+    if (sessionStorage.getItem("infrastructure-open")) about.open = true;
+    sessionStorage.removeItem("infrastructure-open");
     const position = Number(sessionStorage.getItem("infrastructure-scroll"));
     sessionStorage.removeItem("infrastructure-scroll");
     if (position > 0) window.scrollTo({top: position, behavior: "instant"});
@@ -172,7 +177,7 @@ function showExpired() {
   }
   if (renewSignIn()) { say("Renewing your sign-in…", "gated"); return; }
   say("Session expired", "gated");
-  show(grid, '<div class="issue-links"><a href="/auth/login">Sign in to see the checks</a></div>');
+  show('<div class="issue-links"><a href="/auth/login">Sign in to see the checks</a></div>');
 }
 
 async function refresh() {
@@ -186,20 +191,19 @@ async function refresh() {
     const data = await response.json();
     const having = (...states) => data.services.filter(x => states.includes(x.state));
     const bad = having("bad").length, unknown = having("unknown").length, ok = having("ok");
-    show(grid, having("bad", "unknown").map(issue).join("") +
+    show(having("bad", "unknown").map(issue).join("") +
       (ok.length ? '<ul class="services" aria-label="Working services">' + ok.map(working).join("") + '</ul>' : ""));
-    show(about, having("ok", "gated").map(explain).join(""));
     // "No problems found" needs a clear answer from every service that can be checked.
     say(bad ? bad + (bad === 1 ? " problem found" : " problems found") + (unknown ? ", " + unknown + " unclear" : "")
       : unknown ? unknown + (unknown === 1 ? " service unclear" : " services unclear") : "No problems found",
       bad ? "bad" : unknown ? "unknown" : "ok");
     time.textContent = (bad + unknown + ok.length) + " services checked at " +
       new Date(data.checkedAt).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
-    restoreScroll();
+    restorePlace();
   } catch {
     time.textContent = "";
     say("Status check unavailable", "bad");
-    show(grid, '<p>Could not load the checks. Try Refresh, or open Cloudflare below.</p>');
+    show('<p>Could not load the checks. Try Refresh, or open Cloudflare below.</p>');
   } finally {
     busy = false;
     button.textContent = "Refresh";

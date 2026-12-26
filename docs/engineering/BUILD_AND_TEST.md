@@ -35,19 +35,20 @@ service shows only its name; one that needs attention shows its reason and links
 `MONITORS` in `it-infrastructure-worker.mjs` lists the service checks. Each check
 reads the product's own health address and requires the expected JSON fields, so a
 home page, redirect or sign-in page never counts as healthy. Only the company
-website, which has no health address, is checked by its page. `proves` is shown
-under **What is checked** and must not claim more than that address tests. When a
-product's health address or answer changes, update its entry. Checks run with at
-most six open connections, a 4.5-second timeout each and a 16 KiB limit on answers,
-and remote answers are never returned to the browser. A check that times out, cannot connect
+website, which has no health address, is checked by its page. `covers` is listed
+under **What is checked** for every service, whatever its state, so it must not
+claim more than that address tests or say that a check passed. When a product's
+health address or answer changes, update its entry. Checks run with at most six
+open connections, a 4.5-second timeout each and a 16 KiB limit on answers, and
+remote answers are never returned to the browser. A check that times out, cannot connect
 or returns a 5xx is asked once more before it counts as a problem. Check each
 product through the host people open, so a healthy server never hides a broken
 website. PasoFi is checked by its bundle list, which the customer website reads
 from the database. The address that receives card payment confirmations and the
 sales settings must answer too, and it is a problem when checkout, vouchers or
 network access is switched off. The page says "No problems found" only when no
-service is unclear. Portainer sits behind Cloudflare Access, so the page reports it
-as not checkable. **Server** opens Oracle Cloud, where the products run in Docker;
+service is unclear. Portainer sits behind Cloudflare Access, so its health cannot be
+checked: it appears under **What is checked** and is not counted. **Server** opens Oracle Cloud, where the products run in Docker;
 Portainer manages only the Kubernetes cluster.
 
 Under **Code & websites**, **PasoFi session replays** opens PasoFi’s
