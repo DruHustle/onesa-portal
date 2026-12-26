@@ -24,6 +24,6 @@ export function HomeDrone({locale}:{locale:Locale}) {
  const de=locale==='de';
  return <section id="product-drone" className={`section band ${styles.platform}`} aria-labelledby="home-drone-title">
   <div><p className="eyebrow">{de?'PHYSISCHE KI · LIEFERDROHNEN':'PHYSICAL AI · DELIVERY DRONES'}</p><h2 id="home-drone-title">Onesa Drone</h2><p className={styles.intro}>{de?'Luftlogistik neu denken: Planung, Flotte und Simulation in einem Ablauf. In Entwicklung, ausschließlich als Simulation.':'Rethink aerial logistics: planning, fleet and simulation in one flow. In development, as simulation only.'}</p><Link className="text-link" href={`/${locale}/products/onesa-drone`}>{de?'Onesa Drone entdecken':'Explore Onesa Drone'}<span aria-hidden="true">→</span></Link></div>
-  <figure className={styles.previewImage}><DroneImage locale={locale}/><figcaption>{de?'KI-generierte Konzeptvisualisierung.':'AI-generated concept visualization.'}</figcaption></figure>
+  <figure className={styles.previewImage}><DroneImage locale={locale}/></figure>
  </section>;
 }
