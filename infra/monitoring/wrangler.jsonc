@@ -1,0 +1,17 @@
+{
+  // Release settings for the live Worker. Upload a version, then deploy it; see
+  // docs/engineering/BUILD_AND_TEST.md. Merging never releases it.
+  "name": "onesa-it-infrastructure",
+  "main": "dist/worker.js",
+  // The build already bundles everything; send only that one file.
+  "no_bundle": true,
+  "find_additional_modules": false,
+  "compatibility_date": "2026-11-19",
+  // Health checks must see what visitors see. Without this, requests to other
+  // onesa.eu hosts can skip Cloudflare Access and go straight to the origin.
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  // The client id is set in Cloudflare and must survive an upload.
+  "keep_vars": true,
+  "workers_dev": false,
+  "preview_urls": false
+}
