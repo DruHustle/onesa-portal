@@ -5,6 +5,8 @@ import re
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "infra/oracle"), str(ROOT / "scripts/release")]
@@ -35,6 +37,18 @@ class StagingDatabaseTests(unittest.TestCase):
         fixture = (ROOT / "scripts/release/oracle_portal_worker_fixture.mjs").read_text()
         for value in [database.HOST, database.OWNER, database.DATABASE]:
             self.assertIn("'" + value + "'", fixture)
+        # Autovacuum has no user; counting it could fail a check that passed.
+        self.assertIn("WHERE datid=$1 AND usesysid IS NOT NULL", fixture)
+
+    def test_a_failed_step_names_its_cause_but_never_the_password_step(self):
+        failed = SimpleNamespace(returncode=1, stdout=b"", stderr=b"Pool overlaps with other one")
+        with patch.object(database.subprocess, "run", return_value=failed):
+            with self.assertRaisesRegex(SystemExit, "docker network: Pool overlaps"):
+                database.docker("network", "create", "synthetic")
+            with self.assertRaises(SystemExit) as hidden:
+                database.docker("exec", "synthetic", data=b"PASSWORD 'synthetic'")
+        self.assertNotIn("Pool overlaps", str(hidden.exception))
+        self.assertNotIn("synthetic", str(hidden.exception))
 
 
 if __name__ == "__main__":

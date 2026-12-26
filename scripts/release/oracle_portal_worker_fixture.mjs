@@ -152,7 +152,8 @@ export async function run(request){
   if(request.action==='cleanup'){
    if(state.owner)await ownerAccess();
    if(state.db){
-    const n=(await client.query('SELECT count(*)::int AS n FROM pg_stat_activity WHERE datid=$1',[state.db.oid])).rows[0].n;
+    // Autovacuum has no user. DROP DATABASE ends it by itself and still refuses every client.
+    const n=(await client.query('SELECT count(*)::int AS n FROM pg_stat_activity WHERE datid=$1 AND usesysid IS NOT NULL',[state.db.oid])).rows[0].n;
     require(n===0); // No FORCE, backend termination or unknown connection killing.
     await client.query(`DROP DATABASE ${ident(plan.database)}`);
    }

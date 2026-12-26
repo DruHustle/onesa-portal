@@ -2,8 +2,8 @@
 """Create the private PostgreSQL container used by the Portal staging checks.
 
 Run once as root on the VM. It refuses if any part already exists, changes no other
-container, and prints no credential. The database publishes no port, holds no
-application data and is reachable only on its own internal network.
+container, and prints no credential. The database publishes no port, joins only its
+own internal network and holds no application data, so it is not backed up.
 """
 
 import os
@@ -26,7 +26,12 @@ HBA = "local all all trust\nhostssl all all 0.0.0.0/0 scram-sha-256\nhostssl all
 
 
 def docker(*arguments, data=None, timeout=60):
-    return subprocess.run(["docker", *arguments], input=data, capture_output=True, check=True, timeout=timeout).stdout
+    result = subprocess.run(["docker", *arguments], input=data, capture_output=True, check=False, timeout=timeout)
+    if result.returncode:
+        # Only the step that sets the owner password has input; its error text stays hidden.
+        reason = "the output is hidden" if data else result.stderr.decode(errors="replace").strip()[-400:]
+        raise SystemExit(f"REFUSED docker {arguments[0]}: {reason}. Inspect what was created; do not repeat")
+    return result.stdout
 
 
 def exists(*arguments):

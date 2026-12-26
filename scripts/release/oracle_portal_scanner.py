@@ -804,6 +804,7 @@ def staging(binding, plan, context, folder, records):
 def staging_once(binding, plan, context, folder, records):
     staging_capacity()
     before = retained(plan)
+    workflows.free_range("scanner")
     observations = ROOT / "observations"
     observations.mkdir(mode=0o700, exist_ok=True)
     r.private(observations, directory=True)

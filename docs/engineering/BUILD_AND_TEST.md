@@ -613,6 +613,8 @@ the pinned PostgreSQL image already downloaded. The nine guard/TLS SMTP tests ru
 with `node --test scripts/release/oracle_portal_worker_fixture.test.mjs scripts/release/oracle_portal_worker_smtp.test.mjs`.
 `test_oracle_staging_database.py` checks that the setup script for the VM's staging
 database and the release runner agree on its name, network and certificate.
+`test_oracle_scanner_workflow.py` checks that every staging check first requires its own
+free network range and the verified database, and then uses exactly those.
 SMTP accepts one named synthetic recipient over TLS and reports acceptance only.
 These checks create no release authority or hosted qualification. The owner worker
 adapter still requires separate review, commissioning and exact-source evidence.
