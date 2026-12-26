@@ -221,7 +221,10 @@ test('real browser logout preserves Origin, clears cookies, recovers after sessi
     // If that did not help, it offers the link instead of repeating the redirect.
     const expireThenRefresh = async () => {
       await rpc.navigate(localOrigin + '/fixture/seed'); await dashboard();
-      await until(() => rpc.evaluate("!document.querySelector('#refresh-status').disabled"), 'First status check did not finish');
+      // Closing the second tab above can leave this one hidden, where the page waits by design.
+      await rpc.send('Page.bringToFront', {}, rpc.session);
+      await until(() => rpc.evaluate("document.visibilityState === 'visible'"), 'Dashboard tab stayed hidden');
+      await until(() => rpc.evaluate("Boolean(document.querySelector('#status-time').textContent)"), 'First status check did not finish');
       assert.equal(await rpc.evaluate("fetch('/fixture/expire').then(r => r.status)"), 204);
       await rpc.evaluate("document.querySelector('#refresh-status').click()");
     };
