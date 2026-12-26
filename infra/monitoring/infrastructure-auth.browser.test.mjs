@@ -71,7 +71,7 @@ class BrowserPipe {
   }
 }
 
-test('real browser logout preserves Origin, clears cookies and recovers after session expiry', {timeout: 60_000}, async t => {
+test('real browser logout preserves Origin, clears cookies, recovers after session expiry and renews an open page once', {timeout: 60_000}, async t => {
   const profile = await mkdtemp(join(tmpdir(), 'onesa-infrastructure-logout-'));
   let browser, rpc, localOrigin, providerOrigin;
   let providerLogouts = 0, forceOldPolicy = false;
@@ -216,6 +216,24 @@ test('real browser logout preserves Origin, clears cookies and recovers after se
     await signOut(); await ready('Signed out');
     assert.equal(providerLogouts, 3);
     assert.equal(await statusCode(), 401);
+
+    // An open dashboard whose session ran out signs in again by itself, once.
+    // If that did not help, it offers the link instead of repeating the redirect.
+    const expireThenRefresh = async () => {
+      await rpc.navigate(localOrigin + '/fixture/seed'); await dashboard();
+      await until(() => rpc.evaluate("!document.querySelector('#refresh-status').disabled"), 'First status check did not finish');
+      assert.equal(await rpc.evaluate("fetch('/fixture/expire').then(r => r.status)"), 204);
+      await rpc.evaluate("document.querySelector('#refresh-status').click()");
+    };
+    const signIns = () => providerRequests.filter(request => request.path === '/authorize').length;
+    const before = signIns();
+    await expireThenRefresh(); await ready('Provider sign-in fixture');
+    assert.equal(signIns(), before + 1);
+    await expireThenRefresh();
+    await until(() => rpc.evaluate("document.querySelector('#status-summary').textContent === 'Session expired'"), 'Expected the sign-in link');
+    assert.equal(await rpc.evaluate("Boolean(document.querySelector('#status-grid a[href=\"/auth/login\"]'))"), true);
+    assert.equal(signIns(), before + 1, 'automatic sign-in must not loop');
+
     assert.ok(providerRequests.some(request => request.path === '/authorize'), 'provider sign-in was observed');
     assert.ok(providerRequests.every(request => request.referrer === null),
       'unexpected referrer on provider path(s): ' + providerRequests.filter(request => request.referrer !== null).map(request => request.path).join(', '));
