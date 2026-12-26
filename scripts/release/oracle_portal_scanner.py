@@ -673,7 +673,8 @@ def stage_one(image_id, baseline, folder, operation, suffix, workflow=None):
     network = name + "-network"
     network_created = False
     try:
-        r.docker("network", "create", "--driver", "bridge", "--label", label, network)
+        r.docker("network", "create", "--driver", "bridge",
+                 "--subnet", workflows.QUALIFICATION_SUBNETS["scanner"], "--label", label, network)
         network_created = True
         r.docker(
             "run",
@@ -803,6 +804,7 @@ def staging(binding, plan, context, folder, records):
 def staging_once(binding, plan, context, folder, records):
     staging_capacity()
     before = retained(plan)
+    workflows.free_range("scanner")
     observations = ROOT / "observations"
     observations.mkdir(mode=0o700, exist_ok=True)
     r.private(observations, directory=True)

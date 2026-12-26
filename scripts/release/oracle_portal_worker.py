@@ -308,6 +308,7 @@ def staging(binding, plan, context, folder, records):
     with component_lock():
         common.capacity()
         retained(plan)
+        workflows.free_range("worker")
         parent = ROOT / "observations"
         parent.mkdir(mode=0o700, exist_ok=True)
         target = parent / common.identifier(context["context_id"])
@@ -335,6 +336,8 @@ def staging(binding, plan, context, folder, records):
         r.docker(
             "network",
             "create",
+            "--subnet",
+            workflows.QUALIFICATION_SUBNETS["worker"],
             "--label",
             "org.onesa.worker-qualification=" + context["context_id"],
             network,

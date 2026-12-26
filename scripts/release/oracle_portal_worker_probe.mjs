@@ -61,7 +61,8 @@ export function validate(request,raw,actual,now=Date.now()){
  need(typeof values.CLAMAV_SOCKET==='string'&&/^\/run\/onesa-scanner\/[A-Za-z0-9_-]+\.sock$/.test(values.CLAMAV_SOCKET),'WORKER_SCANNER_SOCKET_SCOPE');
  if(request.environment==='staging'){
   const suffix=request.fixture_id.replaceAll('-','');
-  need(database.hostname==='ep-morning-shadow-b9jkzgsz.c-7.eu-central-1.aws.neon.tech'&&database.pathname==='/onesa_wq_'+suffix+'_test'&&database.username==='onesa_wq_'+suffix+'_app','EMPTY_OWNED_WORKER_DATABASE_REQUIRED');
+  need(database.hostname==='portal-postgres-staging'&&database.pathname==='/onesa_wq_'+suffix+'_test'&&database.username==='onesa_wq_'+suffix+'_app','EMPTY_OWNED_WORKER_DATABASE_REQUIRED');
+  need(JSON.stringify([...database.searchParams])===JSON.stringify([['sslmode','verify-full'],['sslrootcert','/run/onesa/portal-db-ca.crt']]),'WORKER_STAGING_DATABASE_CA_SCOPE');
   need(values.PUBLIC_ORIGIN==='https://portal-worker-fixture.invalid'&&values.WORKER_PROFILE==='staging'&&values.WORKER_IDLE_MAX_MS==='600000','WORKER_STAGING_CONFIGURATION');
   need(values.MAIL_PROVIDER==='smtp'&&values.SMTP_HOST==='127.0.0.1'&&values.SMTP_PORT==='2525'&&values.MAIL_FROM==='qualification@example.invalid'&&!values.SMTP_USER&&!values.SMTP_PASSWORD&&!values.RESEND_API_KEY&&!values.NOTIFY_EMAIL,'WORKER_SYNTHETIC_MAIL_ONLY');
   need(matches(hex64,request.certificate_sha256)&&values.NODE_EXTRA_CA_CERTS==='/private/tls/cert.pem','WORKER_PRIVATE_FIXTURE_TLS');

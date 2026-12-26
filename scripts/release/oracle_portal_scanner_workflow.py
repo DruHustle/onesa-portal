@@ -1,6 +1,7 @@
 """Scoped scanner/worker/API observations; never an authorization issuer."""
 
 import datetime as dt
+import ipaddress
 import json
 import os
 import re
@@ -21,6 +22,20 @@ STAGE = "onesa-portal-oracle-api-staging-1"
 PRODUCTION_WORKER = "onesa-portal-oracle-production-worker-1"
 PRODUCTION_API = "onesa-portal-oracle-api-production-1"
 PRODUCTION_SCANNER = "onesa-portal-oracle-staging-scanner-1"
+# Staging checks use their own PostgreSQL container on the VM. It holds no
+# application data, publishes no port and runs the production database's image.
+STAGING_DATABASE = "onesa-portal-postgres-staging"
+PRODUCTION_DATABASE = "onesa-portal-postgres-production"
+STAGING_DATABASE_HOST = "portal-postgres-staging"
+STAGING_DATABASE_NETWORK = "onesa-portal-database-staging"
+STAGING_DATABASE_CA = "/etc/onesa/staging-databases/portal/server.crt"
+# Docker's automatic address pools on the VM are used up, so an unpinned network
+# cannot be created. Each component's temporary network has its own small range.
+QUALIFICATION_SUBNETS = {
+    "api": "10.245.251.0/28",
+    "worker": "10.245.251.16/28",
+    "scanner": "10.245.251.32/28",
+}
 S3_KEYS = {
     "S3_ENDPOINT",
     "S3_REGION",
@@ -467,6 +482,56 @@ def private_probe(*arguments, data, observations):
     return result.stdout
 
 
+def free_range(component):
+    """Refuse while any Docker network overlaps this component's fixed range.
+
+    An interrupted check keeps its network for inspection. It is never removed here.
+    """
+    wanted = ipaddress.ip_network(QUALIFICATION_SUBNETS[component])
+    names = r.docker("network", "ls", "--quiet", "--no-trunc").decode().split()
+    # Docker still prints every network it finds when another one ends meanwhile.
+    result = subprocess.run(
+        ["/usr/bin/docker", "network", "inspect", *names],
+        capture_output=True,
+        timeout=20,
+        check=False,
+    )
+    rows = json.loads(result.stdout or b"[]")
+    # The host's own default networks always exist, so an empty answer proves nothing.
+    r.require(rows, "QUALIFICATION_NETWORKS_UNREADABLE")
+    used = [
+        ipaddress.ip_network(entry["Subnet"], strict=False)
+        for row in rows
+        for entry in row["IPAM"]["Config"] or []
+    ]
+    r.require(
+        not any(value.version == 4 and value.overlaps(wanted) for value in used),
+        "QUALIFICATION_NETWORK_RANGE_IN_USE",
+    )
+
+
+def staging_database(plan):
+    """Require the pinned, private staging database and return its CA mount."""
+    row = json.loads(r.docker("inspect", STAGING_DATABASE))[0]
+    network = json.loads(r.docker("network", "inspect", STAGING_DATABASE_NETWORK))[0]
+    attached = row["NetworkSettings"]["Networks"]
+    served = [m for m in row["Mounts"] if m["Destination"] == "/run/tls/server.crt"]
+    r.require(
+        r.summary(row) == plan["baseline"].get(STAGING_DATABASE)
+        and row["Image"] == plan["baseline"].get(PRODUCTION_DATABASE, {}).get("image")
+        and r.healthy(row)
+        and set(attached) == {STAGING_DATABASE_NETWORK}
+        and STAGING_DATABASE_HOST in (attached[STAGING_DATABASE_NETWORK]["Aliases"] or [])
+        and not row["HostConfig"]["PortBindings"]
+        and network["Internal"] is True
+        and len(served) == 1
+        and served[0]["Source"] == STAGING_DATABASE_CA
+        and served[0]["RW"] is False,
+        "STAGING_DATABASE_RUNTIME_CHANGED",
+    )
+    return ["-v", STAGING_DATABASE_CA + ":/run/onesa/portal-db-ca.crt:ro"]
+
+
 def observe(
     binding, plan, folder, context_id, records, network, socket_volume, observations
 ):
@@ -512,6 +577,7 @@ def observe(
             row["Labels"].get(label) == context_id,
             "SCANNER_WORKFLOW_OWNED_NAMESPACE_REQUIRED",
         )
+    database_ca = staging_database(plan)
     target = observations / "workflow-client"
     target.mkdir(mode=0o700)
     mounts = []
@@ -568,6 +634,8 @@ def observe(
             "--read-only",
             "--network",
             network,
+            "--network",
+            STAGING_DATABASE_NETWORK,
             "--tmpfs",
             "/tmp:rw,mode=700,uid=1000,gid=1000,size=64m",
             "--tmpfs",
@@ -587,6 +655,7 @@ def observe(
             "-e",
             "NODE_EXTRA_CA_CERTS=/private/tls/cert.pem",
             *mounts,
+            *database_ca,
             "-v",
             socket_volume + ":/run/onesa-scanner:ro",
             "--entrypoint",
