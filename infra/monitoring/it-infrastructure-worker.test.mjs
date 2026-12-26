@@ -123,7 +123,7 @@ test('unreadable PasoFi sales flags stay unclear, and switched-on flags claim no
     () => Response.json({...capabilities, paymentMode: 'other'}), () => page(), signIn]) {
     const result = await check(url => url.endsWith('/api/capabilities') ? make() : undefined);
     assert.equal(result.by.PasoFi.state, 'unknown');
-    if (make === signIn) assert.match(result.by.PasoFi.detail, /A redirect or sign-in answered instead/);
+    if (make === signIn) assert.match(result.by.PasoFi.detail, /The request was redirected or refused before the service could be checked/);
   }
   assert.match((await check()).by.PasoFi.detail, /Real purchases are not tested/);
   const down = await check(only('PasoFi', () => new Response(null, {status: 502})));

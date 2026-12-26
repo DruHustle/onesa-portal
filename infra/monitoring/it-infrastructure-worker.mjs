@@ -112,7 +112,7 @@ function unhealthy({code, failure}) {
   if (failure) return {state: 'bad', label: 'Unreachable', detail: 'The address could not be reached.'};
   if (code >= 500) return {state: 'bad', label: 'Not ready', detail: `The service reports a problem (HTTP ${code}).`};
   if (code === 404) return {state: 'bad', label: 'Not found', detail: 'The health address is missing (HTTP 404).'};
-  if (REDIRECT_OR_SIGN_IN(code)) return {state: 'unknown', label: 'Unclear', detail: `A redirect or sign-in answered instead of the service (HTTP ${code}).`};
+  if (REDIRECT_OR_SIGN_IN(code)) return {state: 'unknown', label: 'Unclear', detail: `The request was redirected or refused before the service could be checked (HTTP ${code}).`};
   if (code !== 200) return {state: 'bad', label: 'Failed', detail: `Unexpected answer (HTTP ${code}).`};
   return null;
 }
