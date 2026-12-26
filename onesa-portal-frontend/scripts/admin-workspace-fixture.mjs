@@ -33,11 +33,6 @@ const audit = Array.from({ length: 6 }, (_, i) => ({ id: 900 + i, actor_id: i % 
   record_id: id(400 + i), request_id: `synthetic-request-${i}`, created_at: at(5 * (i + 1)) }));
 const facts = [["company_name", "Synthetic Company UG", "verified"], ["registered_office", null, "missing"], ["vat_id", "DE000000000", "supplied"]]
   .map(([key, value, status]) => ({ key, value, status, source: status === "missing" ? "" : "Synthetic register extract", verified_by: null, verified_at: null }));
-const services = [["portal", "Company Portal", "available"], ["ai", "Onesa AI", "available"], ["robot", "Onesa Robot", "stale"], ["mobile", "Onesa Mobile", "not_observed"]]
-  .map(([sid, name, status]) => ({ id: sid, name, hosting: "Synthetic hosting description", url: "https://example.invalid/" + sid,
-    dependencies: ["Synthetic database"], status, lastObservedState: status === "stale" ? "available" : null,
-    observedAt: status === "not_observed" ? null : at(status === "stale" ? 30 : 1), source: "public_http", environment: "production", revision: null,
-    scope: "Synthetic observation scope." }));
 const list = (items, url, key = "status") => {
   const wanted = url.searchParams.get(key), search = (url.searchParams.get("search") || "").toLowerCase();
   const category = url.searchParams.get("category");
@@ -73,7 +68,6 @@ export async function startAdminFixture({ port = 3358, managed = true, environme
     if (p === "/api/v1/admin/audit") return json({ items: audit, page: 1, limit: 20, total: audit.length });
     if (p === "/api/v1/admin/facts") return json({ items: facts });
     if (p === "/api/v1/admin/settings") return json({ legal: { impressumApproved: false, privacyApproved: false, recruitmentApproved: false, providersReviewed: false }, retention: { enquiryDays: 365, applicationDays: 180 } });
-    if (p === "/api/v1/admin/infrastructure") return json({ checkedAt: at(0), staleAfterSeconds: 300, observationState: "loaded", services });
     if (p === "/api/v1/admin/processing/overview") return json({ jobs: [], storageDeletionJobs: [], oldestQueueAgeSeconds: 0, workerLastSuccessAt: at(2), workerState: "recent",
       backupLastSuccessAt: at(120), quarantineFiles: 1, scannerConfigurationPresent: true, scannerReadiness: "requires_runtime_evidence", emailConfigurationPresent: true,
       mailAcceptanceNote: "Synthetic mail note.", mutationRestrictions: ["Synthetic restriction."] });
