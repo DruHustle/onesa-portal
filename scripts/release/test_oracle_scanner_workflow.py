@@ -373,6 +373,8 @@ class WorkflowScopeTests(unittest.TestCase):
 
         with (
             patch.object(scanner, "public_definitions", return_value={}),
+            # A real Docker host has this folder, but only root may look into it.
+            patch.object(scanner.Path, "is_symlink", return_value=False),
             patch.object(scanner.os, "chown"),
             patch.object(scanner.os, "chmod"),
             patch.object(scanner.subprocess, "run", return_value=SimpleNamespace(returncode=1, stdout=b"")),

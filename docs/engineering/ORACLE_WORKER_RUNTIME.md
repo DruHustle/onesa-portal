@@ -151,10 +151,11 @@ certificate ends on 30 March 2029.
 
 Before each run the verifier requires the container pinned in the plan, healthy,
 unpublished, on that network only, running the same image as the production database and
-serving the certificate it mounts for verify-full TLS. After a production database
-upgrade, create it again. To do that, or after a setup that stopped halfway, inspect the
-container, the volume (both `onesa-portal-postgres-staging`), the network and the folder
-`/etc/onesa/staging-databases/portal`, remove all four and run the script again.
+serving the certificate it mounts for verify-full TLS. The script names that image
+itself: after a production database upgrade, first set its `IMAGE` to the new digest,
+then create the database again. To do that, or after a setup that stopped halfway,
+inspect the container, the volume (both `onesa-portal-postgres-staging`), the network and
+the folder `/etc/onesa/staging-databases/portal`, remove all four and run the script again.
 
 Docker's automatic address pools on the VM are used up, so this network and the
 temporary network of each staging check have fixed ranges inside `10.245.251.0/24`. A
