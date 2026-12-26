@@ -986,6 +986,11 @@ role fallback, CSRF on sign-out, horizontal overflow and axe in Chromium, Firefo
 phone widths in both appearances. `ONESA_TEST_BROWSERS` narrows the engines. It reads
 no database or provider configuration and is not hosted authorization evidence.
 
+`npm --prefix onesa-portal-frontend run test:infrastructure` checks that the
+Infrastructure section links to the IT Infrastructure page for owners and
+administrators, stays hidden for other roles and requests no observations. It then
+runs the IT Infrastructure sign-in regression described above.
+
 ## Static-first optional hero media
 
 The approved poster, framing and HTML heading remain the default. No approved video

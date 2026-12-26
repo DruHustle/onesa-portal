@@ -407,11 +407,17 @@ The response includes dependency/hosting descriptions, last observation,
 environment, observed revision when available and a scope description. It never
 returns provider credentials, raw responses or secret-file paths.
 
-The PasoFi card shows API liveness and payment fulfilment independently. A
+The Company Portal does not display these observations. Its **Infrastructure**
+section links owners and administrators to `https://it-infrastructure.onesa.eu`,
+which checks the services itself. No deployment file in this repository sets the
+snapshot path, so the endpoint reports `not_configured` until an operator
+commissions the collector below.
+
+The response reports PasoFi API liveness and payment fulfilment independently. A
 fresh verified-payment count above zero is critical. A fresh zero reports the
 last successful check found no unmatched payments. An unavailable result gives
-no count, and a stale result displays the previous observation and its time.
-Without an owner observation the card reports fulfilment as unobserved.
+no count, and a stale result keeps the previous observation and its time.
+Without an owner observation, fulfilment is `not_observed`.
 
 Snapshots use version 1 and an `observations` array. Each entry has `id`, UTC
 `observedAt`, `state` (`available`, `unavailable`, `not_observed`), `source`
@@ -431,7 +437,7 @@ Robot uses its operator readiness endpoint at `/api/v1/ready`.
 A Robot journal recovery failure produces an unavailable observation even while
 the process responds to liveness checks. Simulation readiness does not certify
 physical operation. Onesa AI must pass both process health and inference readiness
-at `/ready` before the dashboard reports availability. The Mobile prelaunch API and the PasoFi public
+at `/ready` before the snapshot reports availability. The Mobile prelaunch API and the PasoFi public
 gateway each have their own liveness endpoint. Availability at these endpoints
 applies only to the responding API or gateway. Successful Onesa AI and Logistics
 responses can provide their own backend Git SHA in the revision field. Other
