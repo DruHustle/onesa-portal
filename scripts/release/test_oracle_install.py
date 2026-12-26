@@ -498,6 +498,29 @@ class IdentityAcceptanceInstallTests(IdentityInstallTests):
             self.validate()
 
 
+class RunnerClosureTests(unittest.TestCase):
+    def test_installer_and_qualification_pin_the_same_helpers(self):
+        import oracle_portal as portal
+        import oracle_portal_scanner_workflow as workflow
+
+        for component, allowed in {
+            "scanner": installer.SCANNER_ALLOWED,
+            "worker": installer.WORKER_ALLOWED,
+            "api": installer.API_ALLOWED,
+        }.items():
+            with self.subTest(component=component):
+                runner = "runners/oracle_portal_" + component + ".py"
+                installed = {
+                    upstream
+                    for local, upstream in allowed.items()
+                    if local not in installer.ALLOWED and local != runner
+                }
+                names = workflow.application_tools(component)
+                self.assertEqual(len(names), len(set(names)))
+                self.assertEqual(installed, {"scripts/release/" + name for name in names})
+                self.assertEqual(allowed, portal.canonical_install_files(component))
+
+
 class IsolatedInstallerEntryTests(unittest.TestCase):
     def test_isolated_python_resolves_the_bundled_verifier(self):
         result = subprocess.run(
