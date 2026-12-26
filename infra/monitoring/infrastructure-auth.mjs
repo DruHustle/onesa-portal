@@ -133,10 +133,18 @@ async function startLogin(config, switchAccount = false) {
 async function finishLogin(request, config) {
   const transaction = await unseal(readCookie(request, TRANSACTION_COOKIE), config.key, 'login', TRANSACTION_SECONDS);
   const clear = clearCookie(TRANSACTION_COOKIE);
+  const states = new URL(request.url).searchParams.getAll('state');
+  const expired = () => page('Sign-in expired', 'Start a new sign-in to continue to IT Infrastructure.', 400);
   let result;
+  if (typeof transaction?.state === 'string' && !(states.length === 1 && await sameValue(transaction.state, states[0], config.key))) {
+    // Tabs share one login cookie, and an open page renews itself, so another tab
+    // may have started a newer sign-in. Refuse this answer without touching that
+    // sign-in or a session it already created.
+    return expired();
+  }
   if (!transaction || !['state', 'nonce', 'verifier'].every(name =>
     typeof transaction[name] === 'string' && /^[A-Za-z0-9_-]{43}$/.test(transaction[name]))) {
-    result = page('Sign-in expired', 'Start a new sign-in to continue to IT Infrastructure.', 400);
+    result = expired();
   } else {
     try {
       const parameters = oauth.validateAuthResponse(AS, config.client, new URL(request.url), transaction.state);
@@ -218,8 +226,9 @@ async function signOut(request, config, session) {
   const expected = validSession(session) ? session.csrf : transaction?.csrf;
   // A stale form prepares a new confirmation only. It never signs the user out
   // using an expired, missing or tampered authorization session as proof.
-  if (typeof expected !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(expected)) return redirect('/auth/logout');
-  if (!await sameValue(expected, supplied, config.key)) return logoutDenied();
+  // A page opened before another tab renewed the sign-in also holds an old value.
+  if (typeof expected !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(expected) ||
+      !await sameValue(expected, supplied, config.key)) return redirect('/auth/logout');
   const logout = new URL('v2/logout', AUTH0_ISSUER);
   logout.search = new URLSearchParams({client_id: config.client.client_id,
     returnTo: `${INFRASTRUCTURE_ORIGIN}/signed-out`}).toString();
