@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Script, createContext } from 'node:vm';
 import deployment, { MONITORS } from './it-infrastructure-worker.mjs';
+import { renderPage } from './it-infrastructure-page.mjs';
 import { authenticatedRequest, testEnv } from './test-fixtures.mjs';
 
 const base = 'https://it-infrastructure.onesa.eu';
@@ -125,7 +126,7 @@ test('unreadable PasoFi sales flags stay unclear, and switched-on flags claim no
     assert.equal(result.by.PasoFi.state, 'unknown');
     if (make === signIn) assert.match(result.by.PasoFi.detail, /The request was redirected or refused before the service could be checked/);
   }
-  assert.match((await check()).by.PasoFi.detail, /Real purchases are not tested/);
+  assert.match(MONITORS.find(x => x.name === 'PasoFi').covers, /Real purchases are not tested/);
   const down = await check(only('PasoFi', () => new Response(null, {status: 502})));
   assert.equal(down.by.PasoFi.label, 'Not ready', 'sales flags never hide a service that is down');
 });
@@ -193,18 +194,31 @@ test('each check links to where that product really runs', async () => {
     assert.deepEqual(by[name].links.map(x => x.label), ['Server', 'Website'], name);
 });
 
-test('the page is private, counts its own consoles and carries the Onesa lockup', async () => {
+test('the page is private, lists the consoles and carries the Onesa lockup', async () => {
   const response = await get('/'), html = await response.text();
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
   assert.match(html, /<span class="wordmark">onesa<span>UG<\/span><\/span>/);
-  assert.match(html, /<span class="private">ADMINISTRATOR<\/span><form method="post" action="\/auth\/logout">/);
-  for (const part of html.split('<section class="section"').slice(1))
-    assert.equal(Number(part.match(/class="count">(\d+) consoles/)[1]), part.match(/class="tile[ "]/g).length);
+  assert.match(html, /<span class="brandarea">IT Infrastructure<\/span><\/a><form method="post" action="\/auth\/logout">/);
+  assert.match(html, /<div role="status"><h1 id="status-heading"/, 'a live region inside the heading leaves it without a name');
+  const consoles = [...html.split('<div class="consoles">')[1].matchAll(/<a href="([^"]+)" target="_blank" rel="noopener noreferrer">([^<]+)<small>[^<]+<\/small>/g)];
+  assert.deepEqual(consoles.map(x => x[2]), ['Oracle Cloud', 'Cloudflare', 'Tailscale', 'Portainer', 'GitHub', 'Vercel',
+    'PasoFi session replays', 'Auth0', 'Neon', 'Portal administration', 'Internal docs']);
+  assert.ok(consoles.every(x => new URL(x[1]).protocol === 'https:'));
   assert.doesNotMatch(html, /Smart (Factory|Logistics|Farmer)|dashboard\.render\.com|undefined|\[object/);
-  assert.match(html, /<h3>PasoFi session replays<\/h3>/);
-  assert.ok(html.includes('href="https://onesa-ao.sentry.io/explore/replays/?project=4512541030482000"' +
-    ' target="_blank" rel="noopener noreferrer" aria-label="Open PasoFi session replays in a new tab"'));
+  assert.equal(consoles[6][1], 'https://onesa-ao.sentry.io/explore/replays/?project=4512541030482000');
+});
+
+test('the page always lists what each check covers, whatever the checks answer', async () => {
+  const list = (await (await get('/')).text()).match(/<details id="status-about".*?<\/details>/s)[0];
+  const entries = [...list.matchAll(/<li><strong>([^<]+)<\/strong><span>([^<]+)<\/span><\/li>/g)];
+  assert.deepEqual(entries.map(x => x[1]), MONITORS.map(x => x.name));
+  assert.deepEqual(entries.map(x => x[2]), MONITORS.map(x => x.covers));
+  // The text stays on the page while a service is down, so it must not claim a result.
+  for (const {name, covers} of MONITORS)
+    assert.doesNotMatch(covers.split(/whether/i)[0], /\b(answers?|responds|loads|works|online|healthy|running|ready|fine)\b/i, name);
+  const hostile = renderPage([{name: '<img src=x>', covers: '"><script>'}]);
+  assert.match(hostile, /<li><strong>&lt;img src=x&gt;<\/strong><span>&quot;&gt;&lt;script&gt;<\/span><\/li>/);
 });
 
 test('robots.txt has real line breaks and the icon is the company icon', async () => {
@@ -222,18 +236,20 @@ test('control methods cannot mutate the directory and unknown paths are not foun
 
 // The served browser script once contained a syntax error that left the panel on
 // "Loading service checks…" forever, so these tests run the exact served script.
-async function openDashboard({answers, visible = true, storage = {}, scrollY = 0}) {
+async function openDashboard({answers, visible = true, storage = {}, scrollY = 0, open = false}) {
   const response = await get('/dashboard.js');
   assert.match(response.headers.get('content-type'), /^text\/javascript/);
   const element = () => ({innerHTML: '', textContent: '', className: '', listeners: {},
     addEventListener(type, fn) { this.listeners[type] = fn; }});
-  const nodes = {'#status-grid': element(), '#status-summary': element(), '#status-time': element(), '#refresh-status': element()};
+  const nodes = Object.fromEntries(['grid', 'about', 'heading', 'summary', 'time'].map(name => ['#status-' + name, element()]));
+  nodes['#refresh-status'] = element();
+  nodes['#status-about'].open = open;
   const timers = [], visited = [], scrolled = [], queue = [...answers];
   const document = {querySelector: selector => nodes[selector] ?? null, visibilityState: visible ? 'visible' : 'hidden', listeners: {},
     addEventListener(type, fn) { this.listeners[type] = fn; }};
   const context = createContext({document,
     fetch: async () => { const next = queue.length > 1 ? queue.shift() : queue[0]; return typeof next === 'number' ? new Response(null, {status: next}) : Response.json(next); },
-    window: {scrollY, scrollTo: position => scrolled.push(position.top)},
+    window: {scrollY, scrollTo: ({top}) => scrolled.push({top, open: nodes['#status-about'].open})},
     location: {assign: path => visited.push(path)},
     sessionStorage: {getItem: key => storage[key] ?? null, setItem: (key, value) => { storage[key] = value; }, removeItem: key => { delete storage[key]; }},
     setInterval: (fn, ms) => { timers.push(ms); return timers.length; }, Date, String, Number, Error, JSON, Promise});
@@ -242,29 +258,52 @@ async function openDashboard({answers, visible = true, storage = {}, scrollY = 0
   await settle();
   return {nodes, timers, visited, scrolled, storage, document, settle, summary: () => nodes['#status-summary'].textContent};
 }
-const service = (name, state) => ({name, state, label: 'Label', detail: 'Detail', url: 'https://portal.onesa.eu',
-  links: [{label: 'Server', url: 'https://cloud.oracle.com'}]});
+const service = (name, state, extra) => ({name, state, label: 'Label', detail: 'Detail', url: 'https://portal.onesa.eu',
+  links: [{label: 'Server', url: 'https://cloud.oracle.com'}], ...extra});
 const payload = (...services) => ({checkedAt: '2026-12-26T00:00:00.000Z', services});
 
 test('the dashboard says plainly whether anything is wrong', async () => {
   const mixed = await openDashboard({answers: [payload(service('<img src=x onerror=alert(1)>', 'bad'), service('B', 'unknown'),
     service('C', 'ok'), service('D', 'ok'), service('E', 'gated'))]});
-  assert.equal(mixed.summary(), '1 problem · 1 unclear · 2 working · 1 not checkable');
-  assert.equal(mixed.nodes['#status-summary'].className, 'status-summary bad');
-  assert.equal(mixed.nodes['#status-grid'].innerHTML.match(/<article class="status-card /g).length, 5);
-  assert.doesNotMatch(mixed.nodes['#status-grid'].innerHTML, /<img/, 'service fields must be HTML-escaped');
-  assert.match(mixed.nodes['#status-grid'].innerHTML, /aria-label="Server for C">Server<\/a>/);
-  assert.match(mixed.nodes['#status-time'].textContent, /^Checked /);
+  assert.equal(mixed.summary(), '1 problem found, 1 unclear');
+  assert.equal(mixed.nodes['#status-heading'].className, 'dot bad');
+  assert.match(mixed.nodes['#status-time'].textContent, /^4 services checked at /);
   assert.deepEqual(mixed.timers, [60000]);
-  const calm = await openDashboard({answers: [payload(service('A', 'ok'), service('B', 'gated'))]});
-  assert.equal(calm.summary(), 'No problems found · 1 working · 1 not checkable');
-  assert.equal(calm.nodes['#status-summary'].className, 'status-summary ok');
+  const calm = await openDashboard({answers: [payload(service('A', 'ok'), service('B', 'ok'), service('C', 'gated'))]});
+  assert.equal(calm.summary(), 'No problems found');
+  assert.equal(calm.nodes['#status-heading'].className, 'dot ok');
+  assert.match(calm.nodes['#status-time'].textContent, /^2 services checked at /);
   const unclear = await openDashboard({answers: [payload(service('A', 'ok'), service('B', 'unknown'))]});
-  assert.equal(unclear.summary(), '1 unclear · 1 working', 'an unclear answer must not read as no problems');
-  assert.equal(unclear.nodes['#status-summary'].className, 'status-summary unknown');
+  assert.equal(unclear.summary(), '1 service unclear', 'an unclear answer must not read as no problems');
+  assert.equal(unclear.nodes['#status-heading'].className, 'dot unknown');
+  const several = await openDashboard({answers: [payload(service('A', 'bad'), service('B', 'bad'))]});
+  assert.equal(several.summary(), '2 problems found');
 });
 
-test('an unchanged minute leaves the cards and the Refresh button in place for keyboard users', async () => {
+test('only a service that needs attention takes up space', async () => {
+  const {nodes} = await openDashboard({answers: [payload(service('A', 'bad'), service('B', 'unknown'),
+    service('C', 'ok'), service('D', 'ok'), service('E', 'gated'))]});
+  const grid = nodes['#status-grid'].innerHTML;
+  const issues = grid.match(/<article class="issue .*?<\/article>/g), working = grid.match(/<li>.*?<\/li>/g);
+  assert.deepEqual([issues.length, working.length], [2, 2]);
+  assert.match(issues[1], /class="issue unknown"><h2>B <span>Label<\/span><\/h2><p>Detail<\/p>/);
+  assert.match(issues[1], /aria-label="Server for B">Server<\/a>/);
+  assert.match(working[0], /^<li><a href="https:\/\/portal\.onesa\.eu"[^>]*class="dot ok"><span>C<span class="sr-only">, Label, opens in a new tab<\/span><\/span><\/a><\/li>$/);
+  assert.doesNotMatch(grid, />E</, 'a service that cannot be checked is never shown as working');
+});
+
+test('every service field is HTML-escaped', async () => {
+  const mark = '"><img src=x onerror=alert(1)>';
+  for (const state of ['bad', 'unknown', 'ok']) {
+    const {nodes} = await openDashboard({answers: [payload(service(mark, state,
+      {label: mark, detail: mark, url: 'https://a.invalid/' + mark, links: [{label: mark, url: 'https://b.invalid/' + mark}]}))]});
+    const grid = nodes['#status-grid'].innerHTML;
+    assert.match(grid, /&lt;img/);
+    assert.doesNotMatch(grid, /<img|"">/, state);
+  }
+});
+
+test('an unchanged minute leaves the services and the Refresh button in place for keyboard users', async () => {
   const same = payload(service('A', 'ok')), changed = payload(service('A', 'bad'));
   const open = await openDashboard({answers: [same, same, changed]});
   const grid = open.nodes['#status-grid'], button = open.nodes['#refresh-status'];
@@ -274,27 +313,51 @@ test('an unchanged minute leaves the cards and the Refresh button in place for k
   assert.equal(written, 0);
   button.listeners.click(); await open.settle();
   assert.equal(written, 1);
-  assert.match(markup, /status-card bad/);
+  assert.match(markup, /class="issue bad"/);
   assert.equal(button.disabled, undefined, 'a disabled button drops focus');
 });
 
 test('an unavailable status endpoint is reported instead of loading forever', async () => {
-  const {nodes, summary} = await openDashboard({answers: [502]});
+  const {nodes, summary, settle} = await openDashboard({answers: [payload(service('A', 'ok')), 502]});
+  assert.equal(nodes['#status-heading'].className, 'dot ok');
+  nodes['#refresh-status'].listeners.click(); await settle();
   assert.equal(summary(), 'Status check unavailable');
+  assert.equal(nodes['#status-heading'].className, 'dot bad');
+  assert.equal(nodes['#status-time'].textContent, '', 'no old check time beside a failed check');
+  assert.equal(nodes['#refresh-status'].textContent, 'Refresh');
   assert.match(nodes['#status-grid'].innerHTML, /Could not load the checks/);
+  assert.doesNotMatch(nodes['#status-grid'].innerHTML, /dot ok/);
 });
 
 test('an open page renews its sign-in once and returns to the same place', async () => {
   const storage = {};
-  const expired = await openDashboard({answers: [401], storage, scrollY: 640});
+  const expired = await openDashboard({answers: [401], storage, scrollY: 640, open: true});
   assert.deepEqual(expired.visited, ['/auth/login']);
   const again = await openDashboard({answers: [401], storage});
   assert.deepEqual(again.visited, [], 'a sign-in that did not hold is offered as a link, not repeated');
   assert.equal(again.summary(), 'Session expired');
   assert.match(again.nodes['#status-grid'].innerHTML, /href="\/auth\/login"/);
   const returned = await openDashboard({answers: [payload(service('A', 'ok'))], storage});
-  assert.deepEqual(returned.scrolled, [640]);
-  assert.equal(storage['infrastructure-scroll'], undefined);
+  assert.deepEqual(returned.scrolled, [{top: 640, open: true}], 'the open list decides the height, so it opens first');
+  assert.equal(storage['infrastructure-scroll'] ?? storage['infrastructure-open'], undefined);
+  const later = await openDashboard({answers: [payload(service('A', 'ok'))], storage});
+  assert.deepEqual([later.scrolled, later.nodes['#status-about'].open], [[], false], 'the place is used only once');
+});
+
+test('a renewal keeps a closed list closed and never moves the page after a failed first check', async () => {
+  const storage = {};
+  await openDashboard({answers: [401], storage, scrollY: 200, open: false});
+  const closed = await openDashboard({answers: [payload(service('A', 'ok'))], storage});
+  assert.deepEqual(closed.scrolled, [{top: 200, open: false}]);
+  const second = {};
+  await openDashboard({answers: [401], storage: second, scrollY: 640, open: true});
+  const failed = await openDashboard({answers: [502, payload(service('A', 'ok'))], storage: second});
+  assert.deepEqual(failed.scrolled, [{top: 640, open: true}]);
+  failed.nodes['#status-about'].open = false;
+  failed.nodes['#refresh-status'].listeners.click(); await failed.settle();
+  assert.equal(failed.summary(), 'No problems found');
+  assert.equal(failed.scrolled.length, 1);
+  assert.equal(failed.nodes['#status-about'].open, false, 'the reader closed it, so it stays closed');
 });
 
 test('a hidden tab waits and renews when it is opened again', async () => {

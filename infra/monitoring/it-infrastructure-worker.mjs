@@ -1,30 +1,32 @@
 import { authorizeInfrastructureRequest, addSignOutForm } from './infrastructure-auth.mjs';
-import { PAGE, DASHBOARD_JS, ICON } from './it-infrastructure-page.mjs';
+import { renderPage, DASHBOARD_JS, ICON } from './it-infrastructure-page.mjs';
 
 // Where to look when a check fails. The products run in Docker on the Oracle
 // server; the Kubernetes cluster that Portainer manages does not contain them.
 const SERVER = {label: 'Server', url: 'https://cloud.oracle.com/compute/instances?region=eu-frankfurt-1'};
 const website = project => ({label: 'Website', url: `https://vercel.com/druhustles-projects/${project}`});
 
-// `health` must return HTTP 200 and JSON containing `expect`. `proves` says what
-// that answer covers in the product's own code, and must not claim more. Use the
-// host people open, so that a broken website is not hidden behind a healthy server.
+// `health` must return HTTP 200 and JSON containing `expect`. `covers` says what
+// that answer covers in the product's own code, and must not claim more. The page
+// lists it for every service in every state, so it never says that a check passed.
+// Use the host people open, so that a broken website is not hidden behind a healthy
+// server.
 export const MONITORS = [
   {name: 'Company Portal', url: 'https://portal.onesa.eu', health: 'https://portal.onesa.eu/api/v1/ready',
-    expect: {status: 'ready'}, proves: 'The service and its database answer.', links: [SERVER]},
+    expect: {status: 'ready'}, covers: 'The service and its database.', links: [SERVER]},
   {name: 'Onesa Account', url: 'https://account.onesa.eu', health: 'https://account.onesa.eu/readyz',
-    expect: {service: 'onesa-identity', ready: true}, proves: 'The service and its database answer.',
+    expect: {service: 'onesa-identity', ready: true}, covers: 'The service and its database.',
     links: [SERVER, {label: 'Auth0', url: 'https://manage.auth0.com/dashboard/eu/onesa/'}]},
   {name: 'Onesa AI', url: 'https://platform.onesa.eu', health: 'https://platform.onesa.eu/ready',
-    expect: {status: 'ready'}, proves: 'The service, its database and the AI provider answer.', links: [SERVER, website('onesa-ai-platform')]},
+    expect: {status: 'ready'}, covers: 'The service, its database and the AI provider.', links: [SERVER, website('onesa-ai-platform')]},
   {name: 'Onesa Farmer', url: 'https://farmer.onesa.eu', health: 'https://farmer.onesa.eu/ready',
-    expect: {status: 'ok'}, proves: 'The service and its database answer.', links: [SERVER, website('smart-farmer')]},
+    expect: {status: 'ok'}, covers: 'The service and its database.', links: [SERVER, website('smart-farmer')]},
   {name: 'Onesa Factory', url: 'https://factory.onesa.eu', health: 'https://factory.onesa.eu/health/ready',
-    expect: {status: 'ready'}, proves: 'The service and its database answer.', links: [SERVER, website('smart-factory')]},
+    expect: {status: 'ready'}, covers: 'The service and its database.', links: [SERVER, website('smart-factory')]},
   {name: 'Onesa Logistics', url: 'https://logistics.onesa.eu', health: 'https://logistics.onesa.eu/ready',
-    expect: {status: 'ready'}, proves: 'All three of its services answer.', links: [SERVER, website('smart-logistics')]},
+    expect: {status: 'ready'}, covers: 'All three of its services.', links: [SERVER, website('smart-logistics')]},
   {name: 'Onesa Mobile', url: 'https://mobile.onesa.eu', health: 'https://mobile.onesa.eu/api/healthz',
-    expect: {status: 'ok'}, label: 'Running', proves: 'The service answers. It does not report on its database.',
+    expect: {status: 'ok'}, label: 'Running', covers: 'The service. It does not report on its database.',
     links: [SERVER, website('onesa-mobile')]},
   // The bundle list comes from the database, through the customer website. Card
   // payment confirmations arrive at the second address, whose answer is a fixed text.
@@ -32,20 +34,21 @@ export const MONITORS = [
     expect: {candidate: false}, capabilities: 'https://pasofi.mobile.onesa.eu/api/capabilities',
     second: {health: 'https://api.pasofi.mobile.onesa.eu/health/live', expect: {status: 'ok', service: 'gateway'},
       failed: 'Problem at the address that receives card payment confirmations.'},
-    proves: 'The customer website and the database answer, and sales, vouchers and Wi-Fi access are switched on. Real purchases are not tested.',
+    covers: 'The customer website, the database, the address that receives card payment confirmations, and whether sales, vouchers and Wi-Fi access are switched on. Real purchases are not tested.',
     links: [SERVER, website('pasofi')]},
   {name: 'Onesa Robot', url: 'https://robot.onesa.eu', health: 'https://robot.onesa.eu/api/v1/ready',
-    expect: {status: 'ready'}, proves: 'The simulator and its stored data answer.', links: [SERVER, website('onesa-robot')]},
+    expect: {status: 'ready'}, covers: 'The simulator and its stored data.', links: [SERVER, website('onesa-robot')]},
   {name: 'Onesa Drone', url: 'https://drone.onesa.eu', health: 'https://drone.onesa.eu/api/v1/ready',
-    expect: {status: 'ready'}, proves: 'The simulator and its database answer.', links: [SERVER, website('onesa-drone')]},
+    expect: {status: 'ready'}, covers: 'The simulator and its database.', links: [SERVER, website('onesa-drone')]},
   {name: 'Internal docs', url: 'https://docs.internal.onesa.eu', health: 'https://docs.internal.onesa.eu/readyz',
-    expect: {service: 'internal-documents', ready: true}, proves: 'The service and its document store answer.', links: [SERVER]},
+    expect: {service: 'internal-documents', ready: true}, covers: 'The service and its document store.', links: [SERVER]},
   {name: 'Public docs', url: 'https://docs.onesa.eu', health: 'https://docs.onesa.eu/generated/provenance.json',
-    expect: {classification: 'public'}, label: 'Online', proves: 'The published edition is online.',
+    expect: {classification: 'public'}, label: 'Online', covers: 'Whether the published edition is online.',
     links: [{label: 'Cloudflare', url: 'https://dash.cloudflare.com/ffe41f6678793e8dcc7f4a1c2f5e60d8/workers-and-pages'}]},
   {name: 'Onesa website', url: 'https://onesa.eu', health: 'https://onesa.eu',
-    webPage: true, label: 'Online', proves: 'The home page loads.', links: [website('onesa-company-portal')]},
-  {name: 'Portainer', url: 'https://portainer.onesa.eu', health: 'https://portainer.onesa.eu', gated: true, links: [SERVER]},
+    webPage: true, label: 'Online', covers: 'Whether the home page loads.', links: [website('onesa-company-portal')]},
+  {name: 'Portainer', url: 'https://portainer.onesa.eu', health: 'https://portainer.onesa.eu', gated: true,
+    covers: 'Only whether the Cloudflare sign-in in front of it answers. Open it to see its health.', links: [SERVER]},
 ];
 
 const TIMEOUT_MS = 4500;
@@ -152,14 +155,14 @@ async function inspect(item, limited) {
     .map(url => url ? limited(() => askAgain(url)) : null));
   if (item.gated) {
     if (!health.failure && REDIRECT_OR_SIGN_IN(health.code))
-      return {code: health.code, state: 'gated', label: 'Not checkable', detail: 'It sits behind its own sign-in, which answers. Open it to see its health.'};
+      return {code: health.code, state: 'gated', label: 'Not checkable'};
     return {code: health.code, ...(unhealthy(health) ??
       {state: 'unknown', label: 'Unclear', detail: 'It answered without asking for sign-in. Check its access settings.'})};
   }
   const problems = [[health, healthProblem(item, health)], second && [second, secondProblem(item.second, second)],
     sales && [sales, salesProblem(sales)]].filter(entry => entry?.[1]).map(([{code}, problem]) => ({code, ...problem}));
   // The most serious problem is shown; of equals, the first check in this order.
-  return problems.sort(byUrgency)[0] ?? {code: health.code, state: 'ok', label: item.label || 'Working', detail: item.proves};
+  return problems.sort(byUrgency)[0] ?? {code: health.code, state: 'ok', label: item.label || 'Working'};
 }
 async function status() {
   const limited = connectionLimit(MAX_CONNECTIONS);
@@ -181,6 +184,7 @@ const HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
   'Content-Security-Policy': "default-src 'none'; base-uri 'none'; form-action 'self' https://auth.onesa.eu; frame-ancestors 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self' data:; upgrade-insecure-requests",
 };
+const PAGE = renderPage(MONITORS);
 export default {async fetch(request, env) {
   const authorization = await authorizeInfrastructureRequest(request, env);
   if (authorization.response) return authorization.response;

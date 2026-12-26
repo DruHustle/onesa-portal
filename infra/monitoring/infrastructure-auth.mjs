@@ -267,5 +267,5 @@ export async function authorizeInfrastructureRequest(request, env) {
 export function addSignOutForm(html, session) {
   if (!validSession(session)) throw new Error('session_required');
   const form = `<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="${session.csrf}"><button type="submit" class="small-button">Sign out</button></form>`;
-  return html.replace('<span class="private">OWNER ACCESS</span>', `<span class="private">ADMINISTRATOR</span>${form}`);
+  return html.replace('<!--sign-out-->', form);
 }
