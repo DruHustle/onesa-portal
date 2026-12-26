@@ -1,13 +1,14 @@
 import { build } from 'esbuild';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 
 await mkdir(new URL('./dist/', import.meta.url), { recursive: true });
 const notices = await Promise.all(['jose', 'oauth4webapi'].map(async name =>
   `${name}\n${await readFile(new URL(`./node_modules/${name}/LICENSE.md`, import.meta.url), 'utf8')}`));
 const noticeText = notices.join('\n\n');
 await build({
-  entryPoints: [new URL('./it-infrastructure-worker.mjs', import.meta.url).pathname],
-  outfile: new URL('./dist/worker.js', import.meta.url).pathname,
+  entryPoints: [fileURLToPath(new URL('./it-infrastructure-worker.mjs', import.meta.url))],
+  outfile: fileURLToPath(new URL('./dist/worker.js', import.meta.url)),
   bundle: true,
   platform: 'browser',
   format: 'esm',
