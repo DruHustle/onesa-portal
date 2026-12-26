@@ -29,5 +29,4 @@
 
 .workspace :global(.admin-nav) button[aria-current=page]{background:color-mix(in srgb,var(--onesa-accent) 14%,var(--admin-page))}
 .workspace :global(.governance-workflow){background:var(--admin-raised);border-radius:var(--onesa-radius-md)}
-.workspace :global(.infrastructure-services) strong{display:inline-block;margin-block-end:.5rem}
 .workspace :global(.admin-card)>button:not([class]){font-size:.875rem;font-weight:600}
