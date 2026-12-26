@@ -2,28 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {validate,ownedRole,ownedDatabase,stagingHost} from './oracle_portal_worker_fixture.mjs';
+import {validate,ownedRole,ownedDatabase,stagingHost,stagingOwner,stagingDatabase} from './oracle_portal_worker_fixture.mjs';
 
 const now=Date.parse('2026-10-28T01:00:00.000Z');
-const request=()=>({action:'provision',context_id:'01234567-89ab-4cde-8123-456789abcdef',fixture_id:'11234567-89ab-4cde-8123-456789abcdef',source:'a'.repeat(40),expires_at:new Date(now+1800000).toISOString(),owner_uri:`postgresql://neondb_owner:synthetic-not-a-credential@${stagingHost}/neondb?sslmode=verify-full&channel_binding=require`,runtime_password:'synthetic-owned-fixture-password-00000000000000'});
+const request=()=>({action:'provision',context_id:'01234567-89ab-4cde-8123-456789abcdef',fixture_id:'11234567-89ab-4cde-8123-456789abcdef',source:'a'.repeat(40),expires_at:new Date(now+1800000).toISOString(),owner_uri:`postgresql://${stagingOwner}:synthetic-not-a-credential@${stagingHost}/${stagingDatabase}?sslmode=verify-full`,runtime_password:'synthetic-owned-fixture-password-00000000000000'});
 
 test('only a unique empty staging namespace is derived from the fixture UUID',()=>{
  const plan=validate(request(),now);
  assert.match(plan.database,/^onesa_wq_[a-f0-9]{32}_test$/);
  assert.match(plan.owner,/^onesa_wq_[a-f0-9]{32}_owner$/);
  assert.match(plan.runtime,/^onesa_wq_[a-f0-9]{32}_app$/);
- assert.notEqual(plan.database,'neondb');
+ assert.notEqual(plan.database,stagingDatabase);
  assert.ok(plan.marker.includes(request().context_id)&&plan.marker.endsWith(request().source));
  for(const name of [plan.database,plan.owner,plan.runtime])assert.ok(name.length<=63);
 });
 
-test('production, pooled, foreign, application-role and existing-data targets fail before importing pg',()=>{
+test('production, retired Neon, foreign, application-role and existing-data targets fail before importing pg',()=>{
  for(const change of [
-  {owner_uri:request().owner_uri.replace(stagingHost,'ep-dark-boat-b91lg22g.c-7.eu-central-1.aws.neon.tech')},
-  {owner_uri:request().owner_uri.replace(stagingHost,stagingHost.replace('.c-7.','-pooler.c-7.'))},
+  {owner_uri:request().owner_uri.replace(stagingHost,'portal-postgres-production')},
+  {owner_uri:request().owner_uri.replace(stagingHost,'ep-morning-shadow-b9jkzgsz.c-7.eu-central-1.aws.neon.tech')},
   {owner_uri:request().owner_uri.replace(stagingHost,'localhost')},
-  {owner_uri:request().owner_uri.replace('neondb_owner','onesa_portal_app')},
-  {owner_uri:request().owner_uri.replace('/neondb?','/customer_data?')},
+  {owner_uri:request().owner_uri.replace(stagingOwner,'onesa_portal_app')},
+  {owner_uri:request().owner_uri.replace('/'+stagingDatabase+'?','/customer_data?')},
   {owner_uri:request().owner_uri.replace('verify-full','disable')},
   {owner_uri:request().owner_uri+'&options=-c%20role%3Dpostgres'},
   {owner_uri:request().owner_uri+'#caller-data'},
@@ -53,7 +53,7 @@ test('the database must belong to the unique marked owner role',()=>{
  const p=validate(request(),now),row={datname:p.database,datdba:123};
  assert.equal(ownedDatabase(row,123),true);
  assert.equal(ownedDatabase(row,124),false);
- assert.equal(ownedDatabase({...row,datname:'neondb'},123),false);
+ assert.equal(ownedDatabase({...row,datname:stagingDatabase},123),false);
 });
 
 test('CLI failure output contains no supplied URI, password or exception payload',()=>{

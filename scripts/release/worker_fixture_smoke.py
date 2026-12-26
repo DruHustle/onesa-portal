@@ -1,7 +1,7 @@
 """Credential-free worker fixture proof on disposable local PostgreSQL only.
 
 No application environment, provider credential, published port or hosted record
-is used. The strict Neon hostname is an alias on a fresh internal test network;
+is used. The staging database hostname is an alias on a fresh internal network;
 its synthetic CA and password exist only in this test's private temporary files.
 """
 
@@ -20,7 +20,8 @@ from uuid import uuid4
 POSTGRES = (
     "postgres@sha256:2ad58d61b036d41f2613302e8c0fee03f6fe51e94d68087327ac45d1cebd4b5e"
 )
-HOST = "ep-morning-shadow-b9jkzgsz.c-7.eu-central-1.aws.neon.tech"
+HOST = "portal-postgres-staging"
+OWNER, DATABASE = "onesa_portal_staging_owner", "onesa_portal_staging"
 PRODUCTION_ALIAS = "portal-postgres-production"
 FILES = [
     "oracle_portal_worker_fixture.mjs",
@@ -102,7 +103,7 @@ def main():
         password = "onesa_local_test_" + secrets.token_hex(24)
         env = root / "postgres.env"
         env.write_text(
-            "POSTGRES_USER=fixture_admin\nPOSTGRES_DB=neondb\nPOSTGRES_PASSWORD="
+            "POSTGRES_USER=fixture_admin\nPOSTGRES_DB=" + DATABASE + "\nPOSTGRES_PASSWORD="
             + password
             + "\n"
         )
@@ -213,7 +214,7 @@ def main():
                         "-U",
                         "fixture_admin",
                         "-d",
-                        "neondb",
+                        DATABASE,
                     ],
                     capture_output=True,
                     check=False,
@@ -262,17 +263,17 @@ def main():
                     "-U",
                     "fixture_admin",
                     "-d",
-                    "neondb",
+                    DATABASE,
                     "--no-psqlrc",
                     "-q",
                     "-v",
                     "ON_ERROR_STOP=1",
                 ],
                 input=(
-                    "CREATE ROLE neondb_owner LOGIN NOSUPERUSER CREATEDB CREATEROLE "
+                    "CREATE ROLE " + OWNER + " LOGIN NOSUPERUSER CREATEDB CREATEROLE "
                     "NOREPLICATION NOBYPASSRLS PASSWORD '" + password + "';\n"
-                    "ALTER DATABASE neondb OWNER TO neondb_owner;\n"
-                    + ("CREATE DATABASE onesa_portal_production OWNER neondb_owner;\n"
+                    "ALTER DATABASE " + DATABASE + " OWNER TO " + OWNER + ";\n"
+                    + ("CREATE DATABASE onesa_portal_production OWNER " + OWNER + ";\n"
                        if args.worker_production or args.api_runtime else "")
                 ).encode(),
                 timeout=15,
@@ -293,8 +294,6 @@ def main():
                     "/private:rw,mode=700,uid=1000,gid=1000,size=8m",
                     "-v",
                     str(root / "server.crt") + ":/private/tls/cert.pem:ro",
-                    "-v",
-                    str(root / "server.crt") + ":/run/onesa/portal-db-ca.crt:ro",
                     "-v",
                     str(root / "server.key") + ":/private/tls/key.pem:ro",
                 ]
@@ -347,6 +346,8 @@ def main():
                     else "NODE_EXTRA_CA_CERTS=/fixture/server.crt",
                     "-v",
                     str(root / "server.crt") + ":/fixture/server.crt:ro",
+                    "-v",
+                    str(root / "server.crt") + ":/run/onesa/portal-db-ca.crt:ro",
                     *mounts,
                     *extra,
                     "--entrypoint",
@@ -359,11 +360,11 @@ def main():
                         "scope": "LOCAL_DISPOSABLE_WORKER_WORKFLOWS_ONLY"
                         if args.worker_workflows
                         else "LOCAL_DISPOSABLE_POSTGRES17_TLS_ONLY",
-                        "owner_uri": "postgresql://neondb_owner:"
+                        "owner_uri": "postgresql://" + OWNER + ":"
                         + password
                         + "@"
                         + HOST
-                        + "/neondb?sslmode=verify-full&channel_binding=require",
+                        + "/" + DATABASE + "?sslmode=verify-full",
                         **(
                             {
                                 "synthetic_scanner": args.synthetic_scanner,

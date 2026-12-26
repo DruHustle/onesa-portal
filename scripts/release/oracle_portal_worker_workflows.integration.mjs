@@ -8,7 +8,7 @@ import {randomUUID,randomBytes,createHash} from 'node:crypto';
 import {readFile,writeFile} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {run as fixture,validate as fixturePlan,stagingHost} from './oracle_portal_worker_fixture.mjs';
+import {run as fixture,validate as fixturePlan,stagingHost,stagingOwner,stagingCA} from './oracle_portal_worker_fixture.mjs';
 let phase='validate_local_input',probeCode,probeCategory,probePhase,databaseCode;
 
 async function syntheticScanner(){
@@ -48,7 +48,7 @@ async function main(){
  assert.ok(input.production_adapter===undefined||typeof input.production_adapter==='boolean');
  assert.ok(input.api_runtime===undefined||typeof input.api_runtime==='boolean');assert.ok(!input.api_runtime||input.synthetic_scanner&&!input.production_adapter);
  const uri=new URL(input.owner_uri);
- assert.equal(uri.hostname,stagingHost);assert.equal(uri.username,'neondb_owner');
+ assert.equal(uri.hostname,stagingHost);assert.equal(uri.username,stagingOwner);
  assert.match(uri.password,/^onesa_local_test_[a-f0-9]{48}$/);
  assert.equal(process.getuid(),1000);
  const cert=await readFile('/private/tls/cert.pem'),key=await readFile('/private/tls/key.pem');
@@ -87,7 +87,7 @@ async function main(){
   });
   server.requestTimeout=5000;server.headersTimeout=5000;
   await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
-  const database=new URL(uri);database.username=plan.runtime;database.password=request.runtime_password;database.pathname='/'+plan.database;
+  const database=new URL(uri);database.username=plan.runtime;database.password=request.runtime_password;database.pathname='/'+plan.database;database.search='?sslmode=verify-full&sslrootcert='+stagingCA;
   const values={NODE_ENV:'production',PUBLISH_ENABLED:'false',SESSION_KEY:randomBytes(48).toString('hex'),PROXY_SHARED_KEY:randomBytes(32).toString('hex'),PUBLIC_ORIGIN:'https://portal-worker-fixture.invalid',DATABASE_URL:database.href,S3_ENDPOINT:'https://fixture-storage.invalid:'+server.address().port+'/',S3_REGION:'us-east-1',S3_BUCKET:'onesa-worker-fixture-test',AWS_ACCESS_KEY_ID:access,AWS_SECRET_ACCESS_KEY:randomBytes(32).toString('hex'),CLAMAV_SOCKET:'/run/onesa-scanner/clamd.sock',WORKER_PROFILE:'staging',WORKER_IDLE_MAX_MS:'600000',MAIL_PROVIDER:'smtp',SMTP_HOST:'127.0.0.1',SMTP_PORT:'2525',MAIL_FROM:'qualification@example.invalid',NODE_EXTRA_CA_CERTS:'/private/tls/cert.pem'};
   const raw=Object.entries(values).map(([name,value])=>name+'='+value+'\n').join('');await writeFile('/private/runtime.env',raw,{mode:0o600,flag:'wx'});
   const digest=value=>createHash('sha256').update(value).digest('hex');

@@ -1,10 +1,11 @@
 // Disposable local PostgreSQL/TLS proof, never hosted qualification or authority.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
-import {validate,stagingHost} from './oracle_portal_worker_fixture.mjs';
+import {validate,stagingHost,stagingOwner,stagingCA} from './oracle_portal_worker_fixture.mjs';
 const require=createRequire('/app/package.json');
 const {Client}=require('pg');
 
@@ -13,9 +14,9 @@ async function main(){
  const input=JSON.parse(Buffer.concat(chunks));
  const uri=new URL(input.owner_uri);
  assert.equal(input.scope,'LOCAL_DISPOSABLE_POSTGRES17_TLS_ONLY');
- assert.equal(uri.hostname,stagingHost);assert.equal(uri.username,'neondb_owner');
+ assert.equal(uri.hostname,stagingHost);assert.equal(uri.username,stagingOwner);
  assert.match(uri.password,/^onesa_local_test_[a-f0-9]{48}$/);
- const connect=async(url)=>{const u=new URL(url);u.search='';const c=new Client({connectionString:u.href,ssl:{rejectUnauthorized:true,servername:stagingHost},enableChannelBinding:true,connectionTimeoutMillis:10000});await c.connect();assert.equal(c.connection.stream.authorized,true);return c;};
+ const connect=async(url)=>{const u=new URL(url);u.search='';const c=new Client({connectionString:u.href,ssl:{ca:await readFile(stagingCA,'utf8'),rejectUnauthorized:true,servername:stagingHost},enableChannelBinding:true,connectionTimeoutMillis:10000});await c.connect();assert.equal(c.connection.stream.authorized,true);return c;};
  const owner=await connect(uri.href),checks=[];
  const request={action:'inspect',owner_uri:uri.href,context_id:randomUUID(),fixture_id:randomUUID(),source:'a'.repeat(40),runtime_password:'onesa_local_test_'+randomUUID().replaceAll('-','')+randomUUID().replaceAll('-',''),expires_at:new Date(Date.now()+1800000).toISOString()};
  const plan=validate(request);

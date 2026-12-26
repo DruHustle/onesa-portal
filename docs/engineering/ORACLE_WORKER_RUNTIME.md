@@ -95,7 +95,7 @@ container on the VM instead of Neon. Both tracked production recipes
 (`compose.oracle-backend.yaml` and `compose.oracle-production.yaml`) attach the
 service to the existing internal network `onesa-portal-database-production` and
 mount the database server certificate read-only at `/run/onesa/portal-db-ca.crt`
-for verify-full TLS. Staging is unchanged. The API and worker release adapters
+for verify-full TLS. The staging site keeps its own database. The API and worker release adapters
 require exactly that network and CA mount in the preserved runtime profile, so a
 release whose recipe would drop either is refused before any container changes.
 The shared identity release adapter applies the same rule to the production API and
@@ -129,6 +129,46 @@ freshness window defaults to two hours; `backup_max_age_seconds` in the private
 operations configuration may widen it (at most 35 days) to match a reviewed
 backup schedule. A failed backup still raises the alert immediately, and the email
 names each backup that needs attention.
+
+### Database for the staging checks
+
+The owner verifier runs its API, worker and scanner staging checks on a separate
+PostgreSQL container on the VM, `onesa-portal-postgres-staging`, instead of Neon,
+whose monthly compute allowance could run out in the middle of a release. Each
+qualification creates one empty, uniquely named database and two roles there, applies
+the migrations, runs its checks and removes them. An interrupted run keeps them, marked
+with its context, for inspection. The container holds no application data and is
+deliberately not backed up.
+
+`sudo python3 infra/oracle/staging_database.py` creates it once and refuses if any
+part already exists. It uses the production database's pinned image, publishes no
+port and joins only the internal network `onesa-portal-database-staging`. TLS and a
+password protect every connection, because processes on the VM itself can still reach
+the container's address. The login used by the checks can create databases and roles
+but is not a superuser; its address is kept in the root-only file
+`/etc/onesa/staging-databases/portal/owner.uri`, so nobody has to type it. The server
+certificate ends on 30 March 2029.
+
+Before each run the verifier requires the container pinned in the plan, healthy,
+unpublished, on that network only, running the same image as the production database and
+serving the certificate it mounts for verify-full TLS. The script names that image
+itself: after a production database upgrade, first set its `IMAGE` to the new digest,
+then create the database again. To do that, or after a setup that stopped halfway,
+inspect the container, the volume (both `onesa-portal-postgres-staging`), the network and
+the folder `/etc/onesa/staging-databases/portal`, remove all four and run the script again.
+
+Docker's automatic address pools on the VM are used up, so this network and the
+temporary network of each staging check have fixed ranges inside `10.245.251.0/24`. A
+check refuses with `QUALIFICATION_NETWORK_RANGE_IN_USE` while another network overlaps
+its range. After an interrupted check that is usually its own network, `onesa-aq-…`
+(API), `onesa-wq-…` (worker) or `onesa-scanner-qualification-…` (scanner): inspect it,
+then remove it by hand.
+
+The staging site itself still uses its Neon database, and the checks still use its
+object storage and require its containers to stay healthy, so a release still needs
+Neon's staging project to answer. `infra/oracle/operations/database_target.py` reserves
+the same container, volume and host names for a staging site database on the VM; choose
+other names there before that site moves.
 
 ### Scheduled database backups
 
