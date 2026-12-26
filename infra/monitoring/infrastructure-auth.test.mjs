@@ -210,9 +210,24 @@ test('second-boundary clock changes cannot lengthen transaction or session expir
 test('missing transaction or mismatched state fails before token exchange', async () => {
   for (const options of [{noTransaction: true}, {stateOverride: 'wrong-state'}]) {
     const result = await finish(options);
-    assert.ok([400, 403].includes(result.response.status));
+    assert.equal(result.response.status, 400);
     assert.equal(result.calls.length, 0);
   }
+});
+test('an answer to a replaced sign-in leaves the newer sign-in and session usable', async () => {
+  const older = await begin();
+  for (const state of [older.location.searchParams.get('state'), '', 'x'.repeat(43)]) {
+    const {response, calls} = await finish({stateOverride: state});
+    assert.equal(response.status, 400);
+    assert.match(await response.text(), /Sign-in expired/);
+    assert.equal(setCookies(response).length, 0, 'neither the newer sign-in nor its session is cleared');
+    assert.equal(calls.length, 0);
+  }
+  const newer = await begin(), state = newer.location.searchParams.get('state');
+  const twice = await worker.fetch(new Request(`${origin}/auth/callback?code=x&state=${state}&state=${state}`,
+    {headers: {cookie: newer.transaction}}), testEnv);
+  assert.equal(twice.status, 400);
+  assert.equal((await finish()).response.status, 303);
 });
 test('identity signature, issuer, audience, nonce, expiry, email and exact role are enforced', async () => {
   const variants = [
@@ -374,8 +389,9 @@ test('logout confirmation keeps origin, CSRF, cookie-type and expiry boundaries'
   }
   const wrong = await worker.fetch(new Request(origin + '/auth/logout', {method: 'POST',
     headers: {origin, cookie: proof, 'content-type': 'application/x-www-form-urlencoded'}, body: `csrf=${testCsrf}`}), testEnv);
-  assert.equal(wrong.status, 403);
-  assert.equal(wrong.headers.get('location'), null);
+  assert.equal(wrong.status, 303);
+  assert.equal(wrong.headers.get('location'), '/auth/logout', 'an old value only asks again');
+  assert.equal(setCookies(wrong).length, 0);
   const now = Math.floor(Date.now() / 1000);
   for (const value of ['tampered', await sessionToken(), await sessionToken({kind: 'logout', iat: now - 601, exp: now - 1})]) {
     const response = await worker.fetch(new Request(origin + '/auth/logout', {method: 'POST',
@@ -391,12 +407,12 @@ test('a current dashboard session takes precedence over a leftover logout-only p
   const proof = namedCookie(confirmation, LOGOUT_COOKIE);
   const {payload} = await jwtDecrypt(proof.slice(LOGOUT_COOKIE.length + 1), base64url.decode(testEnv.INFRASTRUCTURE_SESSION_KEY));
   const cookie = `${SESSION_COOKIE}=${await sessionToken()}; ${proof}`;
-  for (const [csrf, status] of [[payload.csrf, 403], [testCsrf, 303]]) {
+  for (const [csrf, signsOut] of [[payload.csrf, false], [testCsrf, true]]) {
     const response = await worker.fetch(new Request(origin + '/auth/logout', {method: 'POST',
       headers: {origin, cookie, 'content-type': 'application/x-www-form-urlencoded'}, body: `csrf=${csrf}`}), testEnv);
-    assert.equal(response.status, status);
-    if (status === 403) {
-      assert.equal(response.headers.get('location'), null);
+    assert.equal(response.status, 303);
+    if (!signsOut) {
+      assert.equal(response.headers.get('location'), '/auth/logout');
       assert.equal(setCookies(response).length, 0);
     } else assert.match(response.headers.get('location'), /^https:\/\/auth\.onesa\.eu\/v2\/logout\?/);
   }

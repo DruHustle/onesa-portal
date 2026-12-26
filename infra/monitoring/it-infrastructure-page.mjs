@@ -80,7 +80,6 @@ h1 span{color:var(--mint)}
 .action.secondary{background:rgba(25,53,53,.5)}
 .small-button{font:inherit;font-size:13px;font-weight:700;color:var(--text);background:#193332;border:1px solid #35645b;border-radius:8px;min-height:40px;padding:0 13px;cursor:pointer;white-space:nowrap}
 .small-button:hover{background:#205044}
-.small-button:disabled{cursor:default;color:#a9c0bd}
 .status-panel{border:1px solid var(--line);border-radius:14px;background:rgba(17,34,38,.84);padding:17px;margin:0 0 18px}
 .status-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px}
 .status-head>div:first-child{flex:1 1 320px}
@@ -149,6 +148,7 @@ const time = document.querySelector("#status-time");
 const button = document.querySelector("#refresh-status");
 let busy = false;
 let paused = false;
+let shown = "";
 const esc = value => String(value).replace(/[&<>"']/g, c =>
   ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c]));
 
@@ -156,6 +156,11 @@ function say(text, state) {
   // Unchanged text is left alone so a screen reader hears only real changes.
   if (summary.textContent !== text) summary.textContent = text;
   summary.className = "status-summary " + state;
+}
+// Unchanged cards stay in place, so keyboard and screen reader focus is not lost
+// every minute. For the same reason the Refresh button is never disabled.
+function show(markup) {
+  if (markup !== shown) grid.innerHTML = shown = markup;
 }
 function link(item, label, url) {
   return '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" aria-label="' +
@@ -195,13 +200,12 @@ function showExpired() {
   }
   if (renewSignIn()) { say("Renewing your sign-in…", "gated"); return; }
   say("Session expired", "gated");
-  grid.innerHTML = '<div class="status-card"><a href="/auth/login">Sign in to view service checks</a></div>';
+  show('<div class="status-card"><a href="/auth/login">Sign in to view service checks</a></div>');
 }
 
 async function refresh() {
   if (busy) return;
   busy = true;
-  button.disabled = true;
   button.textContent = "Checking…";
   try {
     const response = await fetch("/api/status", {cache: "no-store"});
@@ -210,8 +214,9 @@ async function refresh() {
     const data = await response.json();
     const count = state => data.services.filter(x => x.state === state).length;
     const bad = count("bad"), unknown = count("unknown"), gated = count("gated");
-    grid.innerHTML = data.services.map(card).join("");
-    say([bad ? bad + (bad === 1 ? " problem" : " problems") : "No problems found",
+    show(data.services.map(card).join(""));
+    // "No problems found" needs a clear answer from every service that can be checked.
+    say([bad ? bad + (bad === 1 ? " problem" : " problems") : !unknown && "No problems found",
       unknown && unknown + " unclear", count("ok") + " working", gated && gated + " not checkable"].filter(Boolean).join(" · "),
       bad ? "bad" : unknown ? "unknown" : "ok");
     time.textContent = "Checked " + new Date(data.checkedAt).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
@@ -219,10 +224,9 @@ async function refresh() {
   } catch {
     time.textContent = "";
     say("Status check unavailable", "bad");
-    grid.innerHTML = '<div class="status-card">Could not load the checks. Try Refresh, or open Cloudflare below.</div>';
+    show('<div class="status-card">Could not load the checks. Try Refresh, or open Cloudflare below.</div>');
   } finally {
     busy = false;
-    button.disabled = false;
     button.textContent = "Refresh";
   }
 }
