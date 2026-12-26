@@ -22,6 +22,9 @@ status API returns 401. A visible dashboard then opens `/auth/login` by itself, 
 an administrator can leave the page open while the grant is still rechecked every
 five minutes. It does so at most once a minute; if the new session did not hold, it
 shows a sign-in link instead. A hidden tab waits until it is opened again.
+Tabs share one login transaction, so an answer to a sign-in that another tab has
+replaced is refused as expired, before any token exchange and without clearing the
+newer sign-in or its session.
 Access and ID tokens stay inside the callback handler.
 Logout checks the request origin and CSRF token, clears the application cookies
 and ends the Auth0 session with a fixed return to `/signed-out`.
@@ -34,10 +37,16 @@ website, which has no health address, is checked by its page. `proves` is shown 
 the card and must not claim more than that address tests. When a product's health
 address or answer changes, update its entry. Checks run with at most six open
 connections, a 4.5-second timeout each and a 16 KiB limit on answers, and remote
-answers are never returned to the browser. PasoFi is also a problem when checkout,
-vouchers or network access is switched off. Portainer sits behind Cloudflare
-Access, so the page reports it as not checkable. **Server** opens Oracle Cloud,
-where the products run in Docker; Portainer manages only the Kubernetes cluster.
+answers are never returned to the browser. A check that times out, cannot connect
+or returns a 5xx is asked once more before it counts as a problem. Check each
+product through the host people open, so a healthy server never hides a broken
+website. PasoFi is checked by its bundle list, which the customer website reads
+from the database. The address that receives card payment confirmations and the
+sales settings must answer too, and it is a problem when checkout, vouchers or
+network access is switched off. The page says "No problems found" only when no
+service is unclear. Portainer sits behind Cloudflare Access, so the page reports it
+as not checkable. **Server** opens Oracle Cloud, where the products run in Docker;
+Portainer manages only the Kubernetes cluster.
 
 Under **Delivery & observability**, **PasoFi session replays** opens PasoFi’s
 replay view in Sentry. Viewing recordings requires Sentry project access.
@@ -50,7 +59,9 @@ Opening `/auth/logout` only displays confirmation. With an expired application
 session, a short-lived encrypted logout-only cookie and explicit confirmation let
 the user end provider SSO without signing in again. This proof lasts at most ten
 minutes, does not authorize any application content, and is cleared by logout.
-A current application session takes precedence and requires its own CSRF value.
+A current application session takes precedence and requires its own CSRF value. A
+well-formed but outdated value, for example from a tab opened before the sign-in
+was renewed, signs nobody out: it only opens the confirmation again.
 The proof is a bounded bearer value, not a server-tracked one-use token.
 
 Runtime configuration requires `INFRASTRUCTURE_AUTH0_CLIENT_ID`, the confidential
@@ -59,6 +70,13 @@ bytes encoded as canonical base64url). Values belong in runtime secret bindings.
 A revoked grant or a copied signed-out cookie can retain access until the
 five-minute window expires. Rotating the application session key invalidates
 all existing infrastructure sessions immediately.
+
+`infra/monitoring/wrangler.jsonc` records the live Worker's release settings.
+Merging never releases it. After a build from the reviewed commit, run Wrangler in
+that folder: `wrangler versions upload`, check that the version keeps the client id
+and both secrets, then `wrangler versions deploy <version-id>@100%`. To go back,
+deploy the previous version id the same way. Do not use `wrangler deploy`: the
+custom domain is managed in Cloudflare and is not in this file.
 
 Release the Identity decision change first, then qualify the direct Auth0 Action
 and its assigned-grant claim before deploying this Worker. Verify the dashboard

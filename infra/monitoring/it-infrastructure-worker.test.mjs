@@ -13,7 +13,7 @@ const signIn = () => new Response(null, {status: 302, headers: {location: 'https
 // What each address answers when everything works; tests override single addresses.
 function healthy(url) {
   if (url.endsWith('/api/capabilities')) return Response.json(capabilities);
-  const item = MONITORS.find(x => x.health === url);
+  const item = MONITORS.find(x => x.health === url) ?? MONITORS.map(x => x.second).find(x => x?.health === url);
   assert.ok(item, 'unexpected address ' + url);
   if (item.gated) return signIn();
   return item.webPage ? page() : Response.json({...item.expect, extra: 'private-detail'});
@@ -41,12 +41,14 @@ test('every product is checked at its own health address, once, without followin
     'Onesa Logistics', 'Onesa Mobile', 'PasoFi', 'Onesa Robot', 'Onesa Drone', 'Internal docs',
     'Public docs', 'Onesa website']);
   assert.ok(products.every(name => result.by[name].state === 'ok'), result.text);
-  assert.equal(result.calls.length, MONITORS.length + 1, 'one request each, plus the PasoFi sales flags');
+  assert.equal(result.calls.length, MONITORS.length + 2, 'one request each, plus the PasoFi app address and sales flags');
   assert.equal(new Set(result.calls.map(x => x.url)).size, result.calls.length);
   assert.ok(result.calls.every(x => x.options.redirect === 'manual' && x.options.signal instanceof AbortSignal));
   for (const item of MONITORS.filter(x => !x.webPage && !x.gated)) {
     assert.ok(Object.keys(item.expect).length > 0, item.name);
     assert.notEqual(new URL(item.health).pathname, '/', item.name + ' must not rely on a home page');
+    assert.equal(new URL(item.health).host, new URL(item.url).host,
+      item.name + ' must be checked through the website people open');
   }
   assert.doesNotMatch(result.text, /private-detail/, 'remote answers never reach the page');
 });
@@ -118,13 +120,56 @@ test('switched-off PasoFi sales are a problem even though the service answers', 
 test('unreadable PasoFi sales flags stay unclear, and switched-on flags claim no real purchase', async () => {
   const {vouchers, ...incomplete} = capabilities;
   for (const make of [() => Response.json(incomplete), () => Response.json({...capabilities, paymentCheckout: 'true'}),
-    () => Response.json({...capabilities, paymentMode: 'other'}), () => page(), signIn, () => { throw new Error('offline'); }]) {
+    () => Response.json({...capabilities, paymentMode: 'other'}), () => page(), signIn]) {
     const result = await check(url => url.endsWith('/api/capabilities') ? make() : undefined);
     assert.equal(result.by.PasoFi.state, 'unknown');
+    if (make === signIn) assert.match(result.by.PasoFi.detail, /A redirect or sign-in answered instead/);
   }
   assert.match((await check()).by.PasoFi.detail, /Real purchases are not tested/);
   const down = await check(only('PasoFi', () => new Response(null, {status: 502})));
   assert.equal(down.by.PasoFi.label, 'Not ready', 'sales flags never hide a service that is down');
+});
+
+test('PasoFi is a problem when its website, database, app address or sales settings fail', async () => {
+  const pasofi = MONITORS.find(x => x.name === 'PasoFi');
+  const timeout = () => { throw Object.assign(new Error('slow'), {name: 'TimeoutError'}); };
+  const failures = [[() => new Response(null, {status: 404}), 'Not found'], [() => page(500), 'Not ready'],
+    [() => Response.json({error: 'unavailable'}, {status: 503}), 'Not ready'], [timeout, 'Timed out'],
+    [() => { throw new Error('offline'); }, 'Unreachable']];
+  for (const [address, detail] of [[pasofi.health, /./], [pasofi.second.health, /^Problem at the address that receives card payment confirmations\. /],
+    [pasofi.capabilities, /^The sales settings could not be read\. /]]) {
+    for (const [make, label] of failures) {
+      const {by} = await check(url => url === address ? make() : undefined);
+      assert.equal(by.PasoFi.state, 'bad', address + ' ' + label);
+      assert.equal(by.PasoFi.label, label);
+      assert.match(by.PasoFi.detail, detail);
+    }
+  }
+  const website = await check(url => new URL(url).host === 'pasofi.mobile.onesa.eu' ? page(503) : undefined);
+  assert.equal(website.by.PasoFi.state, 'bad', 'a healthy app address never hides a broken website');
+  assert.equal((await check(url => url === pasofi.health ? Response.json({products: [], candidate: true}) : undefined)).by.PasoFi.state, 'bad');
+  assert.equal((await check(url => url === pasofi.second.health ? page() : undefined)).by.PasoFi.label, 'Wrong answer');
+  const mixed = await check(url => url === pasofi.second.health ? signIn()
+    : url === pasofi.capabilities ? Response.json({...capabilities, vouchers: false}) : undefined);
+  assert.equal(mixed.by.PasoFi.label, 'Sales switched off', 'the most serious problem is the one shown');
+});
+
+test('one failed answer is asked again, and only a second failure is a problem', async () => {
+  const slow = () => { throw Object.assign(new Error('slow'), {name: 'TimeoutError'}); };
+  const address = MONITORS.find(x => x.name === 'Onesa Factory').health;
+  for (const fail of [slow, () => new Response(null, {status: 503}), () => { throw new Error('offline'); }]) {
+    let asked = 0;
+    const once = await check(url => url === address && ++asked === 1 ? fail() : undefined);
+    assert.equal(once.by['Onesa Factory'].state, 'ok');
+    assert.equal(asked, 2);
+    asked = 0;
+    const twice = await check(url => { if (url === address) { asked++; return fail(); } });
+    assert.equal(twice.by['Onesa Factory'].state, 'bad');
+    assert.equal(asked, 2, 'never more than two requests');
+  }
+  let asked = 0;
+  await check(url => { if (url === address) { asked++; return new Response(null, {status: 404}); } });
+  assert.equal(asked, 1, 'a clear wrong answer is not repeated');
 });
 
 test('no more than six connections wait at once, and queued checks still finish', async () => {
@@ -180,7 +225,7 @@ test('control methods cannot mutate the directory and unknown paths are not foun
 async function openDashboard({answers, visible = true, storage = {}, scrollY = 0}) {
   const response = await get('/dashboard.js');
   assert.match(response.headers.get('content-type'), /^text\/javascript/);
-  const element = () => ({innerHTML: '', textContent: '', className: '', disabled: false, listeners: {},
+  const element = () => ({innerHTML: '', textContent: '', className: '', listeners: {},
     addEventListener(type, fn) { this.listeners[type] = fn; }});
   const nodes = {'#status-grid': element(), '#status-summary': element(), '#status-time': element(), '#refresh-status': element()};
   const timers = [], visited = [], scrolled = [], queue = [...answers];
@@ -193,7 +238,7 @@ async function openDashboard({answers, visible = true, storage = {}, scrollY = 0
     sessionStorage: {getItem: key => storage[key] ?? null, setItem: (key, value) => { storage[key] = value; }, removeItem: key => { delete storage[key]; }},
     setInterval: (fn, ms) => { timers.push(ms); return timers.length; }, Date, String, Number, Error, JSON, Promise});
   new Script(await response.text(), {filename: 'dashboard.js'}).runInContext(context);
-  const settle = async () => { for (let i = 0; i < 50 && (i < 5 || nodes['#refresh-status'].disabled); i++) await new Promise(resolve => setImmediate(resolve)); };
+  const settle = async () => { for (let i = 0; i < 50 && (i < 5 || nodes['#refresh-status'].textContent === 'Checking…'); i++) await new Promise(resolve => setImmediate(resolve)); };
   await settle();
   return {nodes, timers, visited, scrolled, storage, document, settle, summary: () => nodes['#status-summary'].textContent};
 }
@@ -214,6 +259,23 @@ test('the dashboard says plainly whether anything is wrong', async () => {
   const calm = await openDashboard({answers: [payload(service('A', 'ok'), service('B', 'gated'))]});
   assert.equal(calm.summary(), 'No problems found · 1 working · 1 not checkable');
   assert.equal(calm.nodes['#status-summary'].className, 'status-summary ok');
+  const unclear = await openDashboard({answers: [payload(service('A', 'ok'), service('B', 'unknown'))]});
+  assert.equal(unclear.summary(), '1 unclear · 1 working', 'an unclear answer must not read as no problems');
+  assert.equal(unclear.nodes['#status-summary'].className, 'status-summary unknown');
+});
+
+test('an unchanged minute leaves the cards and the Refresh button in place for keyboard users', async () => {
+  const same = payload(service('A', 'ok')), changed = payload(service('A', 'bad'));
+  const open = await openDashboard({answers: [same, same, changed]});
+  const grid = open.nodes['#status-grid'], button = open.nodes['#refresh-status'];
+  let written = 0, markup = grid.innerHTML;
+  Object.defineProperty(grid, 'innerHTML', {get: () => markup, set: value => { written++; markup = value; }});
+  button.listeners.click(); await open.settle();
+  assert.equal(written, 0);
+  button.listeners.click(); await open.settle();
+  assert.equal(written, 1);
+  assert.match(markup, /status-card bad/);
+  assert.equal(button.disabled, undefined, 'a disabled button drops focus');
 });
 
 test('an unavailable status endpoint is reported instead of loading forever', async () => {
