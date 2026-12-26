@@ -122,6 +122,30 @@ def validate_plan(binding, plan):
     return profile
 
 
+def application_tools(component):
+    """Name every pinned helper beside the component's own runner.
+
+    The installer pins the same set. A helper known to only one of them would
+    refuse each release after its single qualification attempt is spent.
+    """
+    return [
+        *TOOL_FILES,
+        *{
+            "scanner": [],
+            "worker": [
+                "oracle_portal_scanner.py",
+                "oracle_portal_worker_production.mjs",
+            ],
+            "api": [
+                "oracle_portal_scanner.py",
+                "oracle_portal_api_production.mjs",
+                "oracle_portal_api_recovery.py",
+                "oracle_portal_worker_production.mjs",
+            ],
+        }[component],
+    ]
+
+
 def verify_application(binding, plan, folder):
     profile = validate_plan(binding, plan)
     application = profile["application_binding"]
@@ -132,15 +156,7 @@ def verify_application(binding, plan, folder):
     )
     _, files = r.source_inventory(source, binding)
     tool = r.trusted_toolchain(plan)
-    names = list(TOOL_FILES)
-    if binding["component"] == "worker":
-        names += ["oracle_portal_scanner.py", "oracle_portal_worker_production.mjs"]
-    elif binding["component"] == "api":
-        names += [
-            "oracle_portal_scanner.py",
-            "oracle_portal_api_production.mjs",
-            "oracle_portal_worker_production.mjs",
-        ]
+    names = application_tools(binding["component"])
     expected = {
         "scripts/release/" + name: files["scripts/release/" + name] for name in names
     }
