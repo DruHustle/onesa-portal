@@ -193,18 +193,18 @@ test('each check links to where that product really runs', async () => {
     assert.deepEqual(by[name].links.map(x => x.label), ['Server', 'Website'], name);
 });
 
-test('the page is private, counts its own consoles and carries the Onesa lockup', async () => {
+test('the page is private, lists the consoles and carries the Onesa lockup', async () => {
   const response = await get('/'), html = await response.text();
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
   assert.match(html, /<span class="wordmark">onesa<span>UG<\/span><\/span>/);
-  assert.match(html, /<span class="private">ADMINISTRATOR<\/span><form method="post" action="\/auth\/logout">/);
-  for (const part of html.split('<section class="section"').slice(1))
-    assert.equal(Number(part.match(/class="count">(\d+) consoles/)[1]), part.match(/class="tile[ "]/g).length);
+  assert.match(html, /<span class="brandarea">IT Infrastructure<\/span><\/a><form method="post" action="\/auth\/logout">/);
+  const consoles = [...html.split('<div class="consoles">')[1].matchAll(/<a href="([^"]+)" target="_blank" rel="noopener noreferrer">([^<]+)<small>[^<]+<\/small>/g)];
+  assert.deepEqual(consoles.map(x => x[2]), ['Oracle Cloud', 'Cloudflare', 'Tailscale', 'Portainer', 'GitHub', 'Vercel',
+    'PasoFi session replays', 'Auth0', 'Neon', 'Portal administration']);
+  assert.ok(consoles.every(x => new URL(x[1]).protocol === 'https:'));
   assert.doesNotMatch(html, /Smart (Factory|Logistics|Farmer)|dashboard\.render\.com|undefined|\[object/);
-  assert.match(html, /<h3>PasoFi session replays<\/h3>/);
-  assert.ok(html.includes('href="https://onesa-ao.sentry.io/explore/replays/?project=4512541030482000"' +
-    ' target="_blank" rel="noopener noreferrer" aria-label="Open PasoFi session replays in a new tab"'));
+  assert.equal(consoles[6][1], 'https://onesa-ao.sentry.io/explore/replays/?project=4512541030482000');
 });
 
 test('robots.txt has real line breaks and the icon is the company icon', async () => {
@@ -227,7 +227,8 @@ async function openDashboard({answers, visible = true, storage = {}, scrollY = 0
   assert.match(response.headers.get('content-type'), /^text\/javascript/);
   const element = () => ({innerHTML: '', textContent: '', className: '', listeners: {},
     addEventListener(type, fn) { this.listeners[type] = fn; }});
-  const nodes = {'#status-grid': element(), '#status-summary': element(), '#status-time': element(), '#refresh-status': element()};
+  const nodes = Object.fromEntries(['grid', 'about', 'heading', 'summary', 'time'].map(name => ['#status-' + name, element()]));
+  nodes['#refresh-status'] = element();
   const timers = [], visited = [], scrolled = [], queue = [...answers];
   const document = {querySelector: selector => nodes[selector] ?? null, visibilityState: visible ? 'visible' : 'hidden', listeners: {},
     addEventListener(type, fn) { this.listeners[type] = fn; }};
@@ -249,22 +250,38 @@ const payload = (...services) => ({checkedAt: '2026-12-26T00:00:00.000Z', servic
 test('the dashboard says plainly whether anything is wrong', async () => {
   const mixed = await openDashboard({answers: [payload(service('<img src=x onerror=alert(1)>', 'bad'), service('B', 'unknown'),
     service('C', 'ok'), service('D', 'ok'), service('E', 'gated'))]});
-  assert.equal(mixed.summary(), '1 problem · 1 unclear · 2 working · 1 not checkable');
-  assert.equal(mixed.nodes['#status-summary'].className, 'status-summary bad');
-  assert.equal(mixed.nodes['#status-grid'].innerHTML.match(/<article class="status-card /g).length, 5);
-  assert.doesNotMatch(mixed.nodes['#status-grid'].innerHTML, /<img/, 'service fields must be HTML-escaped');
-  assert.match(mixed.nodes['#status-grid'].innerHTML, /aria-label="Server for C">Server<\/a>/);
-  assert.match(mixed.nodes['#status-time'].textContent, /^Checked /);
+  assert.equal(mixed.summary(), '1 problem found, 1 unclear');
+  assert.equal(mixed.nodes['#status-heading'].className, 'dot bad');
+  assert.match(mixed.nodes['#status-time'].textContent, /^4 services checked at /);
   assert.deepEqual(mixed.timers, [60000]);
-  const calm = await openDashboard({answers: [payload(service('A', 'ok'), service('B', 'gated'))]});
-  assert.equal(calm.summary(), 'No problems found · 1 working · 1 not checkable');
-  assert.equal(calm.nodes['#status-summary'].className, 'status-summary ok');
+  const calm = await openDashboard({answers: [payload(service('A', 'ok'), service('B', 'ok'), service('C', 'gated'))]});
+  assert.equal(calm.summary(), 'No problems found');
+  assert.equal(calm.nodes['#status-heading'].className, 'dot ok');
+  assert.match(calm.nodes['#status-time'].textContent, /^2 services checked at /);
   const unclear = await openDashboard({answers: [payload(service('A', 'ok'), service('B', 'unknown'))]});
-  assert.equal(unclear.summary(), '1 unclear · 1 working', 'an unclear answer must not read as no problems');
-  assert.equal(unclear.nodes['#status-summary'].className, 'status-summary unknown');
+  assert.equal(unclear.summary(), '1 service unclear', 'an unclear answer must not read as no problems');
+  assert.equal(unclear.nodes['#status-heading'].className, 'dot unknown');
+  const several = await openDashboard({answers: [payload(service('A', 'bad'), service('B', 'bad'))]});
+  assert.equal(several.summary(), '2 problems found');
 });
 
-test('an unchanged minute leaves the cards and the Refresh button in place for keyboard users', async () => {
+test('only a service that needs attention takes up space', async () => {
+  const {nodes} = await openDashboard({answers: [payload(service('<img src=x onerror=alert(1)>', 'bad'), service('B', 'unknown'),
+    service('C', 'ok'), service('<img src=y>', 'ok'), service('E', 'gated'))]});
+  const grid = nodes['#status-grid'].innerHTML, about = nodes['#status-about'].innerHTML;
+  assert.doesNotMatch(grid + about, /<img/, 'service fields must be HTML-escaped');
+  const issues = grid.match(/<article class="issue .*?<\/article>/g), working = grid.match(/<li>.*?<\/li>/g);
+  assert.deepEqual([issues.length, working.length], [2, 2]);
+  assert.match(issues[1], /class="issue unknown"><h2>B <span>Label<\/span><\/h2><p>Detail<\/p>/);
+  assert.match(issues[1], /aria-label="Server for B">Server<\/a>/);
+  assert.match(working[0], /^<li><a href="https:\/\/portal\.onesa\.eu"[^>]*class="dot ok"><span>C<span class="sr-only">, Label, opens in a new tab<\/span><\/span><\/a><\/li>$/);
+  assert.doesNotMatch(grid, />E</, 'a service that cannot be checked is explained, not shown as working');
+  assert.match(about, /<strong>E<\/strong><span>Label\. Detail<\/span>/);
+  assert.match(about, /<strong>C<\/strong><span>Detail<\/span>/);
+  assert.doesNotMatch(about, /<strong>B</, 'a problem is described once');
+});
+
+test('an unchanged minute leaves the services and the Refresh button in place for keyboard users', async () => {
   const same = payload(service('A', 'ok')), changed = payload(service('A', 'bad'));
   const open = await openDashboard({answers: [same, same, changed]});
   const grid = open.nodes['#status-grid'], button = open.nodes['#refresh-status'];
@@ -274,7 +291,7 @@ test('an unchanged minute leaves the cards and the Refresh button in place for k
   assert.equal(written, 0);
   button.listeners.click(); await open.settle();
   assert.equal(written, 1);
-  assert.match(markup, /status-card bad/);
+  assert.match(markup, /class="issue bad"/);
   assert.equal(button.disabled, undefined, 'a disabled button drops focus');
 });
 

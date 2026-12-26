@@ -30,14 +30,16 @@ Logout checks the request origin and CSRF token, clears the application cookies
 and ends the Auth0 session with a fixed return to `/signed-out`.
 
 `it-infrastructure-page.mjs` holds the page, its styles and its browser script.
+The page answers whether anything is wrong and links to the consoles. A working
+service shows only its name; one that needs attention shows its reason and links.
 `MONITORS` in `it-infrastructure-worker.mjs` lists the service checks. Each check
 reads the product's own health address and requires the expected JSON fields, so a
 home page, redirect or sign-in page never counts as healthy. Only the company
-website, which has no health address, is checked by its page. `proves` is shown on
-the card and must not claim more than that address tests. When a product's health
-address or answer changes, update its entry. Checks run with at most six open
-connections, a 4.5-second timeout each and a 16 KiB limit on answers, and remote
-answers are never returned to the browser. A check that times out, cannot connect
+website, which has no health address, is checked by its page. `proves` is shown
+under **What is checked** and must not claim more than that address tests. When a
+product's health address or answer changes, update its entry. Checks run with at
+most six open connections, a 4.5-second timeout each and a 16 KiB limit on answers,
+and remote answers are never returned to the browser. A check that times out, cannot connect
 or returns a 5xx is asked once more before it counts as a problem. Check each
 product through the host people open, so a healthy server never hides a broken
 website. PasoFi is checked by its bundle list, which the customer website reads
@@ -48,7 +50,7 @@ service is unclear. Portainer sits behind Cloudflare Access, so the page reports
 as not checkable. **Server** opens Oracle Cloud, where the products run in Docker;
 Portainer manages only the Kubernetes cluster.
 
-Under **Delivery & observability**, **PasoFi session replays** opens PasoFi’s
+Under **Code & websites**, **PasoFi session replays** opens PasoFi’s
 replay view in Sentry. Viewing recordings requires Sentry project access.
 
 Dashboard HTML and the logout confirmation use `Referrer-Policy: same-origin`.

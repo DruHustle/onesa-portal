@@ -1,176 +1,148 @@
 // The IT Infrastructure page: markup, styles, browser script and icon.
 // Status checks live in it-infrastructure-worker.mjs, sign-in in infrastructure-auth.mjs.
+// Keep it quiet: it answers "is anything wrong?" and links to the consoles. A
+// service takes up space only while it needs attention.
 
 const CONSOLES = [
-  {id: 'operations', eyebrow: '01 · Infrastructure', title: 'Runtime & network',
-    intro: 'Cloud infrastructure, cluster operations and private access.', tiles: [
-      {mark: 'OC', name: 'Oracle Cloud', url: 'https://cloud.oracle.com', featured: true,
-        text: 'The server that runs the Onesa products, its networking and resources', foot: 'Cloud compute'},
-      {mark: 'PT', name: 'Portainer', url: 'https://portainer.onesa.eu',
-        text: 'The Kubernetes cluster and its workloads. The products run in Docker, outside this cluster', foot: 'Cluster control'},
-      {mark: 'TS', name: 'Tailscale', url: 'https://console.tailscale.com/admin/machines',
-        text: 'Private network, connected machines and SSH access management', foot: 'Private connectivity'},
-      {mark: 'CF', name: 'Cloudflare', url: 'https://dash.cloudflare.com/ffe41f6678793e8dcc7f4a1c2f5e60d8/home',
-        text: 'DNS, tunnels, Zero Trust access policies and edge security', foot: 'Network security'},
-    ]},
-  {id: 'delivery', eyebrow: '02 · Engineering', title: 'Delivery & observability',
-    intro: 'Code, deployment pipelines and application monitoring.', tiles: [
-      {mark: 'VC', name: 'Vercel', url: 'https://vercel.com/druhustles-projects',
-        text: 'Onesa frontend deployments, logs, runtime and project settings', foot: 'Frontend deployments'},
-      {mark: 'GH', name: 'GitHub', url: 'https://github.com/DruHustle',
-        text: 'Source repositories, pull requests, workflows and CI checks', foot: 'Source & CI'},
-      {mark: 'SE', name: 'PasoFi session replays', url: 'https://onesa-ao.sentry.io/explore/replays/?project=4512541030482000',
-        text: 'Review how customers use PasoFi and investigate reported issues', foot: 'Sentry'},
-    ]},
-  {id: 'administration', eyebrow: '03 · Administration', title: 'Identity, data & knowledge',
-    intro: 'Identity administration, data services and internal operations.', tiles: [
-      {mark: 'A0', name: 'Auth0', url: 'https://manage.auth0.com/dashboard/eu/onesa/',
-        text: 'Onesa identity tenant, authentication clients and policies', foot: 'Identity platform'},
-      {mark: 'NE', name: 'Neon', url: 'https://console.neon.tech',
-        text: 'Staging PostgreSQL databases and database management', foot: 'Staging data'},
-      {mark: 'DO', name: 'Internal documents', url: 'https://docs.internal.onesa.eu',
-        text: 'Engineering standards, private documentation and operating procedures', foot: 'Internal knowledge'},
-      {mark: 'CP', name: 'Onesa Company Portal', url: 'https://portal.onesa.eu/admin',
-        text: 'Organizational administration and staff access management', foot: 'Company administration'},
-    ]},
+  {title: 'Servers & network', links: [
+    ['Oracle Cloud', 'Server for all products', 'https://cloud.oracle.com'],
+    ['Cloudflare', 'Domains and access', 'https://dash.cloudflare.com/ffe41f6678793e8dcc7f4a1c2f5e60d8/home'],
+    ['Tailscale', 'Private network', 'https://console.tailscale.com/admin/machines'],
+    ['Portainer', 'Kubernetes cluster', 'https://portainer.onesa.eu'],
+  ]},
+  {title: 'Code & websites', links: [
+    ['GitHub', 'Code and checks', 'https://github.com/DruHustle'],
+    ['Vercel', 'Website releases', 'https://vercel.com/druhustles-projects'],
+    ['PasoFi session replays', 'Sentry', 'https://onesa-ao.sentry.io/explore/replays/?project=4512541030482000'],
+  ]},
+  {title: 'Accounts & data', links: [
+    ['Auth0', 'Sign-in', 'https://manage.auth0.com/dashboard/eu/onesa/'],
+    ['Neon', 'Stored files and backups', 'https://console.neon.tech'],
+    ['Portal administration', 'Staff access', 'https://portal.onesa.eu/admin'],
+  ]},
 ];
 
 const escape = value => value.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const tile = ({mark, name, url, text, foot, featured}) =>
-  `<a class="tile${featured ? ' featured' : ''}" href="${escape(url)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escape(name)} in a new tab">` +
-  `<div class="tiletop"><span class="mark" aria-hidden="true">${mark}</span><span class="ext" aria-hidden="true">↗</span></div>` +
-  `<h3>${escape(name)}</h3><p>${escape(text)}</p><div class="tilefoot">${escape(foot)}</div></a>`;
-const section = ({id, eyebrow, title, intro, tiles}) => `
-<section class="section" id="${id}">
-<div class="sectionhead"><div><p class="eyebrow">${escape(eyebrow)}</p><h2>${escape(title)}</h2><p>${escape(intro)}</p></div>
-<div class="count">${tiles.length} consoles</div></div>
-<div class="grid">${tiles.map(tile).join('\n')}</div>
-</section>`;
+const consoleLink = ([name, hint, url]) => `<li><a href="${escape(url)}" target="_blank" rel="noopener noreferrer">` +
+  `${escape(name)}<small>${escape(hint)}</small><span class="sr-only">, opens in a new tab</span></a></li>`;
+const consoleGroup = ({title, links}) =>
+  `<section><h2>${escape(title)}</h2><ul>${links.map(consoleLink).join('')}</ul></section>`;
 
 const STYLE = `
 /* The Onesa UG lockup: same geometry as .wordmark in onesa-portal-base.css. */
 @property --onesa-wordmark-em{syntax:'<length>';inherits:true;initial-value:0px}
-:root{color-scheme:dark;--bg:#081417;--line:#244044;--muted:#9db1b3;--mint:#7decc1;--bright:#00dba5;--text:#e8f6f2}
+:root{color-scheme:dark;--bg:#081417;--line:#1d3438;--muted:#9db1b3;--mint:#7decc1;--text:#e8f6f2;--ok:#4fd6a4;--unknown:#f2c77d;--bad:#ff948e}
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;min-height:100vh;color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:radial-gradient(ellipse 1100px 600px at 84% -11%,rgba(0,160,135,.18),transparent 62%),radial-gradient(ellipse 600px 440px at -20% 30%,rgba(56,111,136,.12),transparent 70%),var(--bg)}
+body{margin:0;min-height:100vh;color:var(--text);background:var(--bg);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 a{color:inherit;text-decoration:none}
-a:focus-visible,button:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
-.wrap{max-width:1240px;padding:0 26px;margin:auto}
-.top{min-height:70px;padding:12px 0;border-bottom:1px solid rgba(180,255,225,.09);display:flex;align-items:center;justify-content:space-between;gap:16px}
+ul{list-style:none;margin:0;padding:0}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--mint);outline-offset:3px;border-radius:4px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.wrap{max-width:960px;padding:0 28px 56px;margin:auto}
+.top{min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.top form{margin:0}
 .brand{display:flex;align-items:center;gap:14px;min-height:44px}
-.wordmark{--onesa-wordmark-em:1em;display:flex;align-items:center;gap:.065em;font-size:27px;font-weight:800;letter-spacing:-.03em}
+.wordmark{--onesa-wordmark-em:1em;display:flex;align-items:center;gap:.065em;font-size:27px;line-height:normal;font-weight:800;letter-spacing:-.03em}
 .wordmark>span{box-sizing:border-box;display:inline-grid;place-items:center;flex-shrink:0;inline-size:2.22em;block-size:1.8em;border:max(1px,.13em) solid currentColor;font-size:max(.14em,.375rem);line-height:1;letter-spacing:.02em;white-space:nowrap;position:relative;top:calc(var(--onesa-wordmark-em)*.4026 - .9em)}
 .brandarea{border-left:1px solid #35645b;padding-left:14px;font-size:14px;color:#b5cbc8}
-.topright{display:flex;align-items:center;gap:16px}
-.topright form{margin:0}
-.private{font-size:12px;letter-spacing:.1em;font-weight:800;color:#98ffd6;display:flex;align-items:center;gap:9px;border:1px solid #28604d;padding:9px 13px;border-radius:999px;background:#0e2b25}
-.private:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--bright)}
-.toplink{font-size:13px;color:var(--muted)}
-.toplink:hover{color:#fff}
-.hero{padding:38px 0 26px}
-.eyebrow{color:var(--mint);font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;margin:0 0 9px}
-h1{font-size:clamp(27px,3.5vw,42px);line-height:1.12;letter-spacing:-.04em;font-weight:750;max-width:790px;margin:0}
-h1 span{color:var(--mint)}
-.intro{font-size:15px;line-height:1.6;max-width:760px;color:#aac1c1;margin:12px 0 18px}
-.actions{display:flex;gap:11px;flex-wrap:wrap}
-.action{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid #47605b;border-radius:9px;font-size:13px;font-weight:750;transition:transform .15s,background .15s}
-.action:hover,.tile:hover{transform:translateY(-2px)}
-.action.primary{background:#0bd49f;color:#06211e;border-color:#0bd49f}
-.action.secondary{background:rgba(25,53,53,.5)}
-.small-button{font:inherit;font-size:13px;font-weight:700;color:var(--text);background:#193332;border:1px solid #35645b;border-radius:8px;min-height:40px;padding:0 13px;cursor:pointer;white-space:nowrap}
-.small-button:hover{background:#205044}
-.status-panel{border:1px solid var(--line);border-radius:14px;background:rgba(17,34,38,.84);padding:17px;margin:0 0 18px}
-.status-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px}
-.status-head>div:first-child{flex:1 1 320px}
-.status-head h2{font-size:18px;letter-spacing:-.02em;margin:0 0 4px}
-.status-note{margin:0;font-size:13px;color:var(--muted);line-height:1.5}
-.status-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
-.status-summary{font-size:14px;font-weight:700}
-.status-summary.ok{color:#73e6b8}
-.status-summary.unknown{color:#f2c77d}
-.status-summary.bad{color:#ff948e}
-.status-time{font-size:12px;color:var(--muted)}
-.status-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,215px),1fr));gap:9px;margin-top:14px}
-.status-card{min-width:0;display:flex;flex-direction:column;border:1px solid #284144;border-radius:10px;background:#0d2023;padding:11px 12px 6px;font-size:13px}
-.status-card.bad{border-color:#a4544f}
-.status-card.unknown{border-color:#7d6638}
-.status-title{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;font-size:14px;font-weight:700}
-.status-state{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#a9c0bd}
-.status-state:before{content:"";width:8px;height:8px;border-radius:50%;border:2px solid currentColor}
-.status-state.ok{color:#73e6b8}
-.status-state.unknown{color:#f2c77d}
-.status-state.bad{color:#ff948e}
-.status-state.ok:before,.status-state.bad:before{background:currentColor}
-.status-state.bad:before{border-radius:1px}
-.status-detail{flex:1;font-size:12px;line-height:1.45;color:#a0b8b8;margin:5px 0 2px;overflow-wrap:anywhere}
-.status-links{display:flex;flex-wrap:wrap;gap:0 16px;font-size:13px;color:#a5dfc6}
-.status-links a{display:inline-flex;align-items:center;min-height:32px;text-decoration:underline;text-underline-offset:3px}
-.status-links a:hover{color:#fff}
-.section{padding:10px 0 20px;scroll-margin-top:20px}
-.sectionhead{border-top:1px solid rgba(180,255,225,.12);padding:23px 0 14px;display:flex;justify-content:space-between;align-items:end;gap:20px}
-.sectionhead h2{font-size:20px;margin:0 0 5px;letter-spacing:-.025em;font-weight:740}
-.sectionhead p:last-child{margin:0;color:var(--muted);font-size:13px}
-.count{font-size:12px;color:#9cb6b3;white-space:nowrap}
-.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.tile{border:1px solid var(--line);border-radius:12px;background:linear-gradient(165deg,rgba(21,43,45,.88),rgba(12,30,34,.94));padding:15px;min-height:170px;display:flex;flex-direction:column;transition:transform .15s,border-color .15s}
-.tile:hover{border-color:#3b937c;background:linear-gradient(165deg,#193b3c,#11282d)}
-.tile.featured{border-color:#287a63;background:linear-gradient(150deg,rgba(13,84,66,.49),rgba(13,39,41,.96))}
-.tiletop{display:flex;justify-content:space-between;align-items:center}
-.mark{width:32px;height:32px;display:grid;place-items:center;border-radius:8px;background:#1c4141;border:1px solid rgba(167,255,217,.14);font-size:12px;font-weight:850;color:#a5ead4}
-.tile.featured .mark{background:#14c493;color:#05271f}
-.ext{font-size:17px;color:#789f9c}
-.tile h3{font-size:15px;letter-spacing:-.02em;margin:13px 0 6px;font-weight:720}
-.tile p{font-size:13px;line-height:1.5;color:#a0b8b8;margin:0;flex:1}
-.tilefoot{color:#8ce7c4;font-size:12px;font-weight:750;padding-top:12px}
-.foot{border-top:1px solid rgba(180,255,225,.13);margin-top:20px;padding:17px 0 24px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 20px;color:#91a9a7;font-size:12px}
-.foot strong{color:#c7e8df}
-@media(max-width:1000px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:760px){.toplink{display:none}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:560px){.wrap{padding:0 16px}.private{display:none}.hero{padding:26px 0 20px}.status-panel{padding:14px}.status-tools{width:100%}.status-tools .small-button{margin-left:auto}.grid{grid-template-columns:1fr}.tile{min-height:0}.count{display:none}}
-@media(max-width:350px){.top{gap:10px}.topright{gap:0}.brand{gap:9px}.brandarea{padding-left:9px;font-size:13px}.wordmark{font-size:22px}}
-@media(pointer:coarse){.small-button,.status-links a{min-height:44px}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.tile,.action{transition:none}.tile:hover,.action:hover{transform:none}}
-@media(forced-colors:active){.status-state:before{forced-color-adjust:none}}
+.small-button{font:inherit;font-size:14px;color:var(--muted);background:none;border:0;min-height:32px;padding:0;cursor:pointer;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:4px}
+.status-line .small-button{text-decoration-color:#35645b}
+.small-button:hover{color:var(--text);text-decoration-color:currentColor}
+.dot:before{content:"";box-sizing:border-box;flex:none;width:9px;height:9px;border-radius:50%;border:2px solid var(--muted)}
+.dot.ok:before{background:var(--ok);border-color:var(--ok)}
+.dot.unknown:before{border-color:var(--unknown)}
+.dot.bad:before{background:var(--bad);border-color:var(--bad);border-radius:1px}
+.health{padding:44px 0 36px}
+h1{display:flex;align-items:center;gap:13px;font-size:clamp(25px,4vw,32px);line-height:1.25;letter-spacing:-.025em;font-weight:680;margin:0}
+h1.dot:before{width:14px;height:14px}
+.status-line{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;min-height:32px;margin:4px 0 26px 27px;font-size:14px;color:var(--muted)}
+#status-time:empty{display:none}
+.status-grid{min-height:160px}
+.issue{border-left:3px solid var(--unknown);padding:2px 0 2px 16px;margin-bottom:22px}
+.issue.bad{border-color:var(--bad)}
+.issue h2{font-size:16px;font-weight:650;margin:0}
+.issue h2 span{color:var(--unknown);font-weight:500;margin-left:8px}
+.issue.bad h2 span{color:var(--bad)}
+.issue p{margin:2px 0 0;color:#b9cccb;overflow-wrap:anywhere}
+.issue-links{display:flex;flex-wrap:wrap;gap:0 20px;font-size:14px;color:var(--mint)}
+.issue-links a{display:inline-flex;align-items:center;min-height:32px;text-decoration:underline;text-underline-offset:4px}
+.services{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 20px}
+.services a{display:flex;align-items:center;gap:11px;min-height:40px}
+.services a:hover,.consoles a:hover{color:var(--mint)}
+.about{margin-top:14px;font-size:14px;color:var(--muted)}
+.about summary{display:inline-flex;align-items:center;min-height:32px;cursor:pointer}
+.about summary:before{content:"+";width:19px}
+.about[open] summary:before{content:"–"}
+.about summary::-webkit-details-marker{display:none}
+.about summary:hover{color:var(--text)}
+.about p{margin:4px 0 12px;max-width:680px}
+.about li{display:grid;grid-template-columns:150px minmax(0,1fr);gap:16px;padding:4px 0}
+.about strong{color:var(--text);font-weight:500}
+.consoles{border-top:1px solid var(--line);padding-top:32px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 20px}
+.consoles h2{font-size:14px;font-weight:500;color:var(--muted);margin:0 0 8px}
+.consoles a{display:block;padding:7px 0}
+.consoles small{display:block;font-size:13px;line-height:1.4;color:var(--muted)}
+@media(max-width:820px){.services{grid-template-columns:repeat(3,minmax(0,1fr))}.status-grid{min-height:200px}}
+@media(max-width:600px){.wrap{padding:0 20px 40px}.health{padding:26px 0 28px}.services{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.status-grid{min-height:280px}.about li{grid-template-columns:1fr;gap:0;padding:6px 0}.consoles{grid-template-columns:1fr;gap:26px}.consoles a{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;padding:4px 0}.consoles small{text-align:right}}
+@media(max-width:350px){.top{gap:10px}.brand{gap:9px}.brandarea{padding-left:9px;font-size:13px}.wordmark{font-size:22px}.services{grid-template-columns:1fr}}
+@media(pointer:coarse){.small-button,.services a,.issue-links a,.about summary{min-height:44px}}
+@media(forced-colors:active){.dot:before{forced-color-adjust:none}}
 `;
 
+// The Worker replaces the comment in the header with the sign-out form.
 export const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#081417"><title>Onesa · IT Infrastructure</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><style>${STYLE}</style></head><body><div class="wrap">
-<header class="top"><a class="brand" href="/" aria-label="Onesa UG IT Infrastructure home"><span class="wordmark">onesa<span>UG</span></span><span class="brandarea">IT Infrastructure</span></a><div class="topright"><span class="private">OWNER ACCESS</span><a class="toplink" href="#operations">Consoles ↓</a></div></header>
-<main><div class="hero"><p class="eyebrow">Infrastructure operations</p><h1>One place for everything <span>behind the scenes.</span></h1><p class="intro">Your secure starting point for the services that keep Onesa running — from servers and network security to deployment pipelines, monitoring and internal systems.</p><div class="actions"><a class="action primary" href="https://cloud.oracle.com" target="_blank" rel="noopener noreferrer">Open Oracle Cloud ↗</a><a class="action secondary" href="#operations">Explore consoles ↓</a></div></div>
-<section class="status-panel" aria-labelledby="health-title"><div class="status-head"><div><h2 id="health-title">Service health</h2><p class="status-note">Read from each service's own health address, once a minute. It does not test sign-in, payments or a customer's connection.</p></div><div class="status-tools"><span id="status-summary" class="status-summary" role="status">Checking services…</span><span id="status-time" class="status-time"></span><button class="small-button" id="refresh-status" type="button">Refresh</button></div></div><div id="status-grid" class="status-grid"><div class="status-card">Loading service checks…</div></div></section>
-${CONSOLES.map(section).join('\n')}
-</main><footer class="foot"><span><strong>Onesa UG</strong> · Private infrastructure directory</span><span>Access is restricted. Each linked service keeps its own sign-in.</span></footer></div><script defer src="/dashboard.js"></script></body></html>`;
+<header class="top"><a class="brand" href="/" aria-label="Onesa UG IT Infrastructure home"><span class="wordmark">onesa<span>UG</span></span><span class="brandarea">IT Infrastructure</span></a><!--sign-out--></header>
+<main>
+<div class="health">
+<h1 id="status-heading" class="dot"><span id="status-summary" role="status">Checking services…</span></h1>
+<div class="status-line"><span id="status-time"></span><button class="small-button" id="refresh-status" type="button">Refresh</button></div>
+<div id="status-grid" class="status-grid"></div>
+<details class="about"><summary>What is checked</summary><p>Each service’s own health address, once a minute. Sign-in, payments and a customer’s connection are not tested.</p><ul id="status-about"></ul></details>
+</div>
+<div class="consoles">${CONSOLES.map(consoleGroup).join('')}</div>
+</main></div><script defer src="/dashboard.js"></script></body></html>`;
 
 export const DASHBOARD_JS = String.raw`
 const grid = document.querySelector("#status-grid");
+const about = document.querySelector("#status-about");
+const heading = document.querySelector("#status-heading");
 const summary = document.querySelector("#status-summary");
 const time = document.querySelector("#status-time");
 const button = document.querySelector("#refresh-status");
 let busy = false;
 let paused = false;
-let shown = "";
+const shown = new Map();
 const esc = value => String(value).replace(/[&<>"']/g, c =>
   ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c]));
 
 function say(text, state) {
   // Unchanged text is left alone so a screen reader hears only real changes.
   if (summary.textContent !== text) summary.textContent = text;
-  summary.className = "status-summary " + state;
+  heading.className = "dot " + state;
 }
-// Unchanged cards stay in place, so keyboard and screen reader focus is not lost
+// Unchanged content stays in place, so keyboard and screen reader focus is not lost
 // every minute. For the same reason the Refresh button is never disabled.
-function show(markup) {
-  if (markup !== shown) grid.innerHTML = shown = markup;
+function show(node, markup) {
+  if (markup === shown.get(node)) return;
+  shown.set(node, markup);
+  node.innerHTML = markup;
 }
+const outside = url => '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer"';
 function link(item, label, url) {
-  return '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" aria-label="' +
-    esc(label + " for " + item.name) + '">' + esc(label) + '</a>';
+  return outside(url) + ' aria-label="' + esc(label + " for " + item.name) + '">' + esc(label) + '</a>';
 }
-function card(item) {
-  return '<article class="status-card ' + esc(item.state) + '"><div class="status-title"><span>' + esc(item.name) +
-    '</span><span class="status-state ' + esc(item.state) + '">' + esc(item.label) +
-    '</span></div><p class="status-detail">' + esc(item.detail) + '</p><div class="status-links">' +
-    link(item, "Open", item.url) + item.links.map(x => link(item, x.label, x.url)).join("") + '</div></article>';
+function issue(item) {
+  return '<article class="issue ' + esc(item.state) + '"><h2>' + esc(item.name) + ' <span>' + esc(item.label) +
+    '</span></h2><p>' + esc(item.detail) + '</p><div class="issue-links">' + link(item, "Open", item.url) +
+    item.links.map(x => link(item, x.label, x.url)).join("") + '</div></article>';
+}
+function working(item) {
+  return '<li>' + outside(item.url) + ' class="dot ok"><span>' + esc(item.name) + '<span class="sr-only">, ' +
+    esc(item.label) + ', opens in a new tab</span></span></a></li>';
+}
+function explain(item) {
+  return '<li><strong>' + esc(item.name) + '</strong><span>' +
+    esc((item.state === "gated" ? item.label + ". " : "") + item.detail) + '</span></li>';
 }
 // Access is rechecked every five minutes. While the person's Onesa sign-in lasts,
 // a new sign-in returns here without a password, so a page left open renews itself.
@@ -200,7 +172,7 @@ function showExpired() {
   }
   if (renewSignIn()) { say("Renewing your sign-in…", "gated"); return; }
   say("Session expired", "gated");
-  show('<div class="status-card"><a href="/auth/login">Sign in to view service checks</a></div>');
+  show(grid, '<div class="issue-links"><a href="/auth/login">Sign in to see the checks</a></div>');
 }
 
 async function refresh() {
@@ -212,19 +184,22 @@ async function refresh() {
     if (response.status === 401) { showExpired(); return; }
     if (!response.ok) throw Error("Status endpoint returned " + response.status);
     const data = await response.json();
-    const count = state => data.services.filter(x => x.state === state).length;
-    const bad = count("bad"), unknown = count("unknown"), gated = count("gated");
-    show(data.services.map(card).join(""));
+    const having = (...states) => data.services.filter(x => states.includes(x.state));
+    const bad = having("bad").length, unknown = having("unknown").length, ok = having("ok");
+    show(grid, having("bad", "unknown").map(issue).join("") +
+      (ok.length ? '<ul class="services" aria-label="Working services">' + ok.map(working).join("") + '</ul>' : ""));
+    show(about, having("ok", "gated").map(explain).join(""));
     // "No problems found" needs a clear answer from every service that can be checked.
-    say([bad ? bad + (bad === 1 ? " problem" : " problems") : !unknown && "No problems found",
-      unknown && unknown + " unclear", count("ok") + " working", gated && gated + " not checkable"].filter(Boolean).join(" · "),
+    say(bad ? bad + (bad === 1 ? " problem found" : " problems found") + (unknown ? ", " + unknown + " unclear" : "")
+      : unknown ? unknown + (unknown === 1 ? " service unclear" : " services unclear") : "No problems found",
       bad ? "bad" : unknown ? "unknown" : "ok");
-    time.textContent = "Checked " + new Date(data.checkedAt).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+    time.textContent = (bad + unknown + ok.length) + " services checked at " +
+      new Date(data.checkedAt).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
     restoreScroll();
   } catch {
     time.textContent = "";
     say("Status check unavailable", "bad");
-    show('<div class="status-card">Could not load the checks. Try Refresh, or open Cloudflare below.</div>');
+    show(grid, '<p>Could not load the checks. Try Refresh, or open Cloudflare below.</p>');
   } finally {
     busy = false;
     button.textContent = "Refresh";
