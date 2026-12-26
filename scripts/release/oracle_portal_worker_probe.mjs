@@ -66,7 +66,10 @@ export function validate(request,raw,actual,now=Date.now()){
   need(values.MAIL_PROVIDER==='smtp'&&values.SMTP_HOST==='127.0.0.1'&&values.SMTP_PORT==='2525'&&values.MAIL_FROM==='qualification@example.invalid'&&!values.SMTP_USER&&!values.SMTP_PASSWORD&&!values.RESEND_API_KEY&&!values.NOTIFY_EMAIL,'WORKER_SYNTHETIC_MAIL_ONLY');
   need(matches(hex64,request.certificate_sha256)&&values.NODE_EXTRA_CA_CERTS==='/private/tls/cert.pem','WORKER_PRIVATE_FIXTURE_TLS');
  }else{
-  need(database.hostname==='ep-dark-boat-b91lg22g-pooler.c-7.eu-central-1.aws.neon.tech'&&database.pathname==='/neondb'&&database.username==='onesa_portal_app','WORKER_PRODUCTION_DATABASE_SCOPE');
+  const localDatabase=database.hostname==='portal-postgres-production'&&database.pathname==='/onesa_portal_production'&&database.username==='onesa_portal_api';
+  const legacyDatabase=database.hostname==='ep-dark-boat-b91lg22g-pooler.c-7.eu-central-1.aws.neon.tech'&&database.pathname==='/neondb'&&database.username==='onesa_portal_app';
+  need(localDatabase||legacyDatabase,'WORKER_PRODUCTION_DATABASE_SCOPE');
+  if(localDatabase)need(JSON.stringify([...database.searchParams])===JSON.stringify([['sslmode','verify-full'],['sslrootcert','/run/onesa/portal-db-ca.crt']]),'WORKER_PRODUCTION_DATABASE_CA_SCOPE');
   need((!values.WORKER_IDLE_MAX_MS||values.WORKER_IDLE_MAX_MS==='5000')&&values.WORKER_PROFILE!=='staging'&&values.NODE_EXTRA_CA_CERTS!=='/private/tls/cert.pem'&&request.certificate_sha256===null,'WORKER_PRODUCTION_CONFIGURATION');
  }
  return {values,database,marker:'onesa-worker-fixture-v1:'+request.operation_id+':'+b.candidate_commit};
@@ -174,6 +177,31 @@ export async function runStaging(request,raw){
    need(response.statusCode===200,'WORKER_REAL_LOGIN_FAILED');sessions.push(cookieOf(response));
    record('mfa_replay_denied_'+sessions.length,(await login(person,code)).statusCode===401);
   }
+  if(request.binding.component==='api'){
+   observedPhase='api_admin_search_and_stale_record';
+   const ids=[randomUUID(),randomUUID()];
+   for(const [index,id] of ids.entries())await db.query("INSERT INTO enquiries(id,category,name,email,message,locale) VALUES($1,'general','Synthetic qualification','qualification@example.invalid',$2,'en')",[id,index?'Plain 100X syntheticXcase':'Literal 100% synthetic_case']);
+   const search=(term,cookie=sessions[0])=>app.inject({url:'/api/v1/admin/enquiries?search='+encodeURIComponent(term),headers:{cookie}});
+   for(const term of ['100%','synthetic_case']){
+    const result=await search(term);need(result.statusCode===200&&result.json().items.length===1&&result.json().items[0].id===ids[0],'API_LITERAL_SEARCH_FAILED');
+   }
+   record('api_literal_search_and_invalid_input', (await search('\0')).statusCode===400);
+   record('api_restricted_admin_search_denied',(await search('100%',sessions[1])).statusCode===403);
+   const me=await app.inject({url:'/api/v1/auth/me',headers:{cookie:sessions[0]}});need(me.statusCode===200,'API_ADMIN_SESSION_REQUIRED');
+   const headers={cookie:sessions[0],origin:checked.values.PUBLIC_ORIGIN,'x-csrf-token':me.json().csrf};
+   const expected={status:'new',notes:'',ownerId:null,followUpAt:null};
+   const save=notes=>app.inject({method:'PATCH',url:'/api/v1/admin/enquiries/'+ids[0],headers,payload:{status:'active',notes,ownerId:null,followUpAt:null,expected}});
+   need((await save('First synthetic edit')).statusCode===200,'API_ADMIN_EDIT_FAILED');
+   const stale=await save('Stale synthetic edit');
+   record('api_stale_record_edit_preserved',stale.statusCode===409&&stale.json().error.code==='STALE_RECORD'&&(await db.query('SELECT notes FROM enquiries WHERE id=$1',[ids[0]])).rows[0].notes==='First synthetic edit');
+   const grant=randomUUID(),prior=sessions[0].split('=')[1];
+   await db.query("INSERT INTO identity_grant_sessions(grant_id,user_id,source_token_hash,source_kind,authenticated_at,amr,expires_at) VALUES($1,$2,$3,'portal',now(),ARRAY['pwd','otp'],now()+interval '1 hour')",[grant,users[0],digest(prior)]);
+   const renewal=await app.inject({method:'POST',url:'/api/v1/auth/renew',headers,payload:{}});
+   need(renewal.statusCode===200,'API_SESSION_RENEWAL_FAILED');
+   sessions[0]=cookieOf(renewal);
+   const grants=(await db.query('SELECT source_token_hash FROM identity_grant_sessions WHERE grant_id=$1 AND user_id=$2',[grant,users[0]])).rows;
+   record('api_renewed_session_preserves_grant',grants.length===1&&grants[0].source_token_hash===digest(sessions[0].split('=')[1])&&(await db.query('SELECT 1 FROM sessions WHERE token_hash=$1',[digest(prior)])).rowCount===0);
+  }
   const get=(id,cookie)=>app.inject({method:'GET',url:'/api/v1/admin/files/'+id+'/chunks/0',headers:cookie?{cookie}:{}});
   observedPhase='private_objects_and_denials';
   for(const [index,bytes]of [benign,infected].entries()){
@@ -214,6 +242,10 @@ export async function runStaging(request,raw){
   record('smtp_tls_acceptance_once',sink.accepted.length===1&&sink.accepted[0].job_id===emailJob&&sink.accepted[0].tls===true);
   const clean=await get(files[0],sessions[0]);
   record('clean_download_integrity',clean.statusCode===200&&clean.rawPayload.equals(benign));
+  if(request.binding.component==='api'){
+   const audit=await app.inject({url:'/api/v1/admin/audit?search='+encodeURIComponent(credentials[0].email),headers:{cookie:sessions[0]}});
+   record('api_document_download_audit',audit.statusCode===200&&audit.json().items.some(row=>row.action==='document.downloaded'&&row.record_id===files[0]&&row.actor_email===credentials[0].email));
+  }
   record('infected_download_denied',(await get(files[1],sessions[0])).statusCode===409);
   let deleted=false;
   try{await storage.retrieve(deletion);}catch(error){deleted=error?.name==='NoSuchKey'&&error?.$metadata?.httpStatusCode===404;}

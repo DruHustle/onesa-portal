@@ -35,15 +35,20 @@ export function validate(request,raw,actual){
  need(values.SESSION_KEY?.length>=48&&values.PROXY_SHARED_KEY?.length>=32&&values.PUBLIC_ORIGIN==='https://portal.onesa.eu');
  need(!values.NODE_TLS_REJECT_UNAUTHORIZED||values.NODE_TLS_REJECT_UNAUTHORIZED==='1');
  let database;try{database=new URL(values.DATABASE_URL);}catch{need(false);}
- need(['postgres:','postgresql:'].includes(database.protocol)&&database.hostname==='ep-dark-boat-b91lg22g-pooler.c-7.eu-central-1.aws.neon.tech'&&database.pathname==='/neondb'&&database.username==='onesa_portal_app'&&database.password&&!database.hash&&(!database.port||database.port==='5432'));
+ // The retained Compose network and read-only CA are independently pinned by the host adapter.
+ const localDatabase=database.hostname==='portal-postgres-production'&&database.pathname==='/onesa_portal_production'&&database.username==='onesa_portal_api';
+ const legacyDatabase=database.hostname==='ep-dark-boat-b91lg22g-pooler.c-7.eu-central-1.aws.neon.tech'&&database.pathname==='/neondb'&&database.username==='onesa_portal_app';
+ need(['postgres:','postgresql:'].includes(database.protocol)&&(localDatabase||legacyDatabase)&&database.password&&!database.hash&&(!database.port||database.port==='5432'));
  need(database.searchParams.getAll('sslmode').length===1&&database.searchParams.get('sslmode')==='verify-full'&&![...database.searchParams.keys()].some(key=>!['sslmode','channel_binding','connect_timeout','sslrootcert'].includes(key)));
- return {values};
+ if(localDatabase)need(JSON.stringify([...database.searchParams])===JSON.stringify([['sslmode','verify-full'],['sslrootcert','/run/onesa/portal-db-ca.crt']]));
+ const databaseIdentity={database:database.pathname.slice(1),role:database.username};
+ return {values,databaseIdentity};
 }
 export async function observe(request,raw,actual,io){
- validate(request,raw,actual);
+ const checked=validate(request,raw,actual);
  try{
   const identity=await io.identity();
-  need(identity.database==='neondb'&&identity.role==='onesa_portal_app'&&identity.tls_verified===true&&identity.application_role_safe===true&&identity.schema_current===true&&identity.transaction_read_only===true);
+  need(identity.database===checked.databaseIdentity.database&&identity.role===checked.databaseIdentity.role&&identity.tls_verified===true&&identity.application_role_safe===true&&identity.schema_current===true&&identity.transaction_read_only===true);
   return {state:'API_READ_ONLY_RUNTIME_OBSERVED_NOT_AUTHORIZATION',binding:request.binding,operation_id:request.operation_id,ci_run_id:request.ci_run_id,database_tls_and_role:true,schema_current:true,production_writes:0,release_records_issued:0,mode:'read-only'};
  }finally{await io.close();}
 }

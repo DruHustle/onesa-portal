@@ -411,10 +411,22 @@ def validate(bundle, manifest_pin, github, *, uid=0):
         module.nvidia_dependency_pins(files)
     if component == "api":
         baseline = tool["accepted_api_baseline"]
+        INTRANET_BASELINE = module.INTRANET_BASELINE
+        intranet = isinstance(baseline, dict) and baseline.get("profile") == INTRANET_BASELINE["profile"]
+        if intranet:
+            require(set(baseline) == set(INTRANET_BASELINE) | {"source_sha256", "runtime_source", "artifact_digest", "retained_backend_path"}
+                    and all(baseline[key] == value for key, value in INTRANET_BASELINE.items())
+                    and re.fullmatch("[a-f0-9]{40}", baseline.get("runtime_source", ""))
+                    and re.fullmatch(r"/var/lib/onesa/portal-api-main-[0-9]{8}/src-[a-f0-9]{40}/onesa-company-portal-backend", baseline.get("retained_backend_path", ""))
+                    and Path(baseline["retained_backend_path"]).parent.name == "src-" + baseline["runtime_source"],
+                    "API Intranet baseline must match the retained runtime and reviewed source exactly")
+            module.source_inventory(bundle / "tool-source.tar",
+                source_binding or {"source_tree": m["source_tree"]},
+                backend_tree=INTRANET_BASELINE["candidate_backend_tree"])
         require(
             isinstance(baseline, dict)
-            and set(baseline)
-            == {"candidate_commit", "source_tree", "source_sha256", "artifact_digest"}
+            and (intranet or set(baseline)
+            == {"candidate_commit", "source_tree", "source_sha256", "artifact_digest"})
             and re.fullmatch("[a-f0-9]{40}", baseline.get("candidate_commit", ""))
             and re.fullmatch("[a-f0-9]{40}", baseline.get("source_tree", ""))
             and verifier.HEX.fullmatch(baseline.get("source_sha256", ""))
