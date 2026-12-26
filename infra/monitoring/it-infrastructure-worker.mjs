@@ -48,7 +48,7 @@ export const MONITORS = [
   {name: 'Onesa website', url: 'https://onesa.eu', health: 'https://onesa.eu',
     webPage: true, label: 'Online', covers: 'Whether the home page loads.', links: [website('onesa-company-portal')]},
   {name: 'Portainer', url: 'https://portainer.onesa.eu', health: 'https://portainer.onesa.eu', gated: true,
-    covers: 'Only whether its own sign-in answers. Open it to see its health.', links: [SERVER]},
+    covers: 'Only whether the Cloudflare sign-in in front of it answers. Open it to see its health.', links: [SERVER]},
 ];
 
 const TIMEOUT_MS = 4500;

@@ -48,7 +48,8 @@ from the database. The address that receives card payment confirmations and the
 sales settings must answer too, and it is a problem when checkout, vouchers or
 network access is switched off. The page says "No problems found" only when no
 service is unclear. Portainer sits behind Cloudflare Access, so its health cannot be
-checked: it appears under **What is checked** and is not counted. **Server** opens Oracle Cloud, where the products run in Docker;
+checked: it appears under **What is checked** and counts only when it fails or answers
+without a sign-in. **Server** opens Oracle Cloud, where the products run in Docker;
 Portainer manages only the Kubernetes cluster.
 
 Under **Code & websites**, **PasoFi session replays** opens PasoFi’s

@@ -60,7 +60,7 @@ h1{display:flex;align-items:center;gap:13px;font-size:clamp(25px,4vw,32px);line-
 h1.dot:before{width:14px;height:14px}
 .status-line{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;min-height:32px;margin:4px 0 26px 27px;font-size:14px;color:var(--muted)}
 /* Room for the longer "Checking…", so a check never moves the page. */
-#refresh-status{min-width:4.9em;text-align:left}
+#refresh-status{min-width:5.2em;text-align:left}
 .status-grid{min-height:calc(var(--row)*var(--rows))}
 .issue{border-left:3px solid var(--unknown);padding:2px 0 2px 16px;margin-bottom:22px}
 .issue.bad{border-color:var(--bad)}
@@ -119,9 +119,20 @@ const button = document.querySelector("#refresh-status");
 let busy = false;
 let paused = false;
 let shown = "";
+// After a renewal the reader returns to the same place: the open list at once,
+// the scroll position after the first check, whatever its result, and only once.
+if (take("infrastructure-open")) about.open = true;
+let returnTo = Number(take("infrastructure-scroll"));
 const esc = value => String(value).replace(/[&<>"']/g, c =>
   ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c]));
 
+function take(key) {
+  try {
+    const value = sessionStorage.getItem(key);
+    sessionStorage.removeItem(key);
+    return value;
+  } catch { return null; }
+}
 function say(text, state) {
   // Unchanged text is left alone so a screen reader hears only real changes.
   if (summary.textContent !== text) summary.textContent = text;
@@ -149,24 +160,14 @@ function working(item) {
 // a new sign-in returns here without a password, so a page left open renews itself.
 function renewSignIn() {
   try {
+    sessionStorage.setItem("infrastructure-scroll", String(returnTo || window.scrollY));
+    sessionStorage.setItem("infrastructure-open", about.open ? "yes" : "");
     const last = Number(sessionStorage.getItem("infrastructure-renewed")) || 0;
     if (Date.now() - last < 60000) return false;
     sessionStorage.setItem("infrastructure-renewed", String(Date.now()));
-    sessionStorage.setItem("infrastructure-scroll", String(window.scrollY));
-    sessionStorage.setItem("infrastructure-open", about.open ? "yes" : "");
   } catch { return false; }
   location.assign("/auth/login");
   return true;
-}
-// Back where the reader was: the open list first, because it decides the page's height.
-function restorePlace() {
-  try {
-    if (sessionStorage.getItem("infrastructure-open")) about.open = true;
-    sessionStorage.removeItem("infrastructure-open");
-    const position = Number(sessionStorage.getItem("infrastructure-scroll"));
-    sessionStorage.removeItem("infrastructure-scroll");
-    if (position > 0) window.scrollTo({top: position, behavior: "instant"});
-  } catch {}
 }
 function showExpired() {
   time.textContent = "";
@@ -199,7 +200,6 @@ async function refresh() {
       bad ? "bad" : unknown ? "unknown" : "ok");
     time.textContent = (bad + unknown + ok.length) + " services checked at " +
       new Date(data.checkedAt).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
-    restorePlace();
   } catch {
     time.textContent = "";
     say("Status check unavailable", "bad");
@@ -207,6 +207,8 @@ async function refresh() {
   } finally {
     busy = false;
     button.textContent = "Refresh";
+    if (returnTo > 0) window.scrollTo({top: returnTo, behavior: "instant"});
+    returnTo = 0;
   }
 }
 button.addEventListener("click", refresh);

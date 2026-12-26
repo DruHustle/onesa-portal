@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Script, createContext } from 'node:vm';
 import deployment, { MONITORS } from './it-infrastructure-worker.mjs';
+import { renderPage } from './it-infrastructure-page.mjs';
 import { authenticatedRequest, testEnv } from './test-fixtures.mjs';
 
 const base = 'https://it-infrastructure.onesa.eu';
@@ -215,7 +216,9 @@ test('the page always lists what each check covers, whatever the checks answer',
   assert.deepEqual(entries.map(x => x[2]), MONITORS.map(x => x.covers));
   // The text stays on the page while a service is down, so it must not claim a result.
   for (const {name, covers} of MONITORS)
-    assert.ok(/whether/i.test(covers) || !/\b(answers?|loads|works|online|healthy)\b/i.test(covers), name);
+    assert.doesNotMatch(covers.split(/whether/i)[0], /\b(answers?|responds|loads|works|online|healthy|running|ready|fine)\b/i, name);
+  const hostile = renderPage([{name: '<img src=x>', covers: '"><script>'}]);
+  assert.match(hostile, /<li><strong>&lt;img src=x&gt;<\/strong><span>&quot;&gt;&lt;script&gt;<\/span><\/li>/);
 });
 
 test('robots.txt has real line breaks and the icon is the company icon', async () => {
@@ -246,7 +249,7 @@ async function openDashboard({answers, visible = true, storage = {}, scrollY = 0
     addEventListener(type, fn) { this.listeners[type] = fn; }};
   const context = createContext({document,
     fetch: async () => { const next = queue.length > 1 ? queue.shift() : queue[0]; return typeof next === 'number' ? new Response(null, {status: next}) : Response.json(next); },
-    window: {scrollY, scrollTo: position => scrolled.push(position.top)},
+    window: {scrollY, scrollTo: ({top}) => scrolled.push({top, open: nodes['#status-about'].open})},
     location: {assign: path => visited.push(path)},
     sessionStorage: {getItem: key => storage[key] ?? null, setItem: (key, value) => { storage[key] = value; }, removeItem: key => { delete storage[key]; }},
     setInterval: (fn, ms) => { timers.push(ms); return timers.length; }, Date, String, Number, Error, JSON, Promise});
@@ -335,11 +338,26 @@ test('an open page renews its sign-in once and returns to the same place', async
   assert.equal(again.summary(), 'Session expired');
   assert.match(again.nodes['#status-grid'].innerHTML, /href="\/auth\/login"/);
   const returned = await openDashboard({answers: [payload(service('A', 'ok'))], storage});
-  assert.deepEqual(returned.scrolled, [640]);
-  assert.equal(returned.nodes['#status-about'].open, true, 'the open list decides the height, so it opens again too');
+  assert.deepEqual(returned.scrolled, [{top: 640, open: true}], 'the open list decides the height, so it opens first');
   assert.equal(storage['infrastructure-scroll'] ?? storage['infrastructure-open'], undefined);
+  const later = await openDashboard({answers: [payload(service('A', 'ok'))], storage});
+  assert.deepEqual([later.scrolled, later.nodes['#status-about'].open], [[], false], 'the place is used only once');
+});
+
+test('a renewal keeps a closed list closed and never moves the page after a failed first check', async () => {
+  const storage = {};
+  await openDashboard({answers: [401], storage, scrollY: 200, open: false});
   const closed = await openDashboard({answers: [payload(service('A', 'ok'))], storage});
-  assert.equal(closed.nodes['#status-about'].open, false);
+  assert.deepEqual(closed.scrolled, [{top: 200, open: false}]);
+  const second = {};
+  await openDashboard({answers: [401], storage: second, scrollY: 640, open: true});
+  const failed = await openDashboard({answers: [502, payload(service('A', 'ok'))], storage: second});
+  assert.deepEqual(failed.scrolled, [{top: 640, open: true}]);
+  failed.nodes['#status-about'].open = false;
+  failed.nodes['#refresh-status'].listeners.click(); await failed.settle();
+  assert.equal(failed.summary(), 'No problems found');
+  assert.equal(failed.scrolled.length, 1);
+  assert.equal(failed.nodes['#status-about'].open, false, 'the reader closed it, so it stays closed');
 });
 
 test('a hidden tab waits and renews when it is opened again', async () => {
