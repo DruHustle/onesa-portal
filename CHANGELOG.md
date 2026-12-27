@@ -1,5 +1,9 @@
 # Changelog
 
+- Show a realistic two-legged robot on the homepage, the Products page and the
+  Robot figure in the news articles. It checks a pressure gauge in a pump room
+  and replaces the futuristic robot. English and German descriptions follow it.
+
 - Present news articles as visual stories in English and German. Each article
   has a cover image, key facts and figures between its paragraphs: a simulated
   compressor signal, an annotated equipment panel, keyword versus semantic

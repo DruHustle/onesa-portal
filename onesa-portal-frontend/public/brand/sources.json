@@ -69,39 +69,38 @@
     {
       "role": "Robot product concept artwork",
       "generation": {
-        "tool": "OpenAI built-in imagegen",
-        "date": "2026-10-14",
-        "source": "Original generated concept artwork",
+        "tool": "Figma image generation (gpt-image-2.5-sunburst)",
+        "date": "2026-12-27",
+        "source": "Original AI-generated concept artwork; not an existing Onesa robot, facility or validated specification",
+        "prompt": "Photograph of a real two-legged working robot in a clean industrial pump room, for a technology company website. The robot is a practical, believable engineering machine of the kind built today: a bipedal robot about as tall as an adult, standing on two sturdy mechanical legs with visible knee and ankle joints and flat rubber-soled feet, a compact matte ivory and charcoal torso, two jointed arms with simple three-finger grippers, and a small plain sensor head with two ordinary camera lenses and no face. Visible bolts, joint covers, short cable runs, light scuffs and a little dust on the panels. It is taking a careful step beside a grey painted water pump with an electric motor and is leaning slightly to look at an ordinary round pressure gauge on a flanged steel pipe. Morning daylight from high windows with a little warm lamp light in the background, polished concrete floor with soft natural reflections, grey tanks and valves out of focus behind. The whole robot from head to feet is visible, slightly right of centre, with calm space on the left. Natural restrained colours, real metal and plastic textures, believable scale, shallow depth of field, full-frame camera, 50mm lens, f/2.8, fine grain, 3:2. No people. No glowing eyes, no glowing rings, no neon, no holograms, no readable text, no logos, no recognisable manufacturer.",
         "width": 1536,
         "height": 1024,
-        "bytes": 2265712,
-        "sha256": "06afa48dcca5f767a6afc310ee5f922f26d84b1f72a6b873a0becdbd1c2fd9b7"
+        "bytes": 2316825,
+        "sha256": "d252ad94ad2ca2fbb535b577c92ad5c4a1c0ad5e7b575c547500a8fd9da69bd7"
       },
       "processing": {
         "tool": "sharp",
-        "version": "0.35.5",
-        "format": "WebP",
-        "quality": 76,
-        "effort": 6,
-        "operation": "Proportional resizing and encoding; no crop or compositional alteration"
+        "operation": "Proportional resizing and WebP encoding; no crop or compositional alteration",
+        "quality": 80,
+        "effort": 6
       },
       "images": [
         {
-          "path": "/images/robot-concept-640.webp",
+          "path": "/images/robot-inspection-640.webp",
           "width": 640,
           "height": 427,
-          "bytes": 32546,
-          "sha256": "4a1ca154b15cf24087c52a5f776cd319436e3fe5a3068916749ba6dcb6c381f7"
+          "bytes": 34178,
+          "sha256": "ab8185861a2aa0a84f567393fe1b351f0c5c60a0ba38a697a59508d7e981c6b0"
         },
         {
-          "path": "/images/robot-concept-1280.webp",
+          "path": "/images/robot-inspection-1280.webp",
           "width": 1280,
           "height": 853,
-          "bytes": 86610,
-          "sha256": "9fc38d19cc86ae59b4155a0060ff21326a834a7fd348ea78b84f9c30223c8845"
+          "bytes": 87650,
+          "sha256": "df01ea5ce19908e41c7ae2c08f6514874a1c92bd89df3680b06c51268b416b3c"
         }
       ],
-      "use": "Company Products Robot presentation; reuse of the approved Onesa Robot concept artwork without re-encoding or compositional changes"
+      "use": "Company homepage, Products and news Robot presentation; descriptive alt text"
     },
     {
       "role": "Onesa AI professional concept visual",
