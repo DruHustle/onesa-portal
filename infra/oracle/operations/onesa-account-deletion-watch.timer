@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily check for waiting account deletion requests
+
+[Timer]
+OnCalendar=*-*-* 06:15:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=onesa-account-deletion-watch.service
+
+[Install]
+WantedBy=timers.target
