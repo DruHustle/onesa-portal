@@ -1,5 +1,12 @@
 # Changelog
 
+- Lead people who want to delete their account to the working page in Onesa Account.
+  The Portal's `/account/delete` address, which the Onesa AI, Drone, Robot and Factory
+  apps link to, told them to send an email instead. A daily check on the server now
+  reports open deletion requests in Onesa Account and Onesa Farmer before their 30-day
+  limit. `portal.onesa.eu` runs the same reviewed version as `onesa.eu` again, so staff
+  now also get the Portal changes released there since 11 December.
+
 - Show a realistic two-legged robot on the homepage, the Products page, the robot
   product page and in the NVIDIA Inception article. It checks a pressure gauge in a
   pump room and replaces the futuristic robot. The robot product page says that the
