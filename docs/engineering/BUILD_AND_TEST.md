@@ -1027,7 +1027,8 @@ installation, run `npm --prefix onesa-portal-frontend run test:admin-workspace`.
 It starts a synthetic loopback API and the production renderer, then checks the
 grouped areas, the Onesa Intranet links, phone section menu, URL state and history,
 role fallback, CSRF on sign-out, horizontal overflow and axe in Chromium, Firefox and WebKit at desktop and
-phone widths in both appearances. `ONESA_TEST_BROWSERS` narrows the engines. It reads
+phone widths in both appearances. It also checks that the Operations figure titles keep whole words from phone
+to wide windows. `ONESA_TEST_BROWSERS` narrows the engines. It reads
 no database or provider configuration and is not hosted authorization evidence.
 
 `npm --prefix onesa-portal-frontend run test:infrastructure` checks that the

@@ -29,6 +29,14 @@ async function checkLayout(page, label) {
   const audit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
   assert.deepEqual(audit.violations.map((item) => `${item.id}: ${item.nodes.map((node) => node.target).join(" ")}`), [], label);
 }
+/** Words in the figure titles that the layout splits over two lines. */
+const splitWords = (page) => page.locator(".admin-stats h3").evaluateAll((titles) => titles.flatMap((title) =>
+  [...title.textContent.matchAll(/\S+/g)].filter((word) => {
+    const range = document.createRange();
+    range.setStart(title.firstChild, word.index);
+    range.setEnd(title.firstChild, word.index + word[0].length);
+    return new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size > 1;
+  }).map(([word]) => word)));
 
 const managed = await startAdminFixture({ port: 3368, managed: true });
 let browser;
@@ -128,10 +136,17 @@ try {
       await checkLayout(page, label + " business");
       await context.close();
     }
-    // Signing out still sends the session's CSRF token.
     const context = await browser.newContext();
     const page = await context.newPage();
     managed.state.role = "administrator";
+    // Figure titles keep whole words at the widths where the section menu and the columns change.
+    await page.goto(managed.origin + "/admin?section=Background+Processing");
+    await expect(page.locator(".admin-stats h3")).toHaveCount(4);
+    for (const width of [320, 391, 760, 959, 960, 1024, 1199, 1200, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.deepEqual(await splitWords(page), [], `${engine} ${width} operations titles`);
+    }
+    // Signing out still sends the session's CSRF token.
     await page.goto(managed.origin + "/admin");
     await expect(page.locator("#workspace-heading")).toHaveText("Queues and exceptions");
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
