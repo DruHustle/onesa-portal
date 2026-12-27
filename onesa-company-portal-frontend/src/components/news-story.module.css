@@ -194,7 +194,7 @@
 
 .pathCard { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: clamp(1.25rem, .8rem + 2vw, 2.5rem); align-items: start; }
 .pathImage { margin: 0; }
-.pathImage img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; object-position: 30% 50%; border-radius: 16px; }
+.pathImage img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; object-position: 80% 50%; border-radius: 16px; }
 .pathImage figcaption { margin-top: .6rem; font-size: .8rem; color: var(--onesa-muted); }
 .constraints { display: flex; flex-wrap: wrap; gap: .5rem; margin: -.5rem 0 1.5rem; padding: 0; list-style: none; }
 .constraints li { padding: .35rem .8rem; border-radius: 999px; border: 1px solid var(--onesa-divider); font-size: .85rem; font-weight: 600; background: var(--onesa-canvas); }
