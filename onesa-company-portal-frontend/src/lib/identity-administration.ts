@@ -41,6 +41,12 @@ export function identityAdministrationUrl() {
   return origin ? new URL("/admin#accounts", origin).href : null;
 }
 
+/** Onesa Account owns online account deletion wherever it administers the accounts. */
+export function identityDeletionUrl() {
+  const origin = identityAdministrationRequired() ? identityUiOrigin() : null;
+  return origin ? new URL("/delete-account", origin).href : null;
+}
+
 export function productAdministratorUrl(product: string) {
   if (!/^[a-z][a-z0-9-]{0,39}$/.test(product)) return null;
   const origin = identityAdministrationRequired() ? identityUiOrigin() : null;
