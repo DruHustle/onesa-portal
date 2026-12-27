@@ -1,5 +1,10 @@
 # Changelog
 
+- Show a realistic two-legged robot on the homepage, the Products page, the robot
+  product page and in the NVIDIA Inception article. It checks a pressure gauge in a
+  pump room and replaces the futuristic robot. The robot product page says that the
+  picture is an AI-generated concept visualization and not a real prototype.
+
 - Warn staff in the Portal when someone else changed an enquiry, application or
   document they are editing, so a save no longer replaces the newer version. The
   audit history names the person by email address. Search treats `%`, `_` and `\`
