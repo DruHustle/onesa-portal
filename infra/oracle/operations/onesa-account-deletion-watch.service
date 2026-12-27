@@ -1,0 +1,28 @@
+[Unit]
+Description=Report waiting account deletion requests
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+# The shared alert sender only accepts pasofi names; the alias below leads back here.
+OnFailure=pamofi-alert@pasofi-account-deletion-watch.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/onesa-account-deletion-watch --send
+User=root
+UMask=0077
+TimeoutStartSec=15min
+Nice=10
+MemoryMax=256M
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_UNIX
+StateDirectory=onesa/account-deletion-watch
+StateDirectoryMode=0700
+
+[Install]
+Alias=pasofi-account-deletion-watch.service
