@@ -1,5 +1,31 @@
 # Changelog
 
+- Lead people who want to delete their account to the working page in Onesa Account.
+  The Portal's `/account/delete` address, which the Onesa AI, Drone, Robot and Factory
+  apps link to, told them to send an email instead. A daily check on the server now
+  reports open deletion requests in Onesa Account and Onesa Farmer before their 30-day
+  limit. `portal.onesa.eu` runs the same reviewed version as `onesa.eu` again, so staff
+  now also get the Portal changes released there since 11 December.
+
+- Show a realistic two-legged robot on the homepage, the Products page, the robot
+  product page and in the NVIDIA Inception article. It checks a pressure gauge in a
+  pump room and replaces the futuristic robot. The robot product page says that the
+  picture is an AI-generated concept visualization and not a real prototype.
+
+- Warn staff in the Portal when someone else changed an enquiry, application or
+  document they are editing, so a save no longer replaces the newer version. The
+  audit history names the person by email address. Search treats `%`, `_` and `\`
+  as ordinary characters. New content always starts as a draft. A slow billing
+  service can no longer hold up other Portal pages. The worker's health check
+  now also notices when the worker process has stopped making progress. The
+  Portal API and worker run the same reviewed version.
+
+- Make the IT Infrastructure page at `it-infrastructure.onesa.eu` calm and simple.
+  It first says whether anything is wrong. Working services take one line, and a
+  service that needs attention shows the reason and its links. The page reports
+  outages of PasoFi and the product websites that it missed before, and lists what
+  each check covers on request. The Portal's Infrastructure tab links to it.
+
 - Present news articles as visual stories in English and German. Each article
   has a cover image, key facts and figures between its paragraphs: a simulated
   compressor signal, an annotated equipment panel, keyword versus semantic
