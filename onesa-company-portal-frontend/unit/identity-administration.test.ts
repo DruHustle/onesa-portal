@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { identityAdministrationRequired, identityAdministrationUrl, identityAdministrationMode, legacyPortalFarmerAccess } from "../src/lib/identity-administration.ts";
+import { identityAdministrationRequired, identityAdministrationUrl, identityDeletionUrl, identityAdministrationMode, legacyPortalFarmerAccess } from "../src/lib/identity-administration.ts";
 
 const keys = ["NODE_ENV", "ONESA_IDENTITY_ADMINISTRATION", "ONESA_IDENTITY_UI_ORIGIN", "PORTAL_URL", "PUBLIC_ORIGIN", "SITE_URL", "ENGINEERING_LEGACY_TEST_FIXTURE", "BACKEND_URL", "VERCEL"] as const;
 function withEnvironment(values: Record<string, string>, run: () => void) {
@@ -83,6 +83,17 @@ test("only an exact HTTPS Identity origin receives the fixed account-admin desti
   }
 });
 
+
+test("account deletion opens in Onesa Account, and stays in Portal only without a separate Identity origin", () => {
+  const origin = "https://identity.example.test";
+  withEnvironment({ NODE_ENV: "production", ONESA_IDENTITY_UI_ORIGIN: origin }, () =>
+    assert.equal(identityDeletionUrl(), origin + "/delete-account"));
+  withEnvironment({ NODE_ENV: "production" }, () => assert.equal(identityDeletionUrl(), null));
+  withEnvironment({ NODE_ENV: "test", ONESA_IDENTITY_UI_ORIGIN: origin }, () => assert.equal(identityDeletionUrl(), null));
+  for (const rejected of ["http://identity.example.test", "https://portal.example.test"])
+    withEnvironment({ NODE_ENV: "production", PORTAL_URL: "https://portal.example.test", ONESA_IDENTITY_UI_ORIGIN: rejected }, () =>
+      assert.equal(identityDeletionUrl(), null));
+});
 
 test("legacy Farmer compatibility access never activates when Identity is external or unavailable", () => {
   const base = { product: "farmer", hasGrant: false, portalAccess: true, emailVerified: true };

@@ -114,6 +114,9 @@ try {
     assert.equal(closed.status, 403, path);
     assert.equal((await closed.json()).error.code, "IDENTITY_ADMINISTRATION_MOVED", path);
   }
+  // Released phone apps link to this Portal page, so it must keep leading to the working one.
+  const deletion = await fetch(origin + "/account/delete", { redirect: "manual" });
+  assert.deepEqual([deletion.status, deletion.headers.get("location")], [307, identityUi + "/delete-account"]);
   for (const engine of browsers) {
     assert(Object.hasOwn(engines, engine));
     const executablePath = engine === "chromium" ? process.env.ONESA_TEST_CHROMIUM_EXECUTABLE : undefined;

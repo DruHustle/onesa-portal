@@ -346,8 +346,12 @@ billing service therefore cannot occupy the connections other Portal pages need.
 
 ### Account deletion requests
 
-The public account page at `/account/delete` explains how to request deletion of a shared
-Onesa account and associated product data. A verified, signed-in user submits
+Where Onesa Account administers accounts, which includes production, the public page
+`/account/delete` redirects to its `/delete-account` page. People confirm there who they
+are and delete the account online; the Portal requests below are not used.
+
+Without a separate Onesa Account, `/account/delete` explains how to request deletion of a
+shared Onesa account and associated product data. A verified, signed-in user submits
 `POST /api/v1/account/deletion-requests` with the session CSRF header, the Portal
 origin and `{"confirmed":true}`. The server derives the subject from the live
 session and returns HTTP 202 with a reference. Concurrent submissions and
