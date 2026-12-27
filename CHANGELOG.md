@@ -1,5 +1,19 @@
 # Changelog
 
+- Warn staff in the Portal when someone else changed an enquiry, application or
+  document they are editing, so a save no longer replaces the newer version. The
+  audit history names the person by email address. Search treats `%`, `_` and `\`
+  as ordinary characters. New content always starts as a draft. A slow billing
+  service can no longer hold up other Portal pages. The worker's health check
+  now also notices when the worker process has stopped making progress. The
+  Portal API and worker run the same reviewed version.
+
+- Make the IT Infrastructure page at `it-infrastructure.onesa.eu` calm and simple.
+  It first says whether anything is wrong. Working services take one line, and a
+  service that needs attention shows the reason and its links. The page reports
+  outages of PasoFi and the product websites that it missed before, and lists what
+  each check covers on request. The Portal's Infrastructure tab links to it.
+
 - Present news articles as visual stories in English and German. Each article
   has a cover image, key facts and figures between its paragraphs: a simulated
   compressor signal, an annotated equipment panel, keyword versus semantic
