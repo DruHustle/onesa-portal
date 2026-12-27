@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Tell the owner when someone asks to delete their account, and again before the deadline.
 
-Onesa Account promises to finish within 30 days, and Onesa Farmer keeps its own
-requests. Both are read inside their containers and never changed. A message
-names a request by its reference and dates, never the person. The default run
-only reports; --send sends.
+Onesa Account promises to finish within 30 days. Onesa Farmer keeps its own
+requests and names no date; the same 30 days are our limit there. Both are read
+inside their containers and never changed. A message names a request by its
+reference and dates, never the person. The default run only reports; --send sends.
 """
 
 import argparse
@@ -29,20 +29,23 @@ IDENTITY_SQL = """SELECT coalesce(reference, 'DEL-' || upper(substr(replace(id, 
 IDENTITY_READER = """const {DatabaseSync} = require("node:sqlite");
 const db = new DatabaseSync("/data/identity.sqlite", {readOnly: true});
 console.log(JSON.stringify(db.prepare(process.argv[1]).all()));"""
-# Farmer keeps a row until the account is erased, so every row is still waiting.
+# Farmer has no finished status: a row is open until someone deletes it.
 FARMER_SQL = """SELECT coalesce(json_agg(json_build_object('reference', id,
   'at', floor(extract(epoch FROM requested_at) * 1000)::bigint)), '[]') FROM account_deletion_requests"""
 FARMER_READER = 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$1"'
 
-Queue = collections.namedtuple("Queue", "name command where")
+Queue = collections.namedtuple("Queue", "name command promise finish")
 QUEUES = (
     Queue("Onesa Account",
           ("docker", "exec", "onesa-identity-production-identity-1", "node", "-e", IDENTITY_READER, IDENTITY_SQL),
-          "https://account.onesa.eu/admin#deletion-requests"),
+          "We promised to finish within 30 days. Their access to every Onesa app has already ended.",
+          "Finish it here: https://account.onesa.eu/admin#deletion-requests"),
     Queue("Onesa Farmer",
           ("docker", "exec", "-e", "PGOPTIONS=-c default_transaction_read_only=on", "smart-farmer-onesa-db-1",
            "sh", "-c", FARMER_READER, "sh", FARMER_SQL),
-          "the account deletion part of Farmer's docs/core-api.md"),
+          "We aim for 30 days; the person was given no date. This covers their Farmer account and data only.",
+          "How: the account deletion part of Farmer's docs/core-api.md. When the data is gone, delete the "
+          "request's row in account_deletion_requests; the reminders stop only then."),
 )
 
 
@@ -79,15 +82,14 @@ def message(due, now):
     """Title and text for the requests that need attention now."""
     lines = []
     for queue, requests in due:
-        lines.append(f"{queue.name}:")
+        lines.append(f"{queue.name}: {queue.promise}")
         for reference, asked in requests:
             deadline = asked + DEADLINE_DAYS * DAY
             late = " OVERDUE." if now >= deadline else ""
             lines.append(f"- {reference}, asked {day(asked)}. Finish by {day(deadline)}.{late}")
-        lines.append(f"Where to finish: {queue.where}")
-        lines.append("")
+        lines += [queue.finish, ""]
     return "Onesa: account deletion request waiting", "\n".join(
-        ["Someone asked us to delete their account. We promise to finish within 30 days.", "", *lines]).strip()
+        ["Someone asked us to delete their account.", "", *lines]).strip()
 
 
 def publish(title, body, run=subprocess.run, settings=SETTINGS):
