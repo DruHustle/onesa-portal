@@ -1,9 +1,5 @@
 # Changelog
 
-- Show a realistic two-legged robot on the homepage, the Products page and the
-  Robot figure in the news articles. It checks a pressure gauge in a pump room
-  and replaces the futuristic robot. English and German descriptions follow it.
-
 - Warn staff in the Portal when someone else changed an enquiry, application or
   document they are editing, so a save no longer replaces the newer version. The
   audit history names the person by email address. Search treats `%`, `_` and `\`
