@@ -2,8 +2,8 @@
 
 - Keep the titles on the Portal's Operations page whole in medium-wide windows. Beside
   the section menu, words such as "Quarantine" broke onto a second line. The page now
-  shows two figures per row there and four on wide windows. `portal.onesa.eu` runs this
-  version; `onesa.eu` does not show the page and keeps the version before it.
+  shows two figures per row there and four on wide windows. The page exists only on
+  `portal.onesa.eu`, which runs this version.
 
 - Lead people who want to delete their account to the working page in Onesa Account.
   The Portal's `/account/delete` address, which the Onesa AI, Drone, Robot and Factory
