@@ -238,6 +238,7 @@ than 12 GB or 150 folders. A failed run sends one alert, under the name
 `pasofi-server-cleanup` because the shared sender only accepts PasoFi names. Without
 `--apply` the command only reports. Each removal is recorded in
 `/var/lib/onesa/leftover-cleanup/history.jsonl`; a removed folder cannot be restored.
+Old container images are not covered.
 
 ### Daily check for account deletion requests
 
@@ -246,10 +247,15 @@ than 12 GB or 150 folders. A failed run sends one alert, under the name
 requests in Onesa Account and Onesa Farmer inside their containers and changes nothing.
 
 It sends one message through Oracle Notifications for a new request, one a week before the
-30-day deadline, and one a day from two days before it until the request is finished. A
+30-day limit, and one a day from two days before it until the request is closed. Onesa
+Account promises people the 30 days; Farmer names no date, so there it is our own limit. A
 message holds the reference, the dates and where to finish the request. It never names the
 person. `/var/lib/onesa/account-deletion-watch/told.json` records what was sent; a message
 that could not be sent is tried again the next day.
+
+An Onesa Account request closes with **Finish deletion** in its administration page. Farmer
+has no finished status: when the person's data is gone, delete the request's row in
+`account_deletion_requests` by its reference, or the reminders continue.
 
 If one of the two cannot be read, the other is still reported and the run fails. A failed
 run sends one alert, under the name `pasofi-account-deletion-watch` because the shared
@@ -258,7 +264,6 @@ sender only accepts PasoFi names.
 The topic is in `/etc/onesa/account-deletion-watch.json`, owned by root with mode 0600:
 `{"topic": "ocid1.onstopic..."}`. Without `--send` the command only reports; `--test` sends
 one test message.
-Old container images are not covered.
 
 [Open the protected guide](https://docs.internal.onesa.eu/docs/ecosystem/PORTAL_WORKER_RUNTIME).
 Access requires Onesa Identity and permission to read this document.

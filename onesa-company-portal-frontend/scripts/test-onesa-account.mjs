@@ -772,8 +772,8 @@ try {
         assert.equal(state.writes[0].input.token, proof); receipts.push({ engine, flow: "fragment-safe-explicit-password-reset", language });
       });
     }
-    // Production keeps shared Portal accounts disabled (503): Onesa Identity owns
-    // passwords, and deletion requests go to the privacy contact by email.
+    // With shared Portal accounts disabled (503) and no separate Onesa Account to lead
+    // to, passwords are reset at sign-in and deletion requests go by email.
     await isolated({ accountsDisabled: true }, async (page, state) => {
       await page.goto(origin + "/account/security");
       await expect(page.getByRole("status")).toContainText("Forgot password?");

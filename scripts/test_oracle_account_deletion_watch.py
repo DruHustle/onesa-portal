@@ -49,11 +49,15 @@ class AccountDeletionWatch(unittest.TestCase):
     def test_says_what_is_needed_to_act(self):
         self.run_on(0, {FIRST: ASKED}, {SECOND: ASKED})
         self.assertEqual(self.sent, ["\n".join((
-            "Someone asked us to delete their account. We promise to finish within 30 days.", "",
-            "Onesa Account:", f"- {FIRST}, asked 27 December 2026. Finish by 26 January 2027.",
-            "Where to finish: https://account.onesa.eu/admin#deletion-requests", "",
-            "Onesa Farmer:", f"- {SECOND}, asked 27 December 2026. Finish by 26 January 2027.",
-            "Where to finish: the account deletion part of Farmer's docs/core-api.md"))])
+            "Someone asked us to delete their account.", "",
+            "Onesa Account: We promised to finish within 30 days. Their access to every Onesa app has already ended.",
+            f"- {FIRST}, asked 27 December 2026. Finish by 26 January 2027.",
+            "Finish it here: https://account.onesa.eu/admin#deletion-requests", "",
+            ("Onesa Farmer: We aim for 30 days; the person was given no date. "
+             "This covers their Farmer account and data only."),
+            f"- {SECOND}, asked 27 December 2026. Finish by 26 January 2027.",
+            ("How: the account deletion part of Farmer's docs/core-api.md. When the data is gone, delete the "
+             "request's row in account_deletion_requests; the reminders stop only then.")))])
 
     def test_a_second_person_is_reported_without_repeating_the_first(self):
         self.run_on(0, {FIRST: ASKED})
