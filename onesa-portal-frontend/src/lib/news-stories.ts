@@ -15,7 +15,7 @@ export type Fact = {value: string; label: string};
 export type ImageAsset = {base: string; widths: readonly number[]; width: number; height: number; fit?: 'cover' | 'contain'};
 export const storyImages = {
   industrial: {base: '/images/industry-industrial', widths: [480, 960], width: 960, height: 640},
-  robot: {base: '/images/robot-concept', widths: [640, 1280], width: 1280, height: 853},
+  robot: {base: '/images/robot-inspection', widths: [640, 1280], width: 1280, height: 853},
   inception: {base: '/images/onesa-inception', widths: [1024, 2048], width: 2048, height: 682, fit: 'contain'},
 } as const satisfies Record<string, ImageAsset>;
 
@@ -178,7 +178,7 @@ export const inceptionCopy: Record<StoryLocale, InceptionCopy> = {
       {icon: 'memory', title: 'Memory', text: 'How much memory the configuration needs.'},
       {icon: 'rank', title: 'Relevance', text: 'How often the right source appears near the top.'},
     ]},
-    path: {label: 'Robotics', title: 'From simulation to published results', constraints: ['Power', 'Sensor-to-operator time'], imageAlt: 'Onesa Robot concept artwork: a white humanoid robot holding a glowing sphere', caption: 'Illustration: Onesa Robot concept artwork.', status: ['Done', 'Next', 'Planned'], steps: [
+    path: {label: 'Robotics', title: 'From simulation to published results', constraints: ['Power', 'Sensor-to-operator time'], imageAlt: 'Onesa Robot concept artwork: a two-legged robot checking a pressure gauge', caption: 'Illustration: Onesa Robot concept artwork.', status: ['Done', 'Next', 'Planned'], steps: [
       {title: 'Accepted into Inception', text: '10 December 2026', state: 0},
       {title: 'Simulation', text: 'Investigate power and timing limits before hardware.', state: 1},
       {title: 'Hardware trials', text: 'Test the same questions on real equipment.', state: 2},
@@ -206,7 +206,7 @@ export const inceptionCopy: Record<StoryLocale, InceptionCopy> = {
       {icon: 'memory', title: 'Speicher', text: 'Wie viel Speicher die Konfiguration benötigt.'},
       {icon: 'rank', title: 'Relevanz', text: 'Wie oft die richtige Quelle unter den ersten Treffern steht.'},
     ]},
-    path: {label: 'Robotik', title: 'Von der Simulation zu veröffentlichten Ergebnissen', constraints: ['Energiebedarf', 'Zeit vom Sensor bis zur Bedienperson'], imageAlt: 'Konzeptbild von Onesa Robot: ein weißer humanoider Roboter mit einer leuchtenden Kugel', caption: 'Illustration: Konzeptbild von Onesa Robot.', status: ['Erledigt', 'Als Nächstes', 'Geplant'], steps: [
+    path: {label: 'Robotik', title: 'Von der Simulation zu veröffentlichten Ergebnissen', constraints: ['Energiebedarf', 'Zeit vom Sensor bis zur Bedienperson'], imageAlt: 'Konzeptbild von Onesa Robot: ein zweibeiniger Roboter prüft ein Manometer', caption: 'Illustration: Konzeptbild von Onesa Robot.', status: ['Erledigt', 'Als Nächstes', 'Geplant'], steps: [
       {title: 'Aufnahme in Inception', text: '10. Dezember 2026', state: 0},
       {title: 'Simulation', text: 'Grenzen bei Energie und Reaktionszeit vor dem Hardwaretest untersuchen.', state: 1},
       {title: 'Hardwaretests', text: 'Dieselben Fragen auf echter Hardware prüfen.', state: 2},

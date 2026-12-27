@@ -19,9 +19,9 @@ function RobotConceptIllustration({locale}:{locale:string}) {
  return <figure className="product-illustration robot-concept-illustration">
   <div className="robot-concept-art">
    <picture>
-    <source media="(max-width: 640px)" srcSet="/images/robot-concept-640.webp"/>
-    <img src="/images/robot-concept-1280.webp" width="1280" height="853" loading="lazy" decoding="async"
-     alt={de?'Konzeptillustration eines futuristischen humanoiden Roboters mit einer leuchtenden Kugel in einer offenen Stadtlandschaft.':'Concept artwork of a futuristic humanoid robot holding a luminous sphere in an open city landscape.'}/>
+    <source media="(max-width: 640px)" srcSet="/images/robot-inspection-640.webp"/>
+    <img src="/images/robot-inspection-1280.webp" width="1280" height="853" loading="lazy" decoding="async"
+     alt={de?'Konzeptillustration eines zweibeinigen Roboters, der in einem Pumpenraum ein Manometer prüft.':'Concept artwork of a two-legged robot checking a pressure gauge in a pump room.'}/>
    </picture>
    <div className="robot-concept-message"><p>ONESA ROBOT</p><strong>{de?'Intelligenz trifft Interaktion.':'Intelligence meets interaction.'}</strong></div>
   </div>
