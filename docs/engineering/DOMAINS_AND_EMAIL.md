@@ -33,6 +33,17 @@ forwards `/api/v1/public/*`; authentication/admin APIs require the portal hostna
 Unknown hosts fail closed when the split is configured. Cookies retain their existing
 host-only scope: never set a shared `.onesa.eu` cookie domain.
 
+### Where the two addresses run
+
+Both addresses use the same source, but each has its own release. `onesa.eu` runs on
+Vercel. `portal.onesa.eu`, which serves sign-in, accounts, administration and the
+Intranet, runs as a container on the Oracle server. A Vercel release does not change it.
+Release both from the same main commit, and keep the replaced container until staff
+have signed in once. The steps below set up a Portal that runs on Vercel alone.
+
+To see where a page comes from, look at its response headers: only pages from Vercel
+carry `x-vercel-id`.
+
 ## Provider and DNS setup
 
 1. In Vercel project Settings → Domains, add `onesa.eu` and `portal.onesa.eu` to the
