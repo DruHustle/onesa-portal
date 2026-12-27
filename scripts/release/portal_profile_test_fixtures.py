@@ -45,6 +45,8 @@ PREFIX = "onesa-portal-frontend/"
 # The drone and NVIDIA library stylesheets are preserved from Portal main 9ff259f,
 # before the 2026-12 product directory and page spacing changes.
 # Catalog, link and icon metadata from Portal 972aa171 before the Onesa AI label update.
+# The product illustration is preserved from Portal 4a228d2, before the realistic
+# robot picture replaced the earlier concept image.
 REVIEWED_FILES = {
     PREFIX + "src/app/account/setup-authenticator/page.tsx": (157, "6ae0f6a931504c3c9f3a8d10284e14f57e29d448d5c0638c66cbed0881a5a1ed"),
     PREFIX + "src/components/drone-product.module.css": (5658, "4bac1e38ccf8f481005de7143f1c1a89f21b0a5b49c34c192a348e6cb912beb7"),
@@ -57,6 +59,7 @@ REVIEWED_FILES = {
     PREFIX + "src/app/account/layout.tsx": (392, "6d3d52502ce5744949ffb0f5b77cacd97b97ac61653bb507ca5df7ba8e046c42"),
     PREFIX + "src/components/drone-product.tsx": (10205, "a65f90cc6eed9821a2dcf176c5dcac1684f9943a0066bd432811b94491b3a3cf"),
     PREFIX + "src/components/home-products.tsx": (3524, "ebf6740d96487626839786a2e9655229396367271442ab04adca2006cbbce1bd"),
+    PREFIX + "src/components/product-illustration.tsx": (2032, "51dd610ee00b8b06c1296e90a7698681956e2a57245e1b3178652dab988b8dbe"),
     PREFIX + "src/components/company-story.tsx": (10275, "ac4a28450431214817639abab33969e36ce0cc8e12d97c1e5cbfc4e6ec7b92ad"),
     PREFIX + "Dockerfile": (1209, "e13d6a1e450723a6d8d6aa64c81504f7aebb4983d3fec01016e88ec6257c7f29"),
     PREFIX + "security/minimatch-callable/README.md": (1932, "017d22b9e2057a92eaea7fe84a7d683789b75aa00f3159d8dcb6f688fc5c0ab0"),
@@ -111,6 +114,7 @@ REVIEWED_BLOBS = {
     PREFIX + "src/app/account/layout.tsx": "a100bf3bb57334566f27a56cde14dcb23e83130e",
     PREFIX + "src/components/drone-product.tsx": "c6967aa00c5b6f14e916203830712963f7c18e1d",
     PREFIX + "src/components/home-products.tsx": "ef144903193d88c5ec05f4ec8c0726bd3dbd3c39",
+    PREFIX + "src/components/product-illustration.tsx": "88a63f9d47253812482aaf8cee7a7c449b4426cf",
     PREFIX + "src/components/company-story.tsx": "630e091fe2ab1ce865571d717ea9e7c2dd978935",
     PREFIX + "Dockerfile": "05ab6e96dbc18ec0f249344b8ee0008785de6776",
     PREFIX + "security/minimatch-callable/README.md": "3b2a81d413afc7566cac16bc8351ed0a0f946406",
