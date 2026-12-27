@@ -14,7 +14,7 @@ function AIEngineIllustration({locale}:{locale:string}){
  </figure>;
 }
 
-function RobotConceptIllustration({locale}:{locale:string}) {
+function RobotConceptIllustration({locale,conceptNote}:{locale:string;conceptNote:boolean}) {
  const de=locale==='de';
  return <figure className="product-illustration robot-concept-illustration">
   <div className="robot-concept-art">
@@ -25,10 +25,11 @@ function RobotConceptIllustration({locale}:{locale:string}) {
    </picture>
    <div className="robot-concept-message"><p>ONESA ROBOT</p><strong>{de?'Intelligenz trifft Interaktion.':'Intelligence meets interaction.'}</strong></div>
   </div>
-  <figcaption><span>{de?'Robotik · Physische KI · Mensch-Maschine-Interaktion':'Robotics · Physical AI · Human–machine interaction'}</span></figcaption>
+  <figcaption><span>{de?'Robotik · Physische KI · Mensch-Maschine-Interaktion':'Robotics · Physical AI · Human–machine interaction'}</span>{conceptNote&&(de?'KI-generierte Konzeptvisualisierung · kein realer Prototyp':'AI-generated concept visualization · not a real prototype')}</figcaption>
  </figure>;
 }
 
-export function ProductIllustration({product,locale}:{product:'ai'|'robot';locale:string}){
- return product==='ai'?<AIEngineIllustration locale={locale}/>:<RobotConceptIllustration locale={locale}/>;
+/* conceptNote: the robot's own page says that the picture is no photograph. Overviews stay without it. */
+export function ProductIllustration({product,locale,conceptNote=false}:{product:'ai'|'robot';locale:string;conceptNote?:boolean}){
+ return product==='ai'?<AIEngineIllustration locale={locale}/>:<RobotConceptIllustration locale={locale} conceptNote={conceptNote}/>;
 }
