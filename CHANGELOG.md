@@ -1,5 +1,9 @@
 # Changelog
 
+- Say just "Sign in" on the Portal's staff sign-in page, instead of "Sign in with
+  Onesa". The Portal's own account deletion page follows, in English and German. The
+  button leads to the same sign-in as before. `portal.onesa.eu` runs this version.
+
 - Keep the titles on the Portal's Operations page whole in medium-wide windows. Beside
   the section menu, words such as "Quarantine" broke onto a second line. The page now
   shows two figures per row there and four on wide windows. The page exists only on
