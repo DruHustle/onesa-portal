@@ -14,7 +14,7 @@ const copy = {
     review:
       "The privacy team reviews the request and contacts you about deletion and any records it must retain.",
     checking: "Checking your account…",
-    signIn: "Sign in with Onesa to make a request",
+    signIn: "Sign in to make a request",
     help: "If you cannot sign in, send your request to the privacy contact.",
     identity: "Signed in as",
     confirm:
@@ -35,7 +35,7 @@ const copy = {
     review:
       "Das Datenschutzteam prüft die Anfrage und informiert Sie über die Löschung und eventuell aufzubewahrende Daten.",
     checking: "Konto wird geprüft…",
-    signIn: "Mit Onesa anmelden und Löschung beantragen",
+    signIn: "Anmelden und Löschung beantragen",
     help: "Falls Sie sich nicht anmelden können, senden Sie Ihren Antrag an den Datenschutzkontakt.",
     identity: "Angemeldet als",
     confirm:
