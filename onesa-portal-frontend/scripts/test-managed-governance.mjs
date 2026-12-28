@@ -161,7 +161,7 @@ try {
     }
     signedIn = false;
     await page.goto(origin + "/admin#privacy/requests");
-    const signIn = page.getByRole("link", {name:"Sign in with Onesa"});
+    const signIn = page.getByRole("link", {name:"Sign in", exact:true});
     await expect(signIn).toBeVisible();
     await expect(page.getByRole("link", {name:"Request administrator access"})).toBeVisible();
     await expect(page).toHaveURL(origin + "/admin#privacy/requests");

@@ -784,14 +784,14 @@ try {
       await page.goto(origin + "/account/delete");
       await expect(page.getByRole("status")).toContainText("Online deletion requests are not available right now.");
       await expect(page.getByRole("status").getByRole("link")).toHaveAttribute("href", /^mailto:/);
-      await expect(page.getByRole("link", { name: "Sign in with Onesa to make a request" })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Sign in to make a request" })).toHaveCount(0);
       await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
       await layout(page);
       assert.equal(state.writes.length, 0); receipts.push({ engine, flow: "shared-accounts-disabled-recovery-and-deletion" });
     });
     await isolated({}, async (page) => {
       await page.goto(origin + "/account/delete");
-      await expect(page.getByRole("link", { name: "Sign in with Onesa to make a request" })).toHaveAttribute("href", "/account?next=%2Faccount%2Fdelete");
+      await expect(page.getByRole("link", { name: "Sign in to make a request" })).toHaveAttribute("href", "/account?next=%2Faccount%2Fdelete");
       await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
       await layout(page);
       await page.goto(origin + "/engineering");
