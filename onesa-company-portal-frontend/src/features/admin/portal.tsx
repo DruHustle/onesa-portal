@@ -622,7 +622,7 @@ export function AdminPortal({
           </div>
         )}
         {sessionChecking && <p role="status">Checking your Portal session…</p>}
-        <p><a className={`button ${account.action}`} href={accountEntry}>{managedLogin ? "Sign in with Onesa" : "Continue with Onesa"}</a></p>
+        <p><a className={`button ${account.action}`} href={accountEntry}>{managedLogin ? "Sign in" : "Continue with Onesa"}</a></p>
         {managedLogin && <p><a href="/account/register?next=/admin">Request administrator access</a></p>}
         {recovery.length > 0 && (
           <div className={account.notice}>
