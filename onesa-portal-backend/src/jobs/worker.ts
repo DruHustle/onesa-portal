@@ -51,7 +51,7 @@ export async function tick(progress:()=>void=()=>{}){
  await db.query('DELETE FROM identity_grant_sessions WHERE expires_at<now()');await db.query('DELETE FROM identity_records WHERE expires_at<now()');await db.query('DELETE FROM identity_sessions WHERE expires_at<now()');await db.query('DELETE FROM identity_registration_links WHERE expires_at<now()');
  await db.query('DELETE FROM engineering_identity_records WHERE expires_at<now()');await db.query('DELETE FROM engineering_email_challenges WHERE expires_at<now()');
  await db.query('DELETE FROM access_links WHERE expires_at<now()');
- await db.query('DELETE FROM sessions WHERE expires_at<now()');await db.query('DELETE FROM recovery_tokens WHERE expires_at<now()');await db.query('DELETE FROM rate_limits WHERE expires_at<now()');
+ await db.query('DELETE FROM sessions WHERE coalesce(managed_expires_at,expires_at)<now()');await db.query('DELETE FROM recovery_tokens WHERE expires_at<now()');await db.query('DELETE FROM rate_limits WHERE expires_at<now()');
  await db.query("INSERT INTO operational_state(key) VALUES('worker_success') ON CONFLICT(key) DO UPDATE SET updated_at=now()");
  // Pending work (including delayed retries) keeps the original short poll. A new
  // job arriving after this observation waits at most the explicit staging bound.

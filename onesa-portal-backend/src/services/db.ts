@@ -12,6 +12,8 @@ const context=new AsyncLocalStorage<pg.PoolClient>();
 // Other requests retain the original pool behavior; context never comes from HTTP input.
 export const db=new Proxy(pool,{get(target,property){if(property==='query'&&context.getStore())return context.getStore()!.query.bind(context.getStore()!);const value=Reflect.get(target,property);return typeof value==='function'?value.bind(target):value;}});
 export const inTransaction=<T>(client:pg.PoolClient,fn:()=>Promise<T>)=>context.run(client,fn);
+/** Runs work that may outlive the present request, and so its shared transaction, on its own connections. */
+export const outsideTransaction=<T>(fn:()=>T)=>context.exit(fn);
 export async function transaction<T>(fn:(client:pg.PoolClient)=>Promise<T>):Promise<T> { const shared=context.getStore();if(shared){await shared.query('SAVEPOINT route_operation');try{const result=await fn(shared);await shared.query('RELEASE SAVEPOINT route_operation');return result;}catch(error){await shared.query('ROLLBACK TO SAVEPOINT route_operation');throw error;}}const client=await pool.connect(); try { await client.query('BEGIN'); const result=await fn(client); await client.query('COMMIT'); return result; } catch(e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); } }
 export async function audit(actor:string|null, action:string, record:string|null=null, request:string|null=null) { await db.query('INSERT INTO audit(actor_id,action,record_id,request_id) VALUES($1,$2,$3,$4)',[actor,action,record,request]); }
 
