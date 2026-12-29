@@ -95,7 +95,7 @@ export async function issueOperationChallenge(
     );
     const session = (
       await client.query(
-        `SELECT expires_at FROM sessions WHERE token_hash=$1 AND user_id=$2 AND expires_at>now()
+        `SELECT managed_expires_at FROM sessions WHERE token_hash=$1 AND user_id=$2 AND expires_at>now()
           AND managed_expires_at>now() FOR UPDATE`,
         [error.sessionHash, error.userId],
       )
@@ -118,7 +118,7 @@ export async function issueOperationChallenge(
         hash(challenge),
         error.sessionHash,
         error.operationHash,
-        session.expires_at,
+        session.managed_expires_at,
       ],
     );
   });

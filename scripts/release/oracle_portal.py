@@ -919,15 +919,15 @@ def _verify_invocation(binding, context, phase, plan, *, dependency=False,
     return records
 
 
-# Separate, exact-source profile for the December Intranet API release.
-# The rewritten Git commit has the exact backend tree retained from the
-# running original-labelled image. Never use this profile for another tree.
+# Separate, exact-source profile for the API release with the full-day staff
+# session. The baseline is the accepted release that runs now. The candidate is
+# one reviewed backend tree. Never use this profile for another tree.
 INTRANET_BASELINE = {
-    "profile": "intranet-december-2026-v1",
-    "candidate_commit": "a7cdd9015592802f3a4d4b38d2213da82b436914",
-    "source_tree": "48f1b9633c53e8328be39abe947201af8015be99",
-    "backend_tree": "a6a64e1923a3872a3873b2902a9cea4cbba856f8",
-    "candidate_backend_tree": "abaeb771124a774384603bc7efeaa1c380328bbd",
+    "profile": "intranet-full-day-session-v1",
+    "candidate_commit": "56e9c175d9f505cbde538d252ecd55d7bb05e15c",
+    "source_tree": "e3cd817e9872bd1cd3e03d7bb947b0728dfdd905",
+    "backend_tree": "abaeb771124a774384603bc7efeaa1c380328bbd",
+    "candidate_backend_tree": "0656298b20f7972b8d34e086c5cd4c2e06b0d4b6",
 }
 
 

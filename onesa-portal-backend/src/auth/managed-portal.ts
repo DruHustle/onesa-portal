@@ -6,6 +6,15 @@ import { z } from "zod";
 import { db, transaction } from "../services/db.js";
 import { decrypt, encrypt, hash, token } from "./crypto.js";
 import { failedProof } from "./managed-operation.js";
+import {
+  accountServiceOrigin,
+  keepForWorkingDay,
+  managedSessionLease,
+  managedSessionLifetime,
+  signInStanding,
+  unanswered,
+  type SignInStanding,
+} from "./managed-session.js";
 import { setSessionCookie } from "./session-cookie.js";
 import { env } from "../config/env.js";
 import { HttpError } from "../services/workflows.js";
@@ -112,6 +121,7 @@ export function managedConfig() {
       .min(1)
       .parse(process.env.ONESA_IDENTITY_PORTAL_AUDIENCE),
     callback: env.PUBLIC_ORIGIN + prefix + "/callback",
+    accountOrigin: accountServiceOrigin(issuer),
   };
 }
 
@@ -143,10 +153,13 @@ type Principal = {
   expires: number;
   mfaTime: number;
   registrationEmail?: string;
+  /** Auth0's signed proof of this sign-in. Used once to name it, never stored. */
+  accessToken?: string;
 };
 export interface PortalProvider {
   authorize(flow: Flow): Promise<string>;
   redeem(url: URL, flow: Flow): Promise<Principal>;
+  standing?: SignInStanding;
 }
 
 // Auth0 adds its own /userinfo endpoint to the audience whenever `openid` is
@@ -199,7 +212,7 @@ export function portalClaims(
     typeof time !== "number" ||
     !Number.isSafeInteger(time) ||
     time > now ||
-    now - time >= 28800 ||
+    now - time >= managedSessionLifetime ||
     typeof expires !== "number" ||
     !Number.isSafeInteger(expires) ||
     expires <= now
@@ -212,7 +225,11 @@ export function portalClaims(
       (r): r is string =>
         typeof r === "string" && roles.includes(r as (typeof roles)[number]),
     ),
-    expires: Math.min(expires, now + 300, time + 28800),
+    expires: Math.min(
+      expires,
+      now + managedSessionLease,
+      time + managedSessionLifetime,
+    ),
     mfaTime: time,
   };
 }
@@ -284,6 +301,7 @@ export function portalProvider(
     return pending;
   }
   return {
+    standing: signInStanding(config, transport),
     async authorize(flow) {
       const { client } = await discover();
       return oidc.buildAuthorizationUrl(client, {
@@ -355,6 +373,7 @@ export function portalProvider(
         )
           throw failedProof();
       }
+      principal.accessToken = result.access_token;
       return principal;
     },
   };
@@ -559,7 +578,7 @@ export function registerManagedPortal(
               WHERE p.challenge_hash=$1 AND p.session_hash=s.token_hash AND p.expires_at>now()
               AND p.verified_at IS NULL AND NOT u.disabled AND u.id=$2 AND s.managed_subject=$3
               AND s.managed_issuer=$4 AND s.managed_role=u.role AND u.role=ANY($5::text[])
-              AND s.expires_at>now() AND s.managed_expires_at>now() AND to_timestamp($6)>now()`,
+              AND s.managed_expires_at>now() AND to_timestamp($6)>now()`,
           [
             row.operation_challenge,
             principal.id,
@@ -627,6 +646,24 @@ export function registerManagedPortal(
         [principal.id, req.id],
       );
     });
+    if (client.standing && principal.accessToken) {
+      let why: object = { reason: "refused" };
+      const kept = await keepForWorkingDay(
+        client.standing,
+        hash(session),
+        principal.accessToken,
+        principal.mfaTime,
+      ).catch((error: unknown) => {
+        why = unanswered(error);
+        return false;
+      });
+      // This route logs nothing of its own requests, so the server says it.
+      if (!kept)
+        app.log.warn(
+          why,
+          "Onesa Identity did not vouch for a Portal sign-in; it ends after five minutes",
+        );
+    }
     setSessionCookie(reply, session, false, principal.mfaTime * 1000);
     return reply.redirect(row.return_path, 303);
   }
