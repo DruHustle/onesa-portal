@@ -180,7 +180,7 @@ def replay_sql(value, lockdown_sql):
     commands.append(lockdown_sql.split("BEGIN;\n", 1)[1].split("COMMIT;\n", 1)[0])
     checks.extend(
         [
-            "IF EXISTS(SELECT 1 FROM sessions WHERE expires_at>now()) THEN RAISE EXCEPTION 'Restored session active'; END IF;",
+            "IF EXISTS(SELECT 1 FROM sessions) THEN RAISE EXCEPTION 'Restored session active'; END IF;",
             "IF EXISTS(SELECT 1 FROM recovery_tokens WHERE expires_at>now()) THEN RAISE EXCEPTION 'Restored recovery active'; END IF;",
             "IF EXISTS(SELECT 1 FROM users WHERE NOT disabled) THEN RAISE EXCEPTION 'Restored account enabled'; END IF;",
             "IF EXISTS(SELECT 1 FROM bounded_transfers) THEN RAISE EXCEPTION 'Restored transfer active'; END IF;",

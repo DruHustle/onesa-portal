@@ -104,10 +104,13 @@ async function transport(
 }
 const cookies = (response: { cookies: { name: string; value: string }[] }) =>
   response.cookies.map((c) => c.name + "=" + c.value).join("; ");
-async function build(standingOnly?: Partial<ReturnType<typeof portal.portalProvider>>) {
+async function build(
+  standingOnly?: Partial<ReturnType<typeof portal.portalProvider>>,
+  logging = false,
+) {
   const { buildApp } = await import("../src/app.js");
   return buildApp({
-    logging: false,
+    logging,
     managedPortalProvider: {
       ...portal.portalProvider(portal.managedConfig(), transport),
       ...standingOnly,
@@ -256,7 +259,6 @@ for (const [reason, refusal] of Object.entries<Answer>({
   "access was withdrawn": () => Response.json({ active: false }),
   "the role is another one": () => standing({ roles: ["editor"] }),
   "the sign-in is another person's": () => standing({ user_id: randomUUID() }),
-  "Identity no longer knows these sessions": () => new Response("<!doctype html>", { status: 403 }),
 }))
   test("the session ends for good when " + reason, async () => {
     const { cookie, token } = await signIn();
@@ -278,6 +280,120 @@ for (const [reason, refusal] of Object.entries<Answer>({
     await db.query("DELETE FROM audit WHERE action='auth.managed_session_ended'");
   });
 
+test("signing out never waits for Identity", async () => {
+  for (const [path, everywhere] of [["logout", false], ["revoke", true]] as const) {
+    answer = () => standing();
+    const { cookie, token } = await signIn();
+    const other = await signIn();
+    const csrf = (await me(cookie)).json().csrf;
+    answer = () => new Response(null, { status: 502 });
+    await leaseEnds(token, -600);
+    assert.equal((await me(cookie)).statusCode, 503);
+    const asked = questions.length;
+    const leave = (headers: object) =>
+      app.inject({
+        method: "POST",
+        url: "/api/v1/auth/" + path,
+        headers: { cookie, origin, ...headers },
+        payload: {},
+      });
+    assert.equal((await leave({})).statusCode, 403, "only the page itself may ask for it");
+    const left = await leave({ "x-csrf-token": csrf });
+    assert.equal(left.statusCode, 200, left.body);
+    assert.equal(left.cookies.find((c) => c.name === "onesa_session")!.value, "");
+    assert.equal(questions.length, asked);
+    answer = () => standing();
+    assert.equal((await me(cookie)).statusCode, 401);
+    assert.equal((await me(other.cookie)).statusCode, everywhere ? 401 : 200);
+  }
+  // A session that is over, or a disabled account, is not signed in any more.
+  const { cookie, token } = await signIn();
+  const headers = { cookie, origin, "x-csrf-token": (await me(cookie)).json().csrf };
+  const leave = () =>
+    app.inject({ method: "POST", url: "/api/v1/auth/logout", headers, payload: {} });
+  await db.query("UPDATE users SET disabled=true WHERE id=$1", [userId]);
+  assert.equal((await leave()).statusCode, 401);
+  await db.query("UPDATE users SET disabled=false WHERE id=$1", [userId]);
+  await db.query(
+    "UPDATE sessions SET expires_at=now()-interval '1 second',managed_expires_at=now()-interval '1 second' WHERE token_hash=$1",
+    [hash(token)],
+  );
+  assert.equal((await leave()).statusCode, 401);
+});
+
+test("more than five minutes at once, as an earlier version gives them, are confirmed first", async () => {
+  const lengthened = async () => {
+    answer = () => standing();
+    const session = await signIn();
+    await db.query("UPDATE sessions SET expires_at=managed_expires_at WHERE token_hash=$1", [
+      hash(session.token),
+    ]);
+    return session;
+  };
+  const kept = await lengthened();
+  assert.equal((await me(kept.cookie)).statusCode, 200);
+  assert.ok((await stored(kept.token))!.lease <= 300);
+  const withdrawn = await lengthened();
+  answer = () => Response.json({ active: false });
+  assert.equal((await me(withdrawn.cookie)).statusCode, 401);
+  assert.equal(await stored(withdrawn.token), undefined);
+  const unconfirmed = await lengthened();
+  answer = () => new Response(null, { status: 502 });
+  assert.equal((await me(unconfirmed.cookie)).statusCode, 503);
+  const without = await build({ standing: undefined });
+  try {
+    assert.equal((await me(unconfirmed.cookie, without)).statusCode, 401);
+  } finally {
+    await without.close();
+  }
+});
+
+test("the question keeps to its own connection, not to an upload's shared transaction", async () => {
+  const { inTransaction, transaction } = await import("../src/services/db.js");
+  const { cookie, token } = await signIn();
+  let release = () => {};
+  answer = () => new Promise((resolve) => (release = () => resolve(standing())));
+  await leaseEnds(token, 100);
+  await assert.rejects(
+    transaction((client) =>
+      inTransaction(client, async () => {
+        assert.equal((await me(cookie)).statusCode, 200);
+        await settled();
+        release();
+        await settled();
+        throw Error("rolled back");
+      }),
+    ),
+    /rolled back/,
+  );
+  assert.ok((await stored(token))!.lease > 290, "Identity's answer is not undone with the upload");
+});
+
+test("the log says when a sign-in keeps its first five minutes only, and why", async () => {
+  const logged = await build({}, true);
+  try {
+    for (const [why, silent] of [
+      [{ reason: "refused" }, () => Response.json({ active: false })],
+      [{ reason: "NoAnswer", status: 403 }, () => new Response("<!doctype html>", { status: 403 })],
+      [{ reason: "NoAnswer", status: 502 }, () => new Response(null, { status: 502 })],
+      [{ reason: "TypeError" }, () => { throw new TypeError("fetch failed"); }],
+    ] as [object, Answer][]) {
+      answer = silent;
+      const warned: object[] = [];
+      const warn = logged.log.warn;
+      logged.log.warn = ((entry: object) => void warned.push(entry)) as typeof warn;
+      try {
+        await signIn(logged);
+      } finally {
+        logged.log.warn = warn;
+      }
+      assert.deepEqual(warned, [why]);
+    }
+  } finally {
+    await logged.close();
+  }
+});
+
 test("a refusal during the five minutes ends the session with the next request", async () => {
   const { cookie, token } = await signIn();
   answer = () => Response.json({ active: false });
@@ -293,6 +409,9 @@ for (const [reason, silence] of Object.entries<Answer>({
   },
   "has a fault": () => new Response(null, { status: 502 }),
   "is busy": () => new Response(null, { status: 429 }),
+  "is an earlier version without this address": () => new Response("<!doctype html>", { status: 403 }),
+  "is hidden behind another page": () => new Response("<!doctype html>", { status: 404 }),
+  "cannot read the question": () => new Response(null, { status: 400 }),
   "answers nonsense": () => Response.json({ active: "yes" }),
   "answers a page": () => new Response("<!doctype html>"),
 }))
@@ -307,6 +426,7 @@ for (const [reason, silence] of Object.entries<Answer>({
     const waiting = await me(cookie);
     assert.equal(waiting.statusCode, 503, "but no longer than that");
     assert.equal(waiting.json().error.code, "IDENTITY_UNAVAILABLE");
+    assert.match(waiting.json().error.message, /could not be confirmed just now. Try again/);
     answer = () => standing();
     assert.equal((await me(cookie)).statusCode, 200);
   });
