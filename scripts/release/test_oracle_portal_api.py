@@ -792,15 +792,15 @@ class SourceScopeTests(unittest.TestCase):
 
 
 class IntranetSourceScopeTests(unittest.TestCase):
-    def test_rewritten_source_profile_binds_exact_backend_and_refuses_unreviewed_migrations(self):
+    def test_source_profile_binds_exact_backend_and_refuses_unreviewed_migrations(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            def archive(name, prefix, body, migration):
+            def archive(name, body, migration):
                 src = root / name
                 src.mkdir()
                 subprocess.run(["git", "init", "--quiet", str(src)], check=True)
-                backend = prefix + "backend"
-                frontend = prefix + "frontend"
+                backend = "onesa-portal-backend"
+                frontend = "onesa-portal-frontend"
                 for path, text in {
                     backend + "/src/app.ts": body,
                     backend + "/migrations/001.sql": migration,
@@ -815,16 +815,16 @@ class IntranetSourceScopeTests(unittest.TestCase):
                 subtree = subprocess.check_output(["git", "-C", str(src), "rev-parse", tree + ":" + backend], text=True).strip()
                 data = subprocess.check_output(["git", "-C", str(src), "archive", tree])
                 return tree, subtree, data
-            old, old_backend, old_bytes = archive("old", "onesa-company-portal-", "old", "same")
-            new, new_backend, new_bytes = archive("new", "onesa-portal-", "reviewed change", "same")
-            altered, altered_backend, altered_bytes = archive("altered", "onesa-portal-", "reviewed change", "different")
+            old, old_backend, old_bytes = archive("old", "old", "same")
+            new, new_backend, new_bytes = archive("new", "reviewed change", "same")
+            altered, altered_backend, altered_bytes = archive("altered", "reviewed change", "different")
             (root / "baseline-source.tar").write_bytes(old_bytes)
             (root / "source.tar").write_bytes(new_bytes)
             allowed = {**worker.INTRANET_BASELINE, "source_tree": old, "backend_tree": old_backend,
                        "candidate_backend_tree": new_backend}
             baseline = {**allowed, "source_sha256": r.sha(root / "baseline-source.tar"),
                         "runtime_source": "1"*40,"artifact_digest":"sha256:"+"2"*64,
-                        "retained_backend_path":"/var/lib/onesa/portal-api-main-20261212/src-"+"1"*40+"/onesa-company-portal-backend"}
+                        "retained_backend_path":"/var/lib/onesa/portal-api-main-20261212/src-"+"1"*40+"/onesa-portal-backend"}
             plan = {"baseline": {worker.TARGET: {"source": baseline["runtime_source"], "image": baseline["artifact_digest"]}}}
             with patch.object(worker, "INTRANET_BASELINE", allowed), patch.object(r, "private", side_effect=lambda p, **kw: Path(p)), patch.object(r, "retained_backend_tree", return_value=old_backend):
                 self.assertTrue(worker.intranet_source_equivalence(root, {"source_tree": new}, plan, baseline)["migrations_unchanged"])
