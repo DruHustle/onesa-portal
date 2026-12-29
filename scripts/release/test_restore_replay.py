@@ -143,6 +143,22 @@ class RestoreReplay(unittest.TestCase):
                 replay.run("anything", "anything", self.fixture(value()), False, "")
             called.assert_not_called()
 
+    def test_restored_sessions_are_deleted_not_only_expired(self):
+        # Onesa Identity may confirm a Portal session whose five minutes are over.
+        spec = importlib.util.spec_from_file_location(
+            "restore_lockdown", Path(__file__).with_name("restore_lockdown.py")
+        )
+        lockdown = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lockdown)
+        self.assertIn("SELECT count(*) FROM sessions;", lockdown.SQL)
+        for sql in (lockdown.SQL, replay.replay_sql(value(), lockdown.SQL)):
+            self.assertIn("DELETE FROM sessions;", sql)
+            self.assertNotIn("FROM sessions WHERE", sql)
+        self.assertIn(
+            "IF EXISTS(SELECT 1 FROM sessions) THEN",
+            replay.replay_sql(value(), lockdown.SQL),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

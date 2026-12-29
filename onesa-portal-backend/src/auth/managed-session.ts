@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import type { FastifyBaseLogger } from "fastify";
 import { z } from "zod";
 import { env } from "../config/env.js";
-import { audit, db } from "../services/db.js";
+import { audit, db, outsideTransaction } from "../services/db.js";
 import { HttpError } from "../services/workflows.js";
 import type { Role } from "../access/roles.js";
 
@@ -12,6 +12,8 @@ export const managedSessionLifetime = 28800;
 export const managedSessionLease = 300;
 /** Ask early, so that somebody at work never waits for the answer. */
 const askBefore = 120;
+/** The API's and the database's clocks may differ a little. */
+const clockDifference = 60;
 
 const answer = z.discriminatedUnion("active", [
   z.object({
@@ -24,6 +26,18 @@ const answer = z.discriminatedUnion("active", [
   z.object({ active: z.literal(false) }),
 ]);
 export type StandingSignIn = Extract<z.infer<typeof answer>, { active: true }>;
+/** Identity is busy or has a fault, or something else answered: an earlier version, or the network in front of it. */
+class NoAnswer extends Error {
+  override name = "NoAnswer";
+  constructor(readonly status: number) {
+    super("No answer from Onesa Identity");
+  }
+}
+/** Why there was no answer, for the log. */
+export const unanswered = (error: unknown) => ({
+  reason: error instanceof Error ? error.name : "Error",
+  ...(error instanceof NoAnswer ? { status: error.status } : {}),
+});
 /** Identity's word on one Portal sign-in. `null`: it no longer stands. An error: no answer. */
 export interface SignInStanding {
   name(session: string, accessToken: string): Promise<StandingSignIn | null>;
@@ -65,11 +79,8 @@ export function signInStanding(
       },
       body: JSON.stringify({ audience, session }),
     });
-    if (response.status >= 500 || [408, 429].includes(response.status))
-      throw Error("No answer from Onesa Identity");
-    // An Identity version without this address refuses. Nothing vouches for the
-    // sign-in then, so it ends as it did before these longer sessions.
-    if (response.status !== 200) return null;
+    // Identity refuses with 200 too, so nothing else can end a session.
+    if (response.status !== 200) throw new NoAnswer(response.status);
     const result = answer.parse(await response.json());
     return result.active ? result : null;
   }
@@ -167,30 +178,36 @@ export function managedSessions(standing: SignInStanding | undefined) {
     session: ManagedSession,
     log: FastifyBaseLogger,
   ): Promise<boolean> {
-    const live = session.remaining > 0;
+    // Only an earlier version, back in use for a while, gives more than five
+    // minutes at once. Identity has not confirmed those, so ask first.
+    const live =
+      session.remaining > 0 &&
+      session.remaining <= managedSessionLease + clockDifference;
     // Without Identity's word a session ends with its first five minutes.
-    if (!standing || session.lasting <= session.remaining) return live;
-    if (session.remaining > askBefore) return true;
+    if (!standing || (live && session.lasting <= session.remaining))
+      return live;
+    if (live && session.remaining > askBefore) return true;
     let question = asked.get(sessionHash);
     if (!question) {
-      question = ask(standing, sessionHash, session).finally(() =>
-        asked.delete(sessionHash),
-      );
+      // The answer can arrive after the request that asked has ended.
+      question = outsideTransaction(() =>
+        ask(standing, sessionHash, session),
+      ).finally(() => asked.delete(sessionHash));
       asked.set(sessionHash, question);
     }
-    const unanswered = (error: unknown) =>
+    const notConfirmed = (error: unknown) =>
       log.warn(
-        { err: { name: error instanceof Error ? error.name : "Error" } },
+        unanswered(error),
         "Onesa Identity did not confirm a Portal session",
       );
     if (live) {
-      void question.catch(unanswered);
+      void question.catch(notConfirmed);
       return true;
     }
     try {
       return await question;
     } catch (error) {
-      unanswered(error);
+      notConfirmed(error);
       // Not signed out: the same session goes on once Identity answers.
       throw new HttpError(
         503,
