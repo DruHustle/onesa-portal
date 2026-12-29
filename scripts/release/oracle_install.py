@@ -417,7 +417,7 @@ def validate(bundle, manifest_pin, github, *, uid=0):
             require(set(baseline) == set(INTRANET_BASELINE) | {"source_sha256", "runtime_source", "artifact_digest", "retained_backend_path"}
                     and all(baseline[key] == value for key, value in INTRANET_BASELINE.items())
                     and re.fullmatch("[a-f0-9]{40}", baseline.get("runtime_source", ""))
-                    and re.fullmatch(r"/var/lib/onesa/portal-api-main-[0-9]{8}/src-[a-f0-9]{40}/onesa-company-portal-backend", baseline.get("retained_backend_path", ""))
+                    and re.fullmatch(r"/var/lib/onesa/portal-api-main-[0-9]{8}/src-[a-f0-9]{40}/onesa-portal-backend", baseline.get("retained_backend_path", ""))
                     and Path(baseline["retained_backend_path"]).parent.name == "src-" + baseline["runtime_source"],
                     "API Intranet baseline must match the retained runtime and reviewed source exactly")
             module.source_inventory(bundle / "tool-source.tar",

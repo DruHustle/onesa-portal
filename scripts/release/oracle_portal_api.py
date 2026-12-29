@@ -297,18 +297,17 @@ def intranet_source_equivalence(folder, binding, plan, baseline):
               "API_INTRANET_RETAINED_RUNTIME_NOT_EXACT")
     # Live source label and image digest remain private commissioned policy fields.
     retained_path = baseline["retained_backend_path"]
-    r.require(re.fullmatch(r"/var/lib/onesa/portal-api-main-[0-9]{8}/src-[a-f0-9]{40}/onesa-company-portal-backend", retained_path)
+    r.require(re.fullmatch(r"/var/lib/onesa/portal-api-main-[0-9]{8}/src-[a-f0-9]{40}/onesa-portal-backend", retained_path)
               and Path(retained_path).parent.name == "src-" + baseline["runtime_source"]
               and r.retained_backend_tree(retained_path) == baseline["backend_tree"],
               "API_INTRANET_RETAINED_SOURCE_NOT_EXACT")
     archive = r.private(folder / "baseline-source.tar")
     r.require(r.sha(archive) == baseline["source_sha256"], "API_INTRANET_BASELINE_ARCHIVE_CHANGED")
-    _, old_files = r.source_inventory(archive, baseline, backend_tree=baseline["backend_tree"], legacy_paths=True)
+    _, old_files = r.source_inventory(archive, baseline, backend_tree=baseline["backend_tree"])
     _, new_files = r.source_inventory(folder / "source.tar", binding, backend_tree=baseline["candidate_backend_tree"])
-    def migrations(files, prefix):
-        return {path[len(prefix):]: sha for path, sha in files.items() if path.startswith(prefix)}
-    old = migrations(old_files, "onesa-company-portal-backend/migrations/")
-    new = migrations(new_files, "onesa-portal-backend/migrations/")
+    def migrations(files):
+        return {path: sha for path, sha in files.items() if path.startswith("onesa-portal-backend/migrations/")}
+    old, new = migrations(old_files), migrations(new_files)
     r.require(old and old == new, "API_INTRANET_MIGRATION_CHANGE_REFUSED")
     return {"state": "EXACT_INTRANET_SOURCE_REQUIRES_BROADER_STAGING", "baseline_source": baseline["runtime_source"],
             "backend_tree": baseline["candidate_backend_tree"], "migrations_unchanged": True,
