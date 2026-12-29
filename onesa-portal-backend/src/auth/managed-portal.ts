@@ -12,6 +12,7 @@ import {
   managedSessionLease,
   managedSessionLifetime,
   signInStanding,
+  unanswered,
   type SignInStanding,
 } from "./managed-session.js";
 import { setSessionCookie } from "./session-cookie.js";
@@ -646,14 +647,20 @@ export function registerManagedPortal(
       );
     });
     if (client.standing && principal.accessToken) {
+      let why: object = { reason: "refused" };
       const kept = await keepForWorkingDay(
         client.standing,
         hash(session),
         principal.accessToken,
         principal.mfaTime,
-      ).catch(() => false);
+      ).catch((error: unknown) => {
+        why = unanswered(error);
+        return false;
+      });
+      // This route logs nothing of its own requests, so the server says it.
       if (!kept)
-        req.log.warn(
+        app.log.warn(
+          why,
           "Onesa Identity did not vouch for a Portal sign-in; it ends after five minutes",
         );
     }
