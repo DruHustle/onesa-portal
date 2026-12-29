@@ -1,9 +1,10 @@
-import { legacyPortalAuthenticationDisabled, legacyStaffCredentialOperation, managedConfig, managedPortalEnabled, managedPortalLogoutUrl, registerManagedPortal, type PortalProvider } from "./auth/managed-portal.js";
+import { legacyPortalAuthenticationDisabled, legacyStaffCredentialOperation, managedConfig, managedPortalEnabled, managedPortalLogoutUrl, portalProvider, registerManagedPortal, type PortalProvider } from "./auth/managed-portal.js";
 import { registerInfrastructure } from "./operations/infrastructure.js";
 import { revokeAccountIdentity } from "./identity/accounts.js";
 import { externalIdentityAdministration, delegatedAccountOperation } from "./identity/administration.js";
 import { registerIdentity } from "./identity/routes.js";
 import { registerBillingBridge } from "./billing/bridge.js";
+import { managedSessions } from "./auth/managed-session.js";
 import { sessionAuthenticationTime } from "./auth/session-proof.js";
 import { setSessionCookie, remembersBrowser, clearSessionCookies } from "./auth/session-cookie.js";
 import {registerAccess} from './auth/access-routes.js';
@@ -35,7 +36,7 @@ import {metrics} from './services/metrics.js';
 import {registerGovernance} from './governance/routes.js';
 import {registerProcessing} from './jobs/processing-routes.js';
 import {withEditorialPublication,unpublishEditorialContent,createEditorialContent,updateEditorialContent,reviewEditorialContent,editorialReviewInput} from './services/editorial.js';
-declare module 'fastify' {interface FastifyRequest {actor?:Actor;}}
+declare module 'fastify' {interface FastifyRequest {actor?:Actor;} interface FastifyInstance {confirmManagedSession:ReturnType<typeof managedSessions>;}}
 const dummyPasswordHash=passwordHash('unusable-account-timing-fixture');
 const errors={400:C.error,401:C.error,403:C.error,404:C.error,409:C.error,413:C.error,429:C.error,500:C.error,503:C.error};
 const params=z.object({id});
@@ -43,7 +44,19 @@ const publicSchema=(operationId:string,tag:string)=>({operationId,tags:[tag],sec
 const adminSchema=(operationId:string,tag:string)=>({operationId,tags:[tag],security:[{sessionCookie:[]}],description:'Authenticated. Server-side role checks apply. Mutations require X-CSRF-Token.'});
 function clientAddress(req:FastifyRequest){const supplied=req.headers['x-portal-proxy-key'];const forwarded=req.headers['x-portal-client-ip'];return env.PROXY_SHARED_KEY&&supplied===env.PROXY_SHARED_KEY&&typeof forwarded==='string'&&/^[a-fA-F0-9:.]{1,64}$/.test(forwarded)?forwarded:req.ip;}
 async function limit(key:string,max:number,seconds:number){const r=await db.query("INSERT INTO rate_limits(key,hits,expires_at) VALUES($1,1,now()+$2*interval '1 second') ON CONFLICT(key) DO UPDATE SET hits=CASE WHEN rate_limits.expires_at<now() THEN 1 ELSE rate_limits.hits+1 END,expires_at=CASE WHEN rate_limits.expires_at<now() THEN now()+$2*interval '1 second' ELSE rate_limits.expires_at END RETURNING hits",[key,seconds]);if(r.rows[0].hits>max)throw new HttpError(429,'RATE_LIMIT','Too many requests. Please try later.');}
-async function auth(req:FastifyRequest){const raw=req.cookies.onesa_session;if(!raw)throw new HttpError(401,'AUTH_REQUIRED','Sign in required');const result=await db.query('SELECT u.id,u.role,u.email,s.csrf FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND NOT u.disabled AND ((s.managed_expires_at IS NOT NULL AND s.managed_role=u.role AND s.managed_expires_at>now()) OR (s.managed_expires_at IS NULL AND NOT $2::boolean))',[hash(raw),legacyPortalAuthenticationDisabled()]);if(!result.rows[0])throw new HttpError(401,'AUTH_REQUIRED','Session expired');req.actor=result.rows[0] as Actor;}
+async function auth(req:FastifyRequest){
+ const raw=req.cookies.onesa_session;
+ if(!raw)throw new HttpError(401,'AUTH_REQUIRED','Sign in required');
+ const session=(await db.query(`SELECT u.id,u.role,u.email,s.csrf,s.managed_expires_at IS NOT NULL AS managed,
+   extract(epoch FROM s.expires_at-now())::float8 AS remaining,extract(epoch FROM s.managed_expires_at-now())::float8 AS lasting
+  FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND NOT u.disabled
+   AND ((s.managed_expires_at IS NOT NULL AND s.managed_role=u.role AND s.managed_expires_at>now())
+    OR (s.managed_expires_at IS NULL AND s.expires_at>now() AND NOT $2::boolean))`,[hash(raw),legacyPortalAuthenticationDisabled()])).rows[0];
+ // A managed session goes on only while Onesa Identity confirms its sign-in.
+ if(!session||session.managed&&!await req.server.confirmManagedSession(hash(raw),{userId:session.id,role:session.role,remaining:session.remaining,lasting:session.lasting},req.log))
+  throw new HttpError(401,'AUTH_REQUIRED','Session expired');
+ req.actor={id:session.id,role:session.role,email:session.email,csrf:session.csrf} as Actor;
+}
 function allow(allowed:readonly Role[]){return async(req:FastifyRequest)=>{await auth(req);if(!permitted(req.actor!.role,allowed))throw new HttpError(403,'FORBIDDEN','Your role cannot perform this action');if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.headers['x-csrf-token']!==req.actor!.csrf)throw new HttpError(403,'CSRF','Refresh your session before retrying');};}
 const any=allow(roles);
 const page=(q:z.infer<typeof C.query>)=>[(q.page-1)*q.limit,q.limit];
@@ -65,6 +78,8 @@ export async function buildApp(options:{logging?:boolean;managedPortalProvider?:
  const delegatedAdministration = externalIdentityAdministration();
  if (managedPortalEnabled() && !delegatedAdministration) throw Error("Managed Portal login requires delegated account administration");
  const portalLoginConfig = managedPortalEnabled() ? managedConfig() : undefined;
+ const portalLoginProvider = portalLoginConfig && (options.managedPortalProvider ?? portalProvider(portalLoginConfig));
+ app.decorate('confirmManagedSession', managedSessions(portalLoginProvider?.standing));
  const registrationIssuers = new Set(["requestAccessRegistration", "registerOnesaAccount", "createUser"]);
  app.addHook('onRequest', async (req) => {
    const operation = (req.routeOptions.schema as { operationId?: string } | undefined)?.operationId;
@@ -109,7 +124,7 @@ export async function buildApp(options:{logging?:boolean;managedPortalProvider?:
    if(logoutUrl)reply.header('X-Onesa-Logout-Url',logoutUrl);
    return {ok:true as const};
  });
- app.post('/api/v1/auth/renew',{preHandler:any,schema:{...adminSchema('renewSession','Authentication'),body:z.object({}),response:{200:z.object({csrf:z.string()}),...errors}}},async(req,reply)=>{const fresh=token(),csrf=token();await transaction(async c=>{const prior=(await c.query('DELETE FROM sessions WHERE token_hash=$1 AND expires_at>now() RETURNING user_id,created_at,managed_expires_at,managed_role,managed_subject,managed_issuer',[hash(req.cookies.onesa_session!)])).rows[0];if(!prior)throw new HttpError(401,'AUTH_REQUIRED','Session expired');await c.query("INSERT INTO sessions(token_hash,user_id,csrf,expires_at,created_at,managed_expires_at,managed_role,managed_subject,managed_issuer) VALUES($1,$2,$3,least(now()+interval '8 hours',$5),$4,$5,$6,$7,$8)",[hash(fresh),req.actor!.id,csrf,prior.created_at,prior.managed_expires_at,prior.managed_role,prior.managed_subject,prior.managed_issuer]);await c.query("UPDATE identity_grant_sessions SET source_token_hash=$3 WHERE source_token_hash=$1 AND user_id=$2 AND source_kind='portal'",[hash(req.cookies.onesa_session!),req.actor!.id,hash(fresh)]);});setSessionCookie(reply,fresh,remembersBrowser(req),sessionAuthenticationTime(req));await audit(req.actor!.id,'auth.renew',null,req.id);return {csrf};});
+ app.post('/api/v1/auth/renew',{preHandler:any,schema:{...adminSchema('renewSession','Authentication'),body:z.object({}),response:{200:z.object({csrf:z.string()}),...errors}}},async(req,reply)=>{const fresh=token(),csrf=token();await transaction(async c=>{const prior=(await c.query('DELETE FROM sessions WHERE token_hash=$1 AND expires_at>now() RETURNING user_id,created_at,expires_at,managed_expires_at,managed_role,managed_subject,managed_issuer',[hash(req.cookies.onesa_session!)])).rows[0];if(!prior)throw new HttpError(401,'AUTH_REQUIRED','Session expired');await c.query("INSERT INTO sessions(token_hash,user_id,csrf,expires_at,created_at,managed_expires_at,managed_role,managed_subject,managed_issuer) VALUES($1,$2,$3,coalesce($9::timestamptz,now()+interval '8 hours'),$4,$5,$6,$7,$8)",[hash(fresh),req.actor!.id,csrf,prior.created_at,prior.managed_expires_at,prior.managed_role,prior.managed_subject,prior.managed_issuer,prior.managed_expires_at&&prior.expires_at]);await c.query("UPDATE identity_grant_sessions SET source_token_hash=$3 WHERE source_token_hash=$1 AND user_id=$2 AND source_kind='portal'",[hash(req.cookies.onesa_session!),req.actor!.id,hash(fresh)]);});setSessionCookie(reply,fresh,remembersBrowser(req),sessionAuthenticationTime(req));await audit(req.actor!.id,'auth.renew',null,req.id);return {csrf};});
  app.post('/api/v1/auth/revoke',{preHandler:any,schema:{...adminSchema('revokeSessions','Authentication'),body:z.object({}),response:{200:C.ok,...errors}}},async(req,reply)=>{await transaction(async c=>{await c.query('SELECT id FROM users WHERE id=$1 FOR NO KEY UPDATE',[req.actor!.id]);await c.query('DELETE FROM access_links WHERE user_id=$1',[req.actor!.id]);if(process.env.ONESA_IDENTITY_ENABLED==='true')await revokeAccountIdentity(c,req.actor!.id);await c.query('DELETE FROM sessions WHERE user_id=$1',[req.actor!.id]);});clearSessionCookies(reply);await audit(req.actor!.id,'auth.revoke',null,req.id);return {ok:true as const};});
  app.post('/api/v1/auth/mfa/enroll',{schema:{...publicSchema('startMfaEnrollment','Authentication'),description:'Password-authenticated enrollment for an administrator-created account without an active MFA secret. This does not create a login session.',body:z.object({email:z.email(),password:z.string().min(1).max(256)}),response:{200:z.object({challenge:z.string(),secret:z.string(),uri:z.string()}),...errors}}},async req=>{await limit('enroll:'+clientAddress(req),5,900);const u=(await db.query('SELECT * FROM users WHERE email=$1 AND NOT disabled',[req.body.email.toLowerCase()])).rows[0];if(!u||!passwordValid(req.body.password,u.password_hash)||u.mfa_secret)throw new HttpError(403,'ENROLLMENT','Enrollment not available');const secret=base32(randomBytes(20)),challenge=token();await db.query("UPDATE users SET mfa_pending=$1,enroll_hash=$2,enroll_expires=now()+interval '10 minutes' WHERE id=$3 AND mfa_secret IS NULL",[encrypt(secret),hash(challenge),u.id]);await audit(u.id,'mfa.enrollment_started',null,req.id);return {challenge,secret,uri:`otpauth://totp/Onesa:${encodeURIComponent(u.email)}?secret=${secret}&issuer=Onesa`};});
  app.post('/api/v1/auth/mfa/verify',{schema:{...publicSchema('verifyMfaEnrollment','Authentication'),body:z.object({challenge:z.string().length(64),code:z.string().regex(/^\d{6}$/)}),response:{200:z.object({recoveryCodes:z.array(z.string())}),...errors}}},async req=>{await limit('verify:'+clientAddress(req),10,900);const codes=Array.from({length:8},()=>randomBytes(12).toString('hex'));await transaction(async c=>{const u=(await c.query('SELECT * FROM users WHERE enroll_hash=$1 AND enroll_expires>now() AND NOT disabled FOR UPDATE',[hash(req.body.challenge)])).rows[0];if(!u||!u.mfa_pending||u.mfa_secret)throw new HttpError(403,'ENROLLMENT','Enrollment expired');const step=validStep(decrypt(u.mfa_pending),req.body.code,-1);if(step===null)throw new HttpError(401,'MFA','Invalid MFA code');await c.query('UPDATE users SET mfa_secret=mfa_pending,mfa_pending=NULL,enroll_hash=NULL,enroll_expires=NULL,mfa_last_step=$1 WHERE id=$2',[step,u.id]);await c.query('DELETE FROM mfa_recovery WHERE user_id=$1',[u.id]);for(const code of codes)await c.query('INSERT INTO mfa_recovery VALUES($1,$2)',[u.id,hash(code)]);await c.query('INSERT INTO audit(actor_id,action,request_id) VALUES($1,$2,$3)',[u.id,'mfa.enrolled',req.id]);});return {recoveryCodes:codes};});
@@ -162,7 +177,7 @@ export async function buildApp(options:{logging?:boolean;managedPortalProvider?:
  app.put('/api/v1/admin/settings',{preHandler:allow(['administrator']),schema:{...adminSchema('saveSettings','Company'),body:z.object({legal:z.object({impressumApproved:z.boolean(),privacyApproved:z.boolean(),recruitmentApproved:z.boolean(),providersReviewed:z.boolean()}),retention:z.object({enquiryDays:z.number().int().min(1).max(3650),applicationDays:z.number().int().min(1).max(3650)})}),response:{200:C.ok,...errors}}},async req=>{await transaction(async c=>{for(const [key,value] of Object.entries(req.body))await c.query('UPDATE settings SET value=$1 WHERE key=$2',[value,key]);});await audit(req.actor!.id,'settings.reviewed',null,req.id);return {ok:true as const};});
  app.get('/api/v1/admin/export',{preHandler:allow(['administrator']),schema:{...adminSchema('exportBusinessData','Administration'),response:{200:z.object({enquiries:z.array(C.enquiry),applications:z.array(C.application)}),...errors}}},async req=>{await audit(req.actor!.id,'data.exported',null,req.id);return {enquiries:normalize<z.infer<typeof C.enquiry>[]>((await db.query('SELECT * FROM enquiries ORDER BY id')).rows),applications:normalize<z.infer<typeof C.application>[]>((await db.query('SELECT * FROM applications ORDER BY id')).rows)};});
  if (portalLoginConfig) {
-   registerManagedPortal(app, portalLoginConfig, options.managedPortalProvider, req => limit("managed-portal-start:"+clientAddress(req),60,900));
+   registerManagedPortal(app, portalLoginConfig, portalLoginProvider, req => limit("managed-portal-start:"+clientAddress(req),60,900));
  }
  const accountEmail = await registerIdentity(app,allow,{limit,address:clientAddress});
  await registerBillingBridge(app);
