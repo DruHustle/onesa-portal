@@ -1,7 +1,7 @@
 # Backend minimatch compatibility entry point
 
 This independent development-only adapter exports the unchanged `minimatch`
-function from pinned upstream minimatch 11.0.12. Its attached `Minimatch`
+function from pinned upstream minimatch 11.0.33. Its attached `Minimatch`
 constructor preserves the callable CommonJS interface required by the three
 reviewed ESLint consumers in `UPSTREAM.json`. TypeScript ESTree receives the
 upstream named exports directly through a separate scoped override.
@@ -23,4 +23,6 @@ suite and a clean locked install. Changing a consumer or upstream version
 requires compatibility and provenance review.
 
 The 11.0.10 update also fixes shared matcher cache integrity (GHSA-3924-r96c-gp9w).
-The 11.0.12 pin covers GHSA-2mvf-44v5-7m6v and GHSA-49wm-jrhm-7jr8.
+The 11.0.12 update covered GHSA-2mvf-44v5-7m6v and GHSA-49wm-jrhm-7jr8.
+The 11.0.33 pin also covers GHSA-x3pc-7mcg-p4r2, GHSA-69rp-mmxg-f33g, GHSA-p9q2-3w37-w9wr, GHSA-j45f-28x4-x885
+and GHSA-58cg-cf7x-xrp8, all about time or memory spent on crafted patterns.
