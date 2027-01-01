@@ -1,4 +1,5 @@
 'use client';
+import {LanguageSwitch} from '@/components/language-switch';
 import {ResponsiveLink as Link} from '@/components/responsive-link';
 import {OnesaWordmark} from '@/components/onesa-wordmark';
 import {usePathname,useSearchParams} from 'next/navigation';
@@ -25,7 +26,6 @@ export function Navigation({locale}:{locale:Locale}) {
     return () => { observer.disconnect(); if (root.style.getPropertyValue(name) === measured) { if (previous) root.style.setProperty(name, previous); else root.style.removeProperty(name); } };
   }, []);
   const path = usePathname(), search=useSearchParams();
-  const next = locale === 'en' ? 'de' : 'en';
   const languagePath = languageSwitchPath(path, locale, search);
   const current = activeSection(path, locale);
   const navigationLabel = locale === 'de' ? 'Hauptnavigation' : 'Main navigation';
@@ -35,10 +35,8 @@ export function Navigation({locale}:{locale:Locale}) {
   function links(close?: () => void) {
     return <>
       {primarySections.map(key => <Link key={key} href={`/${locale}/${key}`} aria-current={current === key ? 'page' : undefined} onClick={close}>{copy[locale].nav[key]}</Link>)}
-      <span className="language-switch">
-        <span className="language-current" aria-hidden="true">{locale.toUpperCase()}</span>
-        <Link className="language" href={languagePath} hrefLang={next} lang={next} title={next === 'de' ? 'Deutsch' : 'English'} onClick={close}>{next.toUpperCase()}</Link>
-      </span>
+      {/* No close here: the mobile menu stays until the other language replaces it, so the slide is seen. */}
+      <LanguageSwitch locale={locale} href={languagePath}/>
     </>;
   }
   return <header ref={header} className="site-header">
