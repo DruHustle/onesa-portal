@@ -67,11 +67,11 @@
     "@eslint/eslintrc@3.3.7": {
       "minimatch": "$minimatch"
     },
-    "@redocly/openapi-core@1.34.20": {
+    "@redocly/openapi-core@1.34.25": {
       "minimatch": "$minimatch"
     },
     "@typescript-eslint/typescript-estree@8.71.1": {
-      "minimatch": "11.0.12"
+      "minimatch": "11.0.33"
     },
     "picomatch": "file:vendor/onesa-picomatch-redos-4.0.8-onesa.1"
   }

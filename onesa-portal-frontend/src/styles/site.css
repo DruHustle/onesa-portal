@@ -115,19 +115,22 @@ main [id] { scroll-margin-top: calc(var(--onesa-header-height, 72px) + 16px); }
 .site-header .desktop-navigation > a:hover { color: var(--onesa-text); background: var(--onesa-surface); text-decoration: none; }
 .site-header .desktop-navigation > a[aria-current="page"] { color: var(--onesa-text); background: var(--onesa-surface); font-weight: 600; }
 
-.language-switch {
-  display: inline-flex;
-  align-items: center;
+.language-switch, .language-marker {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
   gap: 2px;
+  border-radius: var(--onesa-radius-pill);
+}
+.language-switch {
+  position: relative;
   margin-inline-start: .5rem;
   padding: 3px;
   border: 1px solid var(--onesa-divider);
-  border-radius: var(--onesa-radius-pill);
   font-size: var(--onesa-text-xs);
   font-weight: 600;
   letter-spacing: .06em;
 }
-.language-switch > * {
+.language-label {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -135,10 +138,27 @@ main [id] { scroll-margin-top: calc(var(--onesa-header-height, 72px) + 16px); }
   min-height: 32px;
   padding-inline: .5rem;
   border-radius: var(--onesa-radius-pill);
+  color: var(--onesa-muted);
 }
-.language-current { background: var(--onesa-text); color: var(--onesa-canvas); }
 .site-header .language-switch .language { border: 0; padding-inline: .5rem; color: var(--onesa-muted); font-size: inherit; }
 .site-header .language-switch .language:hover { color: var(--onesa-text); background: var(--onesa-surface); text-decoration: none; }
+/* The marker covers both labels and shows only the selected side, so the
+   letters stay still and readable while it slides between them. */
+.language-marker {
+  position: absolute;
+  inset: 3px;
+  background: var(--onesa-text);
+  pointer-events: none;
+}
+.language-marker .language-label { color: var(--onesa-canvas); }
+.language-marker[data-side="en"] { clip-path: inset(0 calc(50% + 1px) 0 0 round 999px); }
+.language-marker[data-side="de"] { clip-path: inset(0 0 0 calc(50% + 1px) round 999px); }
+@keyframes language-from-en { from { clip-path: inset(0 calc(50% + 1px) 0 0 round 999px); } }
+@keyframes language-from-de { from { clip-path: inset(0 0 0 calc(50% + 1px) round 999px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .language-marker[data-from="en"] { animation: language-from-en .3s var(--onesa-ease); }
+  .language-marker[data-from="de"] { animation: language-from-de .3s var(--onesa-ease); }
+}
 /* The language link keeps a 44px target in the header bar. */
 .site-header .desktop-navigation .language-switch .language { min-height: 32px; position: relative; }
 .site-header .desktop-navigation .language-switch .language::after { content: ""; position: absolute; inset: -6px -2px; }
@@ -172,7 +192,7 @@ main [id] { scroll-margin-top: calc(var(--onesa-header-height, 72px) + 16px); }
   }
   .mobile-navigation nav > a[aria-current="page"] { font-weight: 700; }
   .mobile-navigation .language-switch { align-self: flex-start; margin: 1rem 0 0; }
-  .mobile-navigation .language-switch > * { min-height: 40px; min-width: 3rem; padding: 0 .75rem; border-bottom: 0; }
+  .mobile-navigation .language-switch .language-label { min-height: 40px; min-width: 3rem; padding: 0 .75rem; border-bottom: 0; }
 }
 
 /* ---- Page heroes ----------------------------------------------------------- */
@@ -308,6 +328,7 @@ a.capability:hover { text-decoration: none; border-color: var(--onesa-accent); b
 .not-found nav a:not(.button) { color: var(--onesa-accent); font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
 
 @media (forced-colors: active) {
-  .language-current { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .language-marker, .language-marker .language-label { forced-color-adjust: none; color: HighlightText; }
+  .language-marker { background: Highlight; }
   .capability, .content-card, .empty-state, .contact-form .check { border-color: CanvasText; }
 }
