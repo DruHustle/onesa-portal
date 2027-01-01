@@ -103,6 +103,69 @@ for (const mode of ['dark', 'light'] as const) {
   }
 }
 
+for (const width of [390, 1440]) {
+  test(`EN and DE stay in place while the marker slides at ${width}px`, async ({page}) => {
+    await page.setViewportSize({width, height: 900});
+    const language = page.locator(width === 390 ? '.mobile-navigation .language-switch' : '.desktop-navigation .language-switch');
+    const marker = language.locator('.language-marker');
+    const openMenu = async () => { if (width === 390) await page.locator('.mobile-toggle').click(); };
+    // Where each letter pair starts inside the switch, in both the plain and the highlighted copy.
+    const letters = () => language.evaluate(element => [...element.querySelectorAll('.language-label')].map(label => {
+      const text = document.createRange();
+      text.selectNodeContents(label.firstChild!);
+      return Math.round((text.getBoundingClientRect().x - element.getBoundingClientRect().x) * 10) / 10;
+    }));
+    const sliding = () => marker.evaluate(element => element.getAnimations().length);
+    let releaseResponse!: () => void;
+    const held = new Promise<void>(resolve => { releaseResponse = resolve; });
+    await page.route('**/de?*', async route => { await held; await route.continue(); });
+    try {
+      await page.goto('/en');
+      await openMenu();
+      await expect(marker).toHaveAttribute('data-side', 'en');
+      expect(await sliding(), 'Nothing slides on the first page').toBe(0);
+      const before = await letters();
+      expect(before.slice(0, 2)).toEqual(before.slice(2));
+      // The marker answers the click, before the other language has loaded.
+      await page.getByRole('link', {name: 'DE', exact: true}).click();
+      await expect(marker).toHaveAttribute('data-side', 'de');
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+      expect(await letters()).toEqual(before);
+      releaseResponse();
+      await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+      await openMenu();
+      await expect(marker).toHaveAttribute('data-side', 'de');
+      expect(await letters()).toEqual(before);
+    } finally { releaseResponse(); }
+  });
+}
+
+test('the language marker returns when another page is chosen first', async ({page}) => {
+  await page.setViewportSize({width: 1440, height: 900});
+  let releaseResponse!: () => void;
+  const held = new Promise<void>(resolve => { releaseResponse = resolve; });
+  await page.route('**/de?*', async route => { await held; await route.continue().catch(() => undefined); });
+  try {
+    await page.goto('/en');
+    const marker = page.locator('.desktop-navigation .language-marker');
+    await page.getByRole('link', {name: 'DE', exact: true}).click();
+    await expect(marker).toHaveAttribute('data-side', 'de');
+    await page.getByRole('navigation', {name: 'Main navigation'}).getByRole('link', {name: 'Contact', exact: true}).click();
+    await expect(page).toHaveURL(/\/en\/contact$/);
+    await expect(marker).toHaveAttribute('data-side', 'en');
+  } finally { releaseResponse(); }
+});
+
+test('the language marker does not slide with reduced motion', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.setViewportSize({width: 1440, height: 900});
+  await page.goto('/en');
+  await switchLanguage(page, 'de');
+  const marker = page.locator('.desktop-navigation .language-marker');
+  await expect(marker).toHaveAttribute('data-from', 'en');
+  expect(await marker.evaluate(element => getComputedStyle(element).animationName)).toBe('none');
+});
+
 test.describe('system appearance before hydration', () => {
   test.use({javaScriptEnabled: false});
   for (const mode of ['dark', 'light'] as const) {
